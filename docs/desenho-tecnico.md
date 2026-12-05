@@ -1,6 +1,6 @@
 # Cuidado Origem - Clínica — Desenho técnico
 
-Versão 0.2 · 05/12/2026 · Em revisão
+Versão 0.3 · 05/12/2026 · Em revisão
 
 Este documento diz **como** construir o MVP decidido no documento de visão de produto
 ("Cuidado Origem - Clínica — Visão de Produto"). Quando os dois discordarem, vale a visão de
@@ -480,11 +480,7 @@ própria de guarda, a definir com apoio jurídico (D8).
 
 | # | Assunto | Por que importa | Proposta |
 |---|---|---|---|
-| D2 | Como compartilhar as regras puras com o app | Sem isso, o painel calcula agenda e atrasos de outro jeito. | Submódulo git do Cuidado em Dia fixado numa tag, importando só `src/regras/` e `src/tipos/`. Alternativa futura: pacote privado. |
-| D4 | Familiar indicado sem conta no Cuidado em Dia | O contrato só ativa com o aceite dele. | Convite por CPF; ele cria a conta no primeiro acesso, como hoje. |
-| D5 | Pessoa cuidada que já existe no app | A clínica não pode "puxar" uma pessoa sem a família. | O titular atual autoriza o contrato no app (convite da clínica para a pessoa). |
-| D6 | Cobrança no piloto | Piloto gratuito de 30 dias, sem gateway no MVP. | Contagem de pacientes ativos no Console desde o início, para faturar manualmente depois do piloto. |
-| D7 | Endereço do painel | Divulgação para clínicas. | `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. |
+| D5 | Pessoa cuidada que já existe no app; CPF da pessoa cuidada | Hoje a pessoa é criada pelo Responsável, que vira titular na hora (`salvar_pessoa_cuidada`). O CPF dela é opcional e fica só dentro de `dados`, cifrado: o servidor não consegue saber se a pessoa já existe. A clínica poderia criar uma segunda cópia da mesma pessoa. | Seção 13 (em avaliação). |
 | D8 | Prazo de guarda dos registros do período de contrato | Eles ficam fora da retenção por plano (6.5), mas precisam de um prazo e de uma regra de eliminação. | Definir com apoio jurídico, considerando as regras de guarda de prontuário. |
 
 ### Decididas
@@ -493,3 +489,37 @@ própria de guarda, a definir com apoio jurídico (D8).
 |---|---|---|
 | D1 | Registros feitos durante um contrato ficam fora da retenção por plano, com regra própria de guarda (seção 6.5). | 05/12/2026 |
 | D3 | O técnico vê os registros de todos os pacientes da clínica; o administrativo vê só cadastro, equipe e contrato (seção 4). | 05/12/2026 |
+| D2 | Regras puras do app usadas pelo painel por submódulo git do Cuidado em Dia, fixado numa tag (só `src/regras/` e `src/tipos/`). Pacote privado no futuro. | 05/12/2026 |
+| D4 | Familiar indicado sem conta: convite por CPF; ele cria a conta no primeiro acesso e aceita. | 05/12/2026 |
+| D6 | Piloto sem gateway; o Console conta os pacientes ativos desde o início para faturar manualmente depois. | 05/12/2026 |
+| D7 | Painel em `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. | 05/12/2026 |
+
+---
+
+## 13. Em avaliação: CPF da pessoa cuidada e pessoa que já existe (D5)
+
+### Como é hoje
+
+- `salvar_pessoa_cuidada` cria a pessoa e, na mesma transação, cria o vínculo de quem cadastrou como
+  Responsável titular. Os demais membros entram só por convite (`convites_cpf`), pelo CPF **da conta**
+  de quem é convidado.
+- O CPF da pessoa cuidada é opcional (`DadosPessoa.cpf` em `src/regras/cadastros/pessoas.ts`) e fica
+  dentro de `pessoas_cuidadas.dados`, cifrado. Não existe código do CPF (HMAC) da pessoa cuidada, e
+  a chave do HMAC mora só na Edge Function `contas`.
+
+### Proposta
+
+1. **CPF da pessoa cuidada obrigatório** em todo cadastro novo, no app e no painel.
+2. **Coluna nova `pessoas_cuidadas.cpf_hmac`**, calculada pela Edge Function `contas` (mesma chave
+   dos CPFs das contas), com índice único quando preenchida. O CPF continua também em `dados`, cifrado.
+3. **Pessoas que já existem sem CPF** continuam funcionando. O app pede o CPF na próxima edição do
+   cadastro, e ele é exigido antes de qualquer contrato com clínica.
+4. **Pessoas que já existem com CPF:** uma rotina única (Edge Function, rodada pelo Console) decifra,
+   calcula o código e preenche a coluna. CPFs repetidos não entram no índice e viram uma lista no
+   Console para tratar caso a caso.
+5. **Clínica cadastrando um paciente:** o administrativo digita o CPF.
+   - Não existe: o painel cria a pessoa **sem titular**, com o contrato em `aguardando_familiar`
+     (função nova; `salvar_pessoa_cuidada` não serve porque faz de quem cadastra o titular).
+   - Já existe: o painel não mostra nenhum dado da pessoa. Cria um **pedido de contrato** que o
+     titular (ou, sem titular, os Responsáveis) aprova no app. Aprovado, segue o fluxo da seção 6.1.
+   - As buscas por CPF da clínica entram no limite de buscas, como `buscas_cpf` já faz para contas.
