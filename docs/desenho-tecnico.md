@@ -1,0 +1,470 @@
+# Cuidado Origem - Clínica — Desenho técnico
+
+Versão 0.1 · 05/12/2026 · Em revisão
+
+Este documento diz **como** construir o MVP decidido no documento de visão de produto
+("Cuidado Origem - Clínica — Visão de Produto"). Quando os dois discordarem, vale a visão de
+produto, e este documento deve ser corrigido.
+
+Ele foi escrito depois de ler o banco real do Cuidado em Dia (`ever-mart/cuidado-em-dia`,
+`supabase/migrations/` até `20261221120000_relatos_ignorados.sql`). Os nomes de tabelas e funções
+citados como "existentes" são os de lá.
+
+---
+
+## 1. Resumo
+
+- **Três peças, um banco.** O painel web da clínica (este repositório), o app Cuidado em Dia
+  (cuidadores e famílias) e o Nexxiva Console (equipe Nexxiva) usam o mesmo Supabase.
+- **O banco tem um único dono:** o repositório do Cuidado em Dia. Todas as migrações deste
+  desenho são escritas lá.
+- **A clínica entra como organização.** Uma tabela nova de organizações, os membros da
+  clínica e os contratos entre a clínica e cada pessoa cuidada.
+- **O profissional da clínica entra na equipe da pessoa cuidada pelo vínculo que já existe**
+  (`vinculos`), marcado com a clínica de onde veio. Assim o app, o chat, os eventos e quase todas as
+  regras de acesso continuam funcionando sem mudança.
+- **Durante o contrato, a pessoa cuidada não tem titular individual.** A situação do plano vem do
+  contrato (Plano Clínica). Na rescisão, o familiar indicado vira o titular.
+- **O painel é só online.** Nenhum dado de saúde fica guardado no navegador.
+
+```mermaid
+flowchart LR
+  subgraph Clientes
+    P["Painel da clínica<br/>(este repositório, Expo web)"]
+    A["App Cuidado em Dia<br/>(cuidadores e famílias)"]
+    C["Nexxiva Console<br/>(equipe Nexxiva)"]
+  end
+  subgraph Supabase["Supabase (dono: repositório cuidado-em-dia)"]
+    F["Edge Function contas<br/>(login por CPF)"]
+    R["Funções RPC + RLS"]
+    T["Tarefa diária<br/>(rescisões, avisos)"]
+    D[("Tabelas")]
+  end
+  P --> F
+  A --> F
+  P --> R
+  A --> R
+  C --> R
+  R --> D
+  T --> D
+```
+
+---
+
+## 2. O que já existe e como a clínica se encaixa
+
+| Peça existente | Como funciona hoje | Uso pela clínica |
+|---|---|---|
+| `vinculos` (papel `responsavel` / `cuidador` / `familiar`, coluna `titular`) | Liga uma conta a uma pessoa cuidada. Corresponsável = `responsavel` com `titular = false`. No máximo um titular por pessoa. | Profissionais e cuidadores da clínica entram como vínculos comuns, com a coluna nova `organizacao_id`. |
+| "Pessoa sem titular" (`tem_titular`) | Os Corresponsáveis continuam administrando; quem assinar vira titular. | É exatamente o estado da pessoa durante o contrato: a clínica administra, ninguém é titular. |
+| `eventos` (somente acréscimo, edição cria nova versão com `referencia_evento_id`) | Todos os registros do dia a dia e os cadastros de cuidados e turnos são eventos. Ninguém altera nem apaga. | Atende o princípio "registros não se apagam; correção entra como adendo" sem nada novo. |
+| `cuido_de`, `meu_papel`, política "ver eventos de quem cuido" | Quem tem vínculo vê e registra. | O responsável e os cuidadores da clínica, por terem vínculo, já veem e registram. |
+| `assinaturas` + `situacao_da_pessoa` → `situacao_assinatura(titular)` | O plano da pessoa é o do titular. | Muda: com contrato ativo, a situação vem do contrato (seção 5). |
+| `uso_do_plano` / `pessoas_do_titular` | Os limites somam as pessoas de que a conta é titular. | Sem titular durante o contrato, a pessoa já não entra na soma de ninguém. |
+| `retencao_meses_da_pessoa` | Lê a assinatura do titular **direto da tabela**. Sem titular, cai no Gratuito (3 meses). | Precisa mudar: com contrato ativo, 24 meses (seção 5). Ver também a decisão pendente D1. |
+| `trava_convite` | Gratuito não convida; confere limites do titular. | Precisa reconhecer o contrato (seção 5). |
+| `contas` (Edge Function) + `contas.cpf_hmac` | Login e busca de contas por CPF, com o CPF cifrado. | O painel usa o mesmo login. Convites da clínica usam `cpf_hmac`. |
+| `convites_cpf` | Convite por CPF para uma pessoa cuidada, aceito no app. | Continua sendo o caminho para **familiares** (o aceite vale como consentimento). |
+| `auditoria` (5 anos, imutável) e `auditoria_admin` | Quem, quando e o tipo da ação, sem dados de saúde. | Ganha os tipos de ação da clínica (seção 9). |
+| `equipe_nexxiva` / Console | O Console administra contas e não vê dados clínicos. | Ganha cadastro, validação e situação das clínicas. |
+
+---
+
+## 3. Modelo de dados novo
+
+Esboço para a migração no repositório do Cuidado em Dia. Os nomes seguem o estilo de lá
+(português, sem acento, snake_case). Todas as tabelas com RLS ligado e **sem acesso direto**: leitura
+e escrita só por funções `security definer`, como já é feito com `contas` e `convites_cpf`.
+
+### 3.1 Organizações (clínicas)
+
+```sql
+create table public.organizacoes (
+  id               uuid primary key default gen_random_uuid(),
+  tipo             text not null default 'clinica' check (tipo in ('clinica')),  -- futuro: 'escola'
+  cnpj             text not null unique check (cnpj ~ '^[0-9]{14}$'),
+  razao_social     text not null,
+  nome_fantasia    text,
+  cnae_home_care   boolean not null default false,   -- tem 8712-3/00? (só sinaliza)
+  cnes             text,
+  situacao         text not null default 'pendente'
+                   check (situacao in ('pendente', 'em_analise', 'ativa', 'suspensa')),
+  cobranca         text not null default 'em_dia'
+                   check (cobranca in ('piloto', 'em_dia', 'atrasada', 'somente_leitura')),
+  piloto_ate       date,
+  ativada_em       timestamptz,
+  criado_em        timestamptz not null default now(),
+  criado_por       uuid references auth.users (id)    -- membro da equipe_nexxiva
+);
+```
+
+- `tipo` já prevê a escola formadora do Portal B2B, para não prender o modelo à clínica.
+- `situacao` é a validação feita no Console. Só `ativa` permite operar.
+- `cobranca` é separada da validação: `somente_leitura` é a inadimplência acima de 30 dias.
+
+### 3.2 Documentos da validação
+
+```sql
+create table public.organizacao_documentos (
+  id              uuid primary key default gen_random_uuid(),
+  organizacao_id  uuid not null references public.organizacoes (id) on delete cascade,
+  tipo            text not null check (tipo in ('alvara_sanitario', 'registro_conselho_rt', 'outro')),
+  arquivo         text not null,          -- caminho no Storage (bucket privado)
+  valido_ate      date,                   -- alvará
+  conferido_em    timestamptz,
+  conferido_por   uuid references auth.users (id),
+  enviado_em      timestamptz not null default now()
+);
+```
+
+- Arquivos num bucket privado do Storage, lidos só pela equipe Nexxiva e pela própria clínica.
+- O registro do responsável técnico guarda também conselho, UF e número (em `organizacao_membros`).
+
+### 3.3 Membros da clínica
+
+```sql
+create table public.organizacao_membros (
+  organizacao_id  uuid not null references public.organizacoes (id) on delete cascade,
+  usuario_id      uuid not null references auth.users (id) on delete cascade,
+  tecnico         boolean not null default false,  -- responsável técnico (1 por clínica)
+  administrativo  boolean not null default false,  -- responsável administrativo (1 por clínica)
+  profissional    boolean not null default false,  -- pode ser responsável/corresponsável de pacientes
+  cuidador        boolean not null default false,  -- pode ser cuidador de pacientes
+  vinculo_trabalho text check (vinculo_trabalho in ('clt', 'pj')),
+  conselho        jsonb,                           -- {sigla, uf, numero} — RT e profissionais
+  entrou_em       timestamptz not null default now(),
+  desligado_em    timestamptz,
+  primary key (organizacao_id, usuario_id)
+);
+create unique index um_tecnico_por_clinica
+  on public.organizacao_membros (organizacao_id) where tecnico and desligado_em is null;
+create unique index um_administrativo_por_clinica
+  on public.organizacao_membros (organizacao_id) where administrativo and desligado_em is null;
+```
+
+- Colunas booleanas, e não um único papel, porque **a mesma pessoa pode acumular** técnico,
+  administrativo e profissional (decisão da visão).
+- `desligado_em` em vez de apagar: a autoria dos registros e a auditoria continuam com a pessoa.
+- Técnico e administrativo só mudam pelo Console (função de equipe Nexxiva).
+
+### 3.4 Convites da clínica
+
+```sql
+create table public.convites_organizacao (
+  id              uuid primary key default gen_random_uuid(),
+  organizacao_id  uuid not null references public.organizacoes (id) on delete cascade,
+  cpf_hmac        text not null check (cpf_hmac ~ '^[0-9a-f]{64}$'),
+  rotulo          text not null,                    -- "Maria ****", como em convites_cpf
+  funcoes         text[] not null,                  -- {'profissional'} | {'cuidador'} | ambos
+  vinculo_trabalho text check (vinculo_trabalho in ('clt', 'pj')),
+  criado_por      uuid not null references auth.users (id),
+  criado_em       timestamptz not null default now(),
+  expira_em       timestamptz not null,
+  respondido_em   timestamptz,
+  aceito          boolean,
+  cancelado_em    timestamptz
+);
+```
+
+- O administrativo convida pelo CPF. CPF que já tem conta no Cuidado em Dia recebe o convite no
+  app e no painel; CPF novo cria a conta no primeiro acesso (mesmo fluxo da Edge Function `contas`).
+- Aceitar cria a linha em `organizacao_membros`.
+- **Familiares não passam por aqui:** continuam em `convites_cpf`, ligados à pessoa cuidada.
+
+### 3.5 Contratos
+
+```sql
+create table public.contratos (
+  id                    uuid primary key default gen_random_uuid(),
+  organizacao_id        uuid not null references public.organizacoes (id),
+  pessoa_cuidada_id     uuid not null references public.pessoas_cuidadas (id),
+  aviso_previo_dias     int  not null check (aviso_previo_dias >= 7),
+  familiar_indicado_id  uuid references auth.users (id),   -- preenchido quando aceita o convite
+  familiar_convite_id   uuid references public.convites_cpf (id),
+  estado                text not null default 'aguardando_familiar'
+                        check (estado in ('aguardando_familiar', 'ativo', 'em_aviso', 'encerrado')),
+  inicio_em             timestamptz,
+  aviso_pedido_em       timestamptz,
+  aviso_pedido_por      uuid references auth.users (id),
+  aviso_pedido_lado     text check (aviso_pedido_lado in ('clinica', 'familia')),
+  encerra_em            timestamptz,                 -- aviso_pedido_em + aviso_previo_dias
+  sucessor_confirmado_por uuid references auth.users (id),  -- quem assume na rescisão
+  caminho               text check (caminho in ('nova_clinica', 'plano_proprio', 'gratuito')),
+  nova_organizacao_id   uuid references public.organizacoes (id),
+  fim_em                timestamptz,
+  criado_por            uuid not null references auth.users (id),
+  criado_em             timestamptz not null default now()
+);
+-- No máximo um contrato vivo por pessoa cuidada.
+create unique index um_contrato_vivo
+  on public.contratos (pessoa_cuidada_id) where estado in ('aguardando_familiar', 'ativo', 'em_aviso');
+```
+
+- O contrato **só fica ativo quando o familiar indicado aceita** o convite (decisão da visão: o
+  familiar responsável na rescisão é definido e aceito na contratação).
+- `fim_em` + `organizacao_id` guardam o período de cada clínica, usado para a cópia só de leitura
+  da clínica que saiu (seção 6).
+
+### 3.6 Coluna nova em `vinculos`
+
+```sql
+alter table public.vinculos add column organizacao_id uuid references public.organizacoes (id);
+```
+
+- Preenchida nos vínculos criados pela clínica (responsável, corresponsável, cuidador).
+- `null` nos vínculos da família. Na rescisão e no desligamento, a clínica remove os vínculos
+  **dela** pela coluna, sem tocar nos da família.
+
+---
+
+## 4. Papéis e permissões
+
+| Ação | Técnico | Administrativo | Profissional (no paciente) | Cuidador da clínica | Familiar | Nexxiva (Console) |
+|---|---|---|---|---|---|---|
+| Cadastrar a clínica, definir técnico e administrativo | — | — | — | — | — | ✓ |
+| Conferir documentos, mudar situação da clínica | — | — | — | — | — | ✓ |
+| Convidar membros da clínica (CPF) | — | ✓ | — | — | — | — |
+| Desligar membros | — | ✓ | — | — | — | — |
+| Cadastrar pessoa cuidada e vincular familiares | — | ✓ | — | — | — | — |
+| Criar contrato, pedir rescisão pela clínica | — | ✓ | — | — | — | — |
+| Montar a equipe do paciente | ✓ | — | — | — | — | — |
+| Plano de cuidados (cuidados, medicamentos, turnos) | — | — | ✓ | — | — | — |
+| Registrar cuidados, plantões, ocorrências | — | — | ✓ | ✓ | — | — |
+| Ver registros do paciente | ver D3 | ver D3 | ✓ | ✓ | ✓ | — |
+| Pedir rescisão pela família / confirmar sucessão | — | — | — | — | familiar indicado | — |
+
+- As colunas "Profissional" e "Cuidador" são o vínculo do paciente (`vinculos`), com as regras que já
+  existem para Responsável/Corresponsável e Cuidador.
+- **O profissional da clínica entra como Corresponsável** (`papel = 'responsavel'`, `titular = false`).
+  Como a pessoa não tem titular durante o contrato, ele faz o que hoje é do titular, pela regra já
+  existente de "pessoa sem titular".
+- Funções novas de checagem (todas `security definer`, `search_path = ''`):
+  - `sou_tecnico(p_org)`, `sou_administrativo(p_org)`, `sou_membro(p_org)`;
+  - `clinica_da_pessoa(p_pessoa)` → organização do contrato vivo, ou `null`;
+  - `exigir_clinica_operando(p_org)` → erro se a clínica não está `ativa` (validação).
+
+---
+
+## 5. Plano Clínica
+
+### 5.1 Situação da pessoa
+
+`situacao_da_pessoa(p_pessoa)` passa a olhar o contrato **antes** do titular:
+
+```sql
+-- contrato ativo ou em aviso → Plano Clínica
+if v_contrato is not null then
+  return jsonb_build_object(
+    'plano', 'master',                 -- compatibilidade: apps já instalados conhecem 'master'
+    'estado', 'ativa',
+    'origem', 'clinica',               -- apps novos mostram "Plano Clínica, fornecido por …"
+    'organizacao', v_nome_da_clinica,
+    'valido_ate', null);
+end if;
+-- sem contrato: igual a hoje (titular)
+```
+
+- **Por que `plano = 'master'` e não `'clinica'`:** o app tem a tabela de planos repetida em
+  `src/regras/assinatura/situacao.ts`. Um valor novo faria os apps já instalados mostrarem plano
+  desconhecido (ou Gratuito). Com `master` + `origem = 'clinica'`, os apps antigos mostram Master
+  (limites certos) e os novos mostram o selo da clínica.
+- O Plano Clínica **não passa por `assinaturas`**, não aparece na tela de planos e não tem compra.
+
+### 5.2 Ajustes nas funções que leem o plano
+
+| Função existente | Ajuste |
+|---|---|
+| `situacao_da_pessoa` | Contrato vivo primeiro (acima). |
+| `retencao_meses_da_pessoa` | Hoje lê `assinaturas` direto: com contrato vivo, devolver 24 meses. Ver D1 para depois da rescisão. |
+| `trava_convite` | Com contrato vivo, não conferir limites de titular (não há titular). Convites de familiar continuam livres. |
+| `uso_do_plano` / `pessoas_do_titular` | Nada: sem titular durante o contrato, a pessoa não entra na conta de ninguém. |
+| `exigir_cadastro_liberado` | Acrescentar a inadimplência da clínica (seção 7). |
+| `retencao_estado` e bloqueio por excedente | "Pessoa sem titular nunca é bloqueada" já cobre o período do contrato. |
+
+### 5.3 Família que já assina na Play
+
+A assinatura é da conta, não da pessoa. Ao contratar a clínica, o titular atual deixa de ser titular
+daquela pessoa (vira familiar). A assinatura dele continua valendo para as outras pessoas de que é
+titular. O app mostra o aviso e o atalho para a página de assinaturas da Play (decisão da visão).
+
+---
+
+## 6. Contrato e rescisão
+
+```mermaid
+stateDiagram-v2
+  [*] --> aguardando_familiar: administrativo cria o contrato
+  aguardando_familiar --> ativo: familiar indicado aceita o convite
+  aguardando_familiar --> encerrado: cancelado antes de começar
+  ativo --> em_aviso: clínica ou família pede rescisão
+  em_aviso --> encerrado: chega encerra_em (tarefa diária)
+  encerrado --> [*]
+```
+
+### 6.1 Início (`ativo`)
+
+Numa única transação, quando o familiar indicado aceita:
+
+1. `contratos.estado = 'ativo'`, `inicio_em = now()`.
+2. Se a pessoa tinha titular (família que já usava o app), ele perde o título e fica como familiar.
+3. Auditoria: `contrato_iniciado`.
+
+### 6.2 Pedido de rescisão (`em_aviso`)
+
+- Função `pedir_rescisao(p_contrato)`: administrativo da clínica ou familiar indicado.
+- `encerra_em = now() + aviso_previo_dias`. Avisos (push pela função `notificar`, que já existe)
+  para todos os familiares, com a contagem regressiva no app.
+- Função `confirmar_sucessao(p_contrato, p_caminho, p_nova_org)`: o familiar indicado confirma que
+  assume e escolhe o caminho. Se não puder, outro familiar do grupo confirma e passa a ser o indicado.
+- Lembretes de 7 dias e 1 dia antes, se ninguém confirmou.
+
+### 6.3 Encerramento (tarefa diária)
+
+Rodando junto com as tarefas diárias que já existem (retenção, eliminação), para cada contrato com
+`encerra_em <= now()`:
+
+1. Remove os vínculos com `organizacao_id` = clínica do contrato. A equipe da clínica perde o acesso.
+2. Conforme o caminho:
+   - **Nova clínica:** cria o contrato novo (`ativo`), já com o mesmo familiar indicado.
+   - **Plano próprio:** o sucessor vira titular (`papel = 'responsavel'`, `titular = true`) e
+     ganha 30 dias de cortesia do plano pago em `assinaturas` (`origem = 'cortesia'`), **só se ele
+     não tiver assinatura ativa**.
+   - **Gratuito:** o sucessor vira titular, sem cortesia.
+   - **Ninguém confirmou:** o familiar indicado vira titular no Gratuito e a pessoa fica
+     **congelada** (coluna nova `pessoas_cuidadas.congelada_em`): só leitura, sem novos registros,
+     até ele abrir o app e confirmar. Isso reativa a pessoa.
+3. `contratos.estado = 'encerrado'`, `fim_em = now()`. Auditoria: `contrato_encerrado`.
+
+### 6.4 Histórico depois da rescisão
+
+- **Família:** continua vendo tudo pelo vínculo (depende de D1).
+- **Nova clínica:** vê todo o histórico pelo vínculo novo. Não altera registros antigos: editar é
+  criar nova versão, e a regra de edição já exige ser o autor da versão anterior.
+- **Clínica que saiu:** cópia só de leitura do período dela. A política de leitura de `eventos`
+  ganha uma segunda condição:
+
+```sql
+-- além de cuido_de(pessoa_cuidada_id):
+or public.minha_clinica_atendeu(pessoa_cuidada_id, ocorrido_em_utc)
+-- verdadeiro se sou técnico/administrativo/profissional de uma clínica que teve contrato
+-- com a pessoa e o registro está entre inicio_em e fim_em desse contrato
+```
+
+Escrita continua exigindo `cuido_de`, então a clínica que saiu não registra nada.
+
+---
+
+## 7. Inadimplência
+
+- `organizacoes.cobranca` vira `somente_leitura` após 30 dias de atraso (pelo Console no piloto;
+  depois, pelo retorno do gateway de pagamento).
+- Em `somente_leitura`, `exigir_cadastro_liberado` recusa **cadastros** (cuidados, turnos, equipe,
+  contrato novo) feitos por membros da clínica. Os eventos de registro do dia a dia (doses,
+  medições, plantões, ocorrências) continuam aceitos: a inadimplência nunca afeta a segurança do
+  paciente. A família continua acompanhando.
+- O Plano Clínica dos pacientes continua valendo enquanto o contrato existir.
+
+---
+
+## 8. Painel web (este repositório)
+
+### 8.1 Tecnologia
+
+- Expo web + Expo Router + TypeScript, no mesmo major do `expo` do Cuidado em Dia (hoje SDK 58).
+- Supabase JS com a mesma chave pública; login por CPF pela Edge Function `contas`.
+- **Só online:** sem SQLite e sem cache persistente de dados de saúde. Sem wa-sqlite, o painel não
+  precisa dos cabeçalhos COEP/COOP que o app web exige.
+- Publicado no Amplify, por exemplo em `nexxiva.com.br/aplicativos/web/clinica` (ver D7).
+
+### 8.2 Leitura dos dados
+
+- Pessoas, equipe e contratos: funções RPC novas (`painel_resumo`, `painel_pessoa`, `painel_equipe`).
+- Registros: leitura de `eventos` pela mesma política do app (o profissional tem vínculo).
+- A **projeção dos eventos** (agenda do dia, doses atrasadas, plano de cuidados vigente) é feita
+  com as regras puras do app (`src/regras/` do Cuidado em Dia, que não importam Expo nem React Native),
+  usadas por uma versão fixada (ver D2). Assim o painel calcula "medicação atrasada" exatamente como
+  o app.
+
+### 8.3 Telas do MVP
+
+| Rota | Quem vê | Conteúdo |
+|---|---|---|
+| `/entrar` | todos | Login por CPF e senha; escolha da clínica se a pessoa estiver em mais de uma |
+| `/` | membros | Visão geral: pacientes com alertas básicos (medicação atrasada, ocorrência aberta) |
+| `/pacientes` | adm., técnico | Lista de pessoas cuidadas e situação do contrato |
+| `/pacientes/novo` | adm. | Cadastro da pessoa cuidada + contrato + familiar indicado |
+| `/pacientes/[id]` | profissional, técnico | Registros, ocorrências, relatórios, plano de cuidados |
+| `/pacientes/[id]/equipe` | técnico | Montar a equipe (profissionais e cuidadores) |
+| `/pacientes/[id]/familia` | adm. | Familiares vinculados e convites |
+| `/pacientes/[id]/contrato` | adm. | Contrato, aviso prévio, rescisão e acompanhamento da transição |
+| `/equipe` | adm. | Membros da clínica, convites por CPF, desligamento |
+| `/clinica` | técnico, adm. | Dados da clínica, documentos e situação da validação |
+
+### 8.4 Escrita
+
+- Cadastros de cuidados, medicamentos e turnos são gravados como **eventos**
+  (`cuidado_salvo`, `turno_salvo`) pela função `enviar_eventos` que já existe, com o mesmo formato
+  de `payload` do app. O formato vem das regras compartilhadas (D2), para não divergir.
+- Todo o resto (convites, equipe, contratos) por funções RPC novas.
+
+---
+
+## 9. Segurança, LGPD e auditoria
+
+- RLS ligado em todas as tabelas novas, sem acesso direto (só funções).
+- CPF nunca em texto puro nas tabelas novas: `cpf_hmac`, como já é feito.
+- O Console vê dados da clínica (CNPJ, documentos, situação, contagem de pacientes) e **não vê dados
+  clínicos**, como hoje.
+- Novos tipos de ação na `auditoria`: `clinica_membro_entrou`, `clinica_membro_desligado`,
+  `equipe_paciente_alterada`, `contrato_iniciado`, `rescisao_pedida`, `sucessao_confirmada`,
+  `contrato_encerrado`, `pessoa_congelada`, `pessoa_reativada`.
+- Acordo de tratamento de dados com cada clínica (a Nexxiva como operadora).
+
+---
+
+## 10. Mudanças nos outros repositórios
+
+**`ever-mart/cuidado-em-dia` (banco e app)**
+
+- Migração `organizacoes_e_contratos` (seção 3).
+- Migração `plano_clinica` (seção 5).
+- Migração `rescisao_e_tarefa_diaria` (seção 6).
+- Migração `clinica_inadimplencia` (seção 7).
+- App: selo "Plano Clínica, fornecido por …" quando `origem = 'clinica'`; aviso para quem assina na
+  Play; tela da rescisão (contagem regressiva, confirmação do sucessor, escolha do caminho); estado
+  "congelada".
+- Tag de versão para fixar as regras compartilhadas (D2).
+
+**`ever-mart/nexxiva-console`**
+
+- Clínicas: cadastro por CNPJ, técnico e administrativo por CPF, documentos, situação, cobrança,
+  piloto e contagem mensal de pacientes ativos.
+
+---
+
+## 11. Etapas
+
+1. **Banco: organizações, membros, convites e contratos** (sem efeito no app ainda). Testes em SQL
+   no estilo de `supabase/roteiros/` do Cuidado em Dia.
+2. **Console: cadastro e validação das clínicas.**
+3. **Painel: estrutura, login por CPF, equipe da clínica e convites.**
+4. **Banco + painel: pessoa cuidada, familiares e contrato; Plano Clínica** (aqui o app passa a ver o
+   efeito; publicar a versão do app com o selo antes).
+5. **Painel: equipe do paciente, plano de cuidados e registros.**
+6. **Rescisão completa** (banco, tarefa diária, app e painel).
+7. **Visão geral com alertas e inadimplência.**
+8. Piloto com a primeira clínica.
+
+---
+
+## 12. Decisões pendentes
+
+| # | Assunto | Por que importa | Proposta |
+|---|---|---|---|
+| **D1** | **Retenção depois da rescisão** | A retenção por plano oculta registros mais antigos que o plano do titular e, 5 anos depois do bloqueio, elimina. Se a família ficar no Gratuito (3 meses), os registros da época da clínica somem do app em 3 meses. Isso contraria o princípio "a família nunca perde acesso ao histórico". | Registros feitos durante um contrato de clínica ficam fora da retenção por plano e seguem uma regra própria de guarda, a definir com apoio jurídico (prontuário). |
+| D2 | Como compartilhar as regras puras com o app | Sem isso, o painel calcula agenda e atrasos de outro jeito. | Submódulo git do Cuidado em Dia fixado numa tag, importando só `src/regras/` e `src/tipos/`. Alternativa futura: pacote privado. |
+| D3 | O que técnico e administrativo veem dos registros clínicos | Supervisão (técnico) x mínimo necessário (LGPD). | Técnico vê os registros de todos os pacientes da clínica; administrativo vê cadastro, equipe e contrato, sem registros clínicos. |
+| D4 | Familiar indicado sem conta no Cuidado em Dia | O contrato só ativa com o aceite dele. | Convite por CPF; ele cria a conta no primeiro acesso, como hoje. |
+| D5 | Pessoa cuidada que já existe no app | A clínica não pode "puxar" uma pessoa sem a família. | O titular atual autoriza o contrato no app (convite da clínica para a pessoa). |
+| D6 | Cobrança no piloto | Piloto gratuito de 30 dias, sem gateway no MVP. | Contagem de pacientes ativos no Console desde o início, para faturar manualmente depois do piloto. |
+| D7 | Endereço do painel | Divulgação para clínicas. | `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. |
