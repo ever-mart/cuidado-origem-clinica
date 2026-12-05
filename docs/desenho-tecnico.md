@@ -1,6 +1,6 @@
 # Cuidado Origem - Clínica — Desenho técnico
 
-Versão 0.3 · 05/12/2026 · Em revisão
+Versão 0.4 · 05/12/2026 · Em revisão
 
 Este documento diz **como** construir o MVP decidido no documento de visão de produto
 ("Cuidado Origem - Clínica — Visão de Produto"). Quando os dois discordarem, vale a visão de
@@ -463,7 +463,7 @@ própria de guarda, a definir com apoio jurídico (D8).
 
 ## 11. Etapas
 
-1. **Banco: organizações, membros, convites e contratos** (sem efeito no app ainda). Testes em SQL
+1. **Banco: organizações, membros, convites e contratos; CPF da pessoa cuidada** (`cpf_hmac`, rotina de preenchimento). App: CPF obrigatório no cadastro e pedido do CPF para quem não tem. Testes em SQL
    no estilo de `supabase/roteiros/` do Cuidado em Dia.
 2. **Console: cadastro e validação das clínicas.**
 3. **Painel: estrutura, login por CPF, equipe da clínica e convites.**
@@ -480,7 +480,6 @@ própria de guarda, a definir com apoio jurídico (D8).
 
 | # | Assunto | Por que importa | Proposta |
 |---|---|---|---|
-| D5 | Pessoa cuidada que já existe no app; CPF da pessoa cuidada | Hoje a pessoa é criada pelo Responsável, que vira titular na hora (`salvar_pessoa_cuidada`). O CPF dela é opcional e fica só dentro de `dados`, cifrado: o servidor não consegue saber se a pessoa já existe. A clínica poderia criar uma segunda cópia da mesma pessoa. | Seção 13 (em avaliação). |
 | D8 | Prazo de guarda dos registros do período de contrato | Eles ficam fora da retenção por plano (6.5), mas precisam de um prazo e de uma regra de eliminação. | Definir com apoio jurídico, considerando as regras de guarda de prontuário. |
 
 ### Decididas
@@ -493,10 +492,11 @@ própria de guarda, a definir com apoio jurídico (D8).
 | D4 | Familiar indicado sem conta: convite por CPF; ele cria a conta no primeiro acesso e aceita. | 05/12/2026 |
 | D6 | Piloto sem gateway; o Console conta os pacientes ativos desde o início para faturar manualmente depois. | 05/12/2026 |
 | D7 | Painel em `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. | 05/12/2026 |
+| D5 | CPF da pessoa cuidada obrigatório em cadastros novos, com código pesquisável (`cpf_hmac`); pessoa que já existe só entra em contrato com aprovação do titular no app (seção 13). | 05/12/2026 |
 
 ---
 
-## 13. Em avaliação: CPF da pessoa cuidada e pessoa que já existe (D5)
+## 13. CPF da pessoa cuidada e pessoa que já existe (D5, decidida)
 
 ### Como é hoje
 
@@ -507,7 +507,7 @@ própria de guarda, a definir com apoio jurídico (D8).
   dentro de `pessoas_cuidadas.dados`, cifrado. Não existe código do CPF (HMAC) da pessoa cuidada, e
   a chave do HMAC mora só na Edge Function `contas`.
 
-### Proposta
+### Decisão
 
 1. **CPF da pessoa cuidada obrigatório** em todo cadastro novo, no app e no painel.
 2. **Coluna nova `pessoas_cuidadas.cpf_hmac`**, calculada pela Edge Function `contas` (mesma chave
