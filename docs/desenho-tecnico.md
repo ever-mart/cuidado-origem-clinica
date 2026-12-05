@@ -463,9 +463,14 @@ própria de guarda, a definir com apoio jurídico (D8).
 
 ## 11. Etapas
 
-Andamento: a etapa 1 está pronta para teste na branch `ajuste/clinicas` do repositório
-`ever-mart/cuidado-em-dia` (migração `20261222120000_clinicas_e_contratos.sql`, roteiro
-`testar-clinicas.sql`, ações novas da função `contas` e CPF obrigatório no app).
+Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no desenvolvimento:
+
+- **Etapa 1** no `ever-mart/cuidado-em-dia`: migração `20261222120000_clinicas_e_contratos.sql`, roteiro
+  `testar-clinicas.sql`, ações novas da função `contas` e CPF obrigatório no app. Testes do servidor
+  passando inteiros (junto com a v1.4.2 da `desenvolvimento`).
+- **Etapa 2** no `ever-mart/nexxiva-console`: tela Clínicas (cadastro, responsáveis, documentos, situação,
+  cobrança, pacientes do mês, CPF das pessoas cuidadas). Roteiro: `docs/clinicas-etapa-2-testes.md` do
+  Cuidado em Dia. O aceite dos convites e o envio de documentos ainda são simulados por SQL (painel, etapa 3).
 
 1. **Banco: organizações, membros, convites e contratos; CPF da pessoa cuidada** (`cpf_hmac`, rotina de preenchimento). App: CPF obrigatório no cadastro e pedido do CPF para quem não tem. Testes em SQL
    no estilo de `supabase/roteiros/` do Cuidado em Dia.
