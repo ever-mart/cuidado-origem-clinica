@@ -463,6 +463,10 @@ própria de guarda, a definir com apoio jurídico (D8).
 
 ## 11. Etapas
 
+Andamento: a etapa 1 está pronta para teste na branch `ajuste/clinicas` do repositório
+`ever-mart/cuidado-em-dia` (migração `20261222120000_clinicas_e_contratos.sql`, roteiro
+`testar-clinicas.sql`, ações novas da função `contas` e CPF obrigatório no app).
+
 1. **Banco: organizações, membros, convites e contratos; CPF da pessoa cuidada** (`cpf_hmac`, rotina de preenchimento). App: CPF obrigatório no cadastro e pedido do CPF para quem não tem. Testes em SQL
    no estilo de `supabase/roteiros/` do Cuidado em Dia.
 2. **Console: cadastro e validação das clínicas.**
