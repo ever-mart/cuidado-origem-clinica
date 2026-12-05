@@ -1,6 +1,6 @@
 # Cuidado Origem - Clínica — Desenho técnico
 
-Versão 0.1 · 05/12/2026 · Em revisão
+Versão 0.2 · 05/12/2026 · Em revisão
 
 Este documento diz **como** construir o MVP decidido no documento de visão de produto
 ("Cuidado Origem - Clínica — Visão de Produto"). Quando os dois discordarem, vale a visão de
@@ -61,7 +61,7 @@ flowchart LR
 | `cuido_de`, `meu_papel`, política "ver eventos de quem cuido" | Quem tem vínculo vê e registra. | O responsável e os cuidadores da clínica, por terem vínculo, já veem e registram. |
 | `assinaturas` + `situacao_da_pessoa` → `situacao_assinatura(titular)` | O plano da pessoa é o do titular. | Muda: com contrato ativo, a situação vem do contrato (seção 5). |
 | `uso_do_plano` / `pessoas_do_titular` | Os limites somam as pessoas de que a conta é titular. | Sem titular durante o contrato, a pessoa já não entra na soma de ninguém. |
-| `retencao_meses_da_pessoa` | Lê a assinatura do titular **direto da tabela**. Sem titular, cai no Gratuito (3 meses). | Precisa mudar: com contrato ativo, 24 meses (seção 5). Ver também a decisão pendente D1. |
+| `retencao_meses_da_pessoa` | Lê a assinatura do titular **direto da tabela**. Sem titular, cai no Gratuito (3 meses). | Precisa mudar: com contrato ativo, 24 meses (seção 5); registros do período de contrato ficam fora da retenção (seção 6.5). |
 | `trava_convite` | Gratuito não convida; confere limites do titular. | Precisa reconhecer o contrato (seção 5). |
 | `contas` (Edge Function) + `contas.cpf_hmac` | Login e busca de contas por CPF, com o CPF cifrado. | O painel usa o mesmo login. Convites da clínica usam `cpf_hmac`. |
 | `convites_cpf` | Convite por CPF para uma pessoa cuidada, aceito no app. | Continua sendo o caminho para **familiares** (o aceite vale como consentimento). |
@@ -230,7 +230,7 @@ alter table public.vinculos add column organizacao_id uuid references public.org
 | Montar a equipe do paciente | ✓ | — | — | — | — | — |
 | Plano de cuidados (cuidados, medicamentos, turnos) | — | — | ✓ | — | — | — |
 | Registrar cuidados, plantões, ocorrências | — | — | ✓ | ✓ | — | — |
-| Ver registros do paciente | ver D3 | ver D3 | ✓ | ✓ | ✓ | — |
+| Ver registros do paciente | ✓ (todos da clínica) | — | ✓ | ✓ | ✓ | — |
 | Pedir rescisão pela família / confirmar sucessão | — | — | — | — | familiar indicado | — |
 
 - As colunas "Profissional" e "Cuidador" são o vínculo do paciente (`vinculos`), com as regras que já
@@ -242,6 +242,10 @@ alter table public.vinculos add column organizacao_id uuid references public.org
   - `sou_tecnico(p_org)`, `sou_administrativo(p_org)`, `sou_membro(p_org)`;
   - `clinica_da_pessoa(p_pessoa)` → organização do contrato vivo, ou `null`;
   - `exigir_clinica_operando(p_org)` → erro se a clínica não está `ativa` (validação).
+- **Acesso aos registros (decidido em 05/12/2026):** o responsável técnico vê os registros de todos
+  os pacientes da clínica, sem precisar de vínculo em cada um (política de leitura de `eventos` com
+  `sou_tecnico(clinica_da_pessoa(pessoa_cuidada_id))`), e não registra nada sem vínculo. O
+  administrativo vê cadastro, equipe e contrato, mas **não** vê registros clínicos.
 
 ---
 
@@ -275,7 +279,7 @@ end if;
 | Função existente | Ajuste |
 |---|---|
 | `situacao_da_pessoa` | Contrato vivo primeiro (acima). |
-| `retencao_meses_da_pessoa` | Hoje lê `assinaturas` direto: com contrato vivo, devolver 24 meses. Ver D1 para depois da rescisão. |
+| `retencao_meses_da_pessoa` | Hoje lê `assinaturas` direto: com contrato vivo, devolver 24 meses. Depois da rescisão, os registros do período de contrato ficam fora da retenção por plano (seção 6.5). |
 | `trava_convite` | Com contrato vivo, não conferir limites de titular (não há titular). Convites de familiar continuam livres. |
 | `uso_do_plano` / `pessoas_do_titular` | Nada: sem titular durante o contrato, a pessoa não entra na conta de ninguém. |
 | `exigir_cadastro_liberado` | Acrescentar a inadimplência da clínica (seção 7). |
@@ -337,7 +341,7 @@ Rodando junto com as tarefas diárias que já existem (retenção, eliminação)
 
 ### 6.4 Histórico depois da rescisão
 
-- **Família:** continua vendo tudo pelo vínculo (depende de D1).
+- **Família:** continua vendo tudo pelo vínculo, inclusive no Gratuito (seção 6.5).
 - **Nova clínica:** vê todo o histórico pelo vínculo novo. Não altera registros antigos: editar é
   criar nova versão, e a regra de edição já exige ser o autor da versão anterior.
 - **Clínica que saiu:** cópia só de leitura do período dela. A política de leitura de `eventos`
@@ -346,11 +350,26 @@ Rodando junto com as tarefas diárias que já existem (retenção, eliminação)
 ```sql
 -- além de cuido_de(pessoa_cuidada_id):
 or public.minha_clinica_atendeu(pessoa_cuidada_id, ocorrido_em_utc)
--- verdadeiro se sou técnico/administrativo/profissional de uma clínica que teve contrato
+-- verdadeiro se sou técnico ou profissional de uma clínica que teve contrato
 -- com a pessoa e o registro está entre inicio_em e fim_em desse contrato
 ```
 
 Escrita continua exigindo `cuido_de`, então a clínica que saiu não registra nada.
+
+### 6.5 Registros do período de contrato fora da retenção por plano
+
+Decidido em 05/12/2026: registros feitos durante um contrato de clínica **não seguem a retenção por
+plano** (ocultar após os meses do plano, bloquear e eliminar após 5 anos). Eles seguem uma regra
+própria de guarda, a definir com apoio jurídico (D8).
+
+- Um registro é "do período de contrato" quando `ocorrido_em_utc` está entre `inicio_em` e `fim_em`
+  de um contrato da pessoa cuidada. Função nova: `registro_de_contrato(p_pessoa, p_quando)`.
+- A política de leitura de `eventos` (que hoje oculta o que passou da retenção) passa a liberar
+  esses registros, qualquer que seja o plano do titular.
+- A conferência de excedentes (`retencao_estado`) e a eliminação automática
+  (`eliminar_excedentes`) passam a ignorar esses registros. Assim eles não geram aviso nem bloqueio
+  para a família.
+- Os registros de antes e de depois do contrato continuam com a retenção do plano, como hoje.
 
 ---
 
@@ -461,10 +480,16 @@ Escrita continua exigindo `cuido_de`, então a clínica que saiu não registra n
 
 | # | Assunto | Por que importa | Proposta |
 |---|---|---|---|
-| **D1** | **Retenção depois da rescisão** | A retenção por plano oculta registros mais antigos que o plano do titular e, 5 anos depois do bloqueio, elimina. Se a família ficar no Gratuito (3 meses), os registros da época da clínica somem do app em 3 meses. Isso contraria o princípio "a família nunca perde acesso ao histórico". | Registros feitos durante um contrato de clínica ficam fora da retenção por plano e seguem uma regra própria de guarda, a definir com apoio jurídico (prontuário). |
 | D2 | Como compartilhar as regras puras com o app | Sem isso, o painel calcula agenda e atrasos de outro jeito. | Submódulo git do Cuidado em Dia fixado numa tag, importando só `src/regras/` e `src/tipos/`. Alternativa futura: pacote privado. |
-| D3 | O que técnico e administrativo veem dos registros clínicos | Supervisão (técnico) x mínimo necessário (LGPD). | Técnico vê os registros de todos os pacientes da clínica; administrativo vê cadastro, equipe e contrato, sem registros clínicos. |
 | D4 | Familiar indicado sem conta no Cuidado em Dia | O contrato só ativa com o aceite dele. | Convite por CPF; ele cria a conta no primeiro acesso, como hoje. |
 | D5 | Pessoa cuidada que já existe no app | A clínica não pode "puxar" uma pessoa sem a família. | O titular atual autoriza o contrato no app (convite da clínica para a pessoa). |
 | D6 | Cobrança no piloto | Piloto gratuito de 30 dias, sem gateway no MVP. | Contagem de pacientes ativos no Console desde o início, para faturar manualmente depois do piloto. |
 | D7 | Endereço do painel | Divulgação para clínicas. | `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. |
+| D8 | Prazo de guarda dos registros do período de contrato | Eles ficam fora da retenção por plano (6.5), mas precisam de um prazo e de uma regra de eliminação. | Definir com apoio jurídico, considerando as regras de guarda de prontuário. |
+
+### Decididas
+
+| # | Decisão | Data |
+|---|---|---|
+| D1 | Registros feitos durante um contrato ficam fora da retenção por plano, com regra própria de guarda (seção 6.5). | 05/12/2026 |
+| D3 | O técnico vê os registros de todos os pacientes da clínica; o administrativo vê só cadastro, equipe e contrato (seção 4). | 05/12/2026 |
