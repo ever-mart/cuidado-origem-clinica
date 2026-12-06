@@ -471,6 +471,12 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
 - **Etapa 2** no `ever-mart/nexxiva-console`: tela Clínicas (cadastro, responsáveis, documentos, situação,
   cobrança, pacientes do mês, CPF das pessoas cuidadas). Roteiro: `docs/clinicas-etapa-2-testes.md` do
   Cuidado em Dia. O aceite dos convites e o envio de documentos ainda são simulados por SQL (painel, etapa 3).
+- **Etapa 3** neste repositório, branch `ajuste/painel` (06/12/2026): estrutura (Expo web SDK 58, a mesma base do
+  Console), login por CPF pela função `contas`, convites recebidos, dados e documentos da clínica, equipe
+  (convidar pelo CPF, cancelar convite, desligar). No banco (`ajuste/clinicas` do Cuidado em Dia), migração
+  `20261224120000_painel_da_clinica.sql`: o painel é um **tipo de aparelho próprio** (`painel`, 1 por conta), que
+  não derruba o celular nem a web do app, pede o código do e-mail em navegador novo e não começa plantão; a
+  versão mínima do app não vale para ele. Testes: `docs/testes-etapa-3.md`.
 
 1. **Banco: organizações, membros, convites e contratos; CPF da pessoa cuidada** (`cpf_hmac`, rotina de preenchimento). App: CPF obrigatório no cadastro e pedido do CPF para quem não tem. Testes em SQL
    no estilo de `supabase/roteiros/` do Cuidado em Dia.

@@ -1,0 +1,236 @@
+/**
+ * clinica.ts — o que o painel lê e grava no banco do Cuidado em Dia
+ * (migração 20261222120000_clinicas_e_contratos.sql). Toda permissão é
+ * conferida no banco; o painel só esconde o que a pessoa não pode usar.
+ */
+import * as Crypto from 'expo-crypto';
+
+import { chamar, mensagemDoErro, servidor } from '@/servidor/cliente';
+
+export type Situacao = 'pendente' | 'em_analise' | 'ativa' | 'suspensa';
+export type Cobranca = 'piloto' | 'em_dia' | 'atrasada' | 'somente_leitura';
+export type TipoDocumento = 'alvara_sanitario' | 'registro_conselho_rt' | 'outro';
+
+/** Uma clínica de que faço parte, com as minhas funções nela. */
+export type MinhaClinica = {
+  id: string;
+  nome: string;
+  situacao: Situacao;
+  cobranca: Cobranca;
+  tecnico: boolean;
+  administrativo: boolean;
+  profissional: boolean;
+  cuidador: boolean;
+};
+
+export type Documento = {
+  id: string;
+  tipo: TipoDocumento;
+  validoAte: string | null;
+  enviadoEm: string;
+  conferidoEm: string | null;
+  recusadoMotivo: string | null;
+};
+
+export type DadosDaClinica = {
+  id: string;
+  cnpj: string;
+  razaoSocial: string;
+  nomeFantasia: string | null;
+  cnes: string | null;
+  situacao: Situacao;
+  cobranca: Cobranca;
+  pilotoAte: string | null;
+  pendencias: string[];
+  pacientesAtivos: number;
+  membros: number;
+  documentos: Documento[];
+};
+
+export type Conselho = { sigla: string; uf: string; numero: string };
+
+export type Membro = {
+  usuarioId: string;
+  nome: string;
+  tecnico: boolean;
+  administrativo: boolean;
+  profissional: boolean;
+  cuidador: boolean;
+  vinculoTrabalho: 'clt' | 'pj' | null;
+  conselho: Conselho | null;
+  entrouEm: string;
+  desligadoEm: string | null;
+};
+
+export type ConviteDaClinica = { id: string; rotulo: string; funcoes: string[]; vinculoTrabalho: string | null; criadoEm: string; expiraEm: string };
+
+/** Convite que recebi (para o meu CPF). */
+export type MeuConvite = { id: string; clinica: string; funcoes: string[]; vinculoTrabalho: string | null; expiraEm: string };
+
+export const NOMES_SITUACAO: Record<Situacao, string> = { pendente: 'Pendente', em_analise: 'Em análise', ativa: 'Ativa', suspensa: 'Suspensa' };
+
+export const NOMES_DOCUMENTO: Record<TipoDocumento, string> = {
+  alvara_sanitario: 'Alvará sanitário',
+  registro_conselho_rt: 'Registro do responsável técnico no conselho',
+  outro: 'Outro documento',
+};
+
+export const NOMES_PENDENCIA: Record<string, string> = {
+  cnes: 'CNES (a Nexxiva cadastra)',
+  tecnico: 'responsável técnico',
+  administrativo: 'responsável administrativo',
+  alvara_sanitario: 'alvará sanitário conferido pela Nexxiva',
+  registro_conselho_rt: 'registro do técnico no conselho conferido pela Nexxiva',
+};
+
+export const NOMES_FUNCAO: Record<string, string> = {
+  tecnico: 'Responsável técnico',
+  administrativo: 'Responsável administrativo',
+  profissional: 'Profissional',
+  cuidador: 'Cuidador',
+};
+
+const txt = (v: unknown) => (typeof v === 'string' ? v : '');
+const txtOuNulo = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
+const lista = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const objetos = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+
+function conselhoDe(v: unknown): Conselho | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return { sigla: txt(o.sigla), uf: txt(o.uf), numero: txt(o.numero) };
+}
+
+export async function minhasClinicas(): Promise<MinhaClinica[]> {
+  return objetos(await chamar('minhas_clinicas')).map((o) => ({
+    id: txt(o.id),
+    nome: txt(o.nome),
+    situacao: (txt(o.situacao) || 'pendente') as Situacao,
+    cobranca: (txt(o.cobranca) || 'em_dia') as Cobranca,
+    tecnico: o.tecnico === true,
+    administrativo: o.administrativo === true,
+    profissional: o.profissional === true,
+    cuidador: o.cuidador === true,
+  }));
+}
+
+export async function dadosDaClinica(org: string): Promise<DadosDaClinica> {
+  const o = await chamar<Record<string, unknown>>('minha_clinica', { p_org: org });
+  return {
+    id: txt(o.id),
+    cnpj: txt(o.cnpj),
+    razaoSocial: txt(o.razao_social),
+    nomeFantasia: txtOuNulo(o.nome_fantasia),
+    cnes: txtOuNulo(o.cnes),
+    situacao: (txt(o.situacao) || 'pendente') as Situacao,
+    cobranca: (txt(o.cobranca) || 'em_dia') as Cobranca,
+    pilotoAte: txtOuNulo(o.piloto_ate),
+    pendencias: lista(o.pendencias),
+    pacientesAtivos: Number(o.pacientes_ativos) || 0,
+    membros: Number(o.membros) || 0,
+    documentos: objetos(o.documentos).map((d) => ({
+      id: txt(d.id),
+      tipo: (txt(d.tipo) || 'outro') as TipoDocumento,
+      validoAte: txtOuNulo(d.valido_ate),
+      enviadoEm: txt(d.enviado_em),
+      conferidoEm: txtOuNulo(d.conferido_em),
+      recusadoMotivo: txtOuNulo(d.recusado_motivo),
+    })),
+  };
+}
+
+const EXTENSOES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
+
+/**
+ * Envia um documento: o arquivo vai para o Storage (bucket privado "clinicas",
+ * pasta = id da clínica) e o registro vai para a conferência da Nexxiva.
+ * PDF, JPG ou PNG de até 10 MB (o bucket confere).
+ */
+export async function enviarDocumento(org: string, tipo: TipoDocumento, arquivo: Blob, validoAte: string | null): Promise<void> {
+  const extensao = EXTENSOES[arquivo.type];
+  if (!extensao) throw new Error('Envie um PDF, JPG ou PNG.');
+  if (arquivo.size > 10 * 1024 * 1024) throw new Error('O arquivo passa de 10 MB.');
+  const caminho = `${org}/${tipo}-${Crypto.randomUUID()}.${extensao}`;
+  const { error } = await servidor().storage.from('clinicas').upload(caminho, arquivo, { contentType: arquivo.type, upsert: false });
+  if (error) throw new Error(mensagemDoErro(error));
+  await chamar('registrar_documento_clinica', { p_org: org, p_tipo: tipo, p_arquivo: caminho, p_valido_ate: validoAte });
+}
+
+export async function equipeDaClinica(org: string): Promise<{ membros: Membro[]; convites: ConviteDaClinica[] }> {
+  const o = await chamar<Record<string, unknown>>('membros_da_clinica', { p_org: org });
+  return {
+    membros: objetos(o.membros).map((m) => ({
+      usuarioId: txt(m.usuario_id),
+      nome: txt(m.nome) || '(sem nome)',
+      tecnico: m.tecnico === true,
+      administrativo: m.administrativo === true,
+      profissional: m.profissional === true,
+      cuidador: m.cuidador === true,
+      vinculoTrabalho: m.vinculo_trabalho === 'clt' || m.vinculo_trabalho === 'pj' ? m.vinculo_trabalho : null,
+      conselho: conselhoDe(m.conselho),
+      entrouEm: txt(m.entrou_em),
+      desligadoEm: txtOuNulo(m.desligado_em),
+    })),
+    convites: objetos(o.convites).map((c) => ({
+      id: txt(c.id),
+      rotulo: txt(c.rotulo),
+      funcoes: lista(c.funcoes),
+      vinculoTrabalho: txtOuNulo(c.vinculo_trabalho),
+      criadoEm: txt(c.criado_em),
+      expiraEm: txt(c.expira_em),
+    })),
+  };
+}
+
+export async function cancelarConvite(convite: string): Promise<void> {
+  await chamar('cancelar_convite_clinica', { p_convite: convite });
+}
+
+export async function desligarMembro(org: string, usuario: string): Promise<void> {
+  await chamar('desligar_membro_clinica', { p_org: org, p_usuario: usuario });
+}
+
+export async function meusConvites(): Promise<MeuConvite[]> {
+  return objetos(await chamar('meus_convites_clinica')).map((c) => ({
+    id: txt(c.id),
+    clinica: txt(c.clinica),
+    funcoes: lista(c.funcoes),
+    vinculoTrabalho: txtOuNulo(c.vinculo_trabalho),
+    expiraEm: txt(c.expira_em),
+  }));
+}
+
+export async function responderConvite(convite: string, aceito: boolean): Promise<void> {
+  await chamar('responder_convite_clinica', { p_convite: convite, p_aceito: aceito });
+}
+
+/** Este login ainda vale? (o limite de aparelhos pode ter desconectado este navegador) */
+export async function sessaoAindaVale(codigoDoAparelho: string): Promise<boolean> {
+  const r = await chamar<{ estado?: string }>('conferir_aparelho', { p_codigo: codigoDoAparelho });
+  return r?.estado !== 'desconectado';
+}
+
+// ---------- formatos ----------
+
+export function formatarCnpj(cnpj: string): string {
+  const d = cnpj.replace(/\D/g, '');
+  return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : cnpj;
+}
+
+/** aaaa-mm-dd → dd/mm/aaaa. */
+export function dataCurta(iso: string | null): string {
+  if (!iso) return '';
+  const [a, m, d] = iso.slice(0, 10).split('-');
+  return d && m && a ? `${d}/${m}/${a}` : iso;
+}
+
+/** dd/mm/aaaa → aaaa-mm-dd (null se a data não existir). */
+export function dataDoFormulario(texto: string): string | null {
+  const m = texto.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const [, d, mes, a] = m;
+  const data = new Date(Number(a), Number(mes) - 1, Number(d));
+  if (data.getFullYear() !== Number(a) || data.getMonth() !== Number(mes) - 1 || data.getDate() !== Number(d)) return null;
+  return `${a}-${mes}-${d}`;
+}
+

@@ -12,6 +12,7 @@ Painel web da Nexxiva para **clínicas de home care**. É a frente B2B do Ecossi
 |---|---|
 | Visão de produto e decisões | Documento "Cuidado Origem - Clínica — Visão de Produto" (Claude Docs) |
 | Desenho técnico | [`docs/desenho-tecnico.md`](docs/desenho-tecnico.md) |
+| Testes da etapa 3 | [`docs/testes-etapa-3.md`](docs/testes-etapa-3.md) |
 | Banco de dados (migrações, funções, regras de acesso) | Repositório **`ever-mart/cuidado-em-dia`**, pasta `supabase/` |
 | Administração da Nexxiva (cadastro e validação das clínicas) | Repositório **`ever-mart/nexxiva-console`** |
 
@@ -20,4 +21,31 @@ Painel web da Nexxiva para **clínicas de home care**. É a frente B2B do Ecossi
 
 ## Situação
 
-Em desenho técnico (dezembro de 2026). O código do painel ainda não foi iniciado.
+Etapa 3 (dezembro de 2026), na branch `ajuste/painel`: estrutura, login por CPF, convites recebidos,
+dados e documentos da clínica, e equipe da clínica (convidar pelo CPF, desligar).
+
+| Rota | Quem vê | O que faz |
+|---|---|---|
+| `/entrar` | todos | CPF e senha da conta do Cuidado em Dia; navegador novo pede o código do e-mail |
+| `/` | com login | sem clínica: convites recebidos; várias: escolher; uma: situação e atalhos |
+| `/clinica` | técnico, administrativo | dados da clínica e envio do alvará e do registro do técnico |
+| `/equipe` | técnico, administrativo | membros e convites; o administrativo convida e desliga |
+| `/convites` | com login | convites de outras clínicas para o meu CPF |
+
+## Como rodar
+
+```bash
+cp .env.example .env      # e preencha (desenvolvimento ou produção)
+npm install               # ou use o node_modules do Nexxiva Console (mesmas versões)
+npx expo start --web
+```
+
+Pacote para o Amplify (`nexxiva.com.br/aplicativos/web/clinica`):
+
+```bash
+npx expo export --platform web
+node scripts/empacotar-web.mjs "G:\Meu Drive\Nexxiva\cuidado-origem-clinica-web.zip"
+```
+
+O painel é **só online**: nenhum dado de saúde fica no navegador (só a sessão de login e o código
+do aparelho, no localStorage). Antes de terminar qualquer tarefa: `npx expo lint` e `npx tsc --noEmit`.

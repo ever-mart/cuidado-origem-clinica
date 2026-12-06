@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+android/
+ios/
+.env
+.env*.local
+npm-debug.*
+.DS_Store
+.pacote-web/
