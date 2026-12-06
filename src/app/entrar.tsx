@@ -6,7 +6,7 @@
  */
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { Faixa } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
@@ -18,6 +18,7 @@ import { useCores } from '@/tema/tema';
 import { esp, fonte, quebra, raio } from '@/tema/tokens';
 
 const APP_WEB = 'https://nexxiva.com.br/aplicativos/web/cuidado-em-dia';
+const LOGO_NEXXIVA = require('../../assets/marca/nexxiva-logo.png');
 
 function PainelDaMarca() {
   const c = useCores();
@@ -39,7 +40,8 @@ function PainelDaMarca() {
           Equipe, plano de cuidados e registros do dia a dia, com rastreabilidade e a família acompanhando pelo Cuidado em Dia.
         </Text>
       </View>
-      <Text style={{ color: c.lateralTexto, fontFamily: fonte.textoMedio, fontSize: 12, letterSpacing: 2 }}>NEXXIVA · CONECTA • INOVA • TRANSFORMA</Text>
+      {/* Logo oficial da Nexxiva, com fundo transparente (feito para fundo escuro). Proporção 1200 × 405; a margem negativa compensa o respiro da imagem. */}
+      <Image source={LOGO_NEXXIVA} accessibilityLabel="Nexxiva — Conecta, Inova, Transforma" style={{ width: 240, height: 81, marginLeft: -13 }} resizeMode="contain" />
     </View>
   );
 }
