@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Protótipo — Cuidado Origem · Clínica</title>
+<!--
+  Protótipo navegável do painel (dezembro de 2026). Dados fictícios.
+  Os tokens (variáveis CSS abaixo) e os nomes dos componentes (classes) são os
+  mesmos de docs/design-system.md, que viram src/tema/tokens.ts e os componentes
+  de src/componentes/ no código. Mudou aqui? Mude lá também.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ============ TOKENS (iguais a docs/design-system.md) ============ */
+  :root {
+    --cor-fundo: #F6F7FB;  --cor-superficie: #FFFFFF; --cor-superficie-2: #F1F3F9;
+    --cor-borda: #E3E7EF;  --cor-texto: #0B1220;      --cor-texto-suave: #5A6478;
+    --cor-destaque: #2563FF; --cor-destaque-suave: #E8EEFF; --cor-destaque-texto: #FFFFFF;
+    --cor-marca-2: #7C3AED;  --cor-marca-3: #E100FF;
+    --cor-sucesso: #13804B;  --cor-sucesso-suave: #E5F5EC;
+    --cor-atencao: #9A6200;  --cor-atencao-suave: #FFF3D6;
+    --cor-perigo: #C2261C;   --cor-perigo-suave: #FDE9E7;
+    --cor-info: #2563FF;     --cor-info-suave: #E8EEFF;
+    --cor-lateral: #0A0F1C;  --cor-lateral-texto: #C9D1E3; --cor-lateral-ativo: #18213A;
+    --raio-p: 6px; --raio-m: 10px; --raio-g: 14px;
+    --esp-1: 4px; --esp-2: 8px; --esp-3: 12px; --esp-4: 16px; --esp-5: 24px; --esp-6: 32px;
+    --fonte-titulo: 'Sora', system-ui, sans-serif; --fonte-texto: 'Inter', system-ui, sans-serif;
+    --sombra-flutuante: 0 12px 32px rgba(11, 18, 32, .18);
+  }
+  [data-tema="escuro"] {
+    --cor-fundo: #0A0F1C;  --cor-superficie: #111827; --cor-superficie-2: #172033;
+    --cor-borda: #243049;  --cor-texto: #E8EDF7;      --cor-texto-suave: #98A3BA;
+    --cor-destaque: #5B8CFF; --cor-destaque-suave: #1A2747; --cor-destaque-texto: #06102A;
+    --cor-sucesso: #4CC38A;  --cor-sucesso-suave: #10291D;
+    --cor-atencao: #F2C14E;  --cor-atencao-suave: #33280C;
+    --cor-perigo: #FF8A80;   --cor-perigo-suave: #3A1513;
+    --cor-info: #5B8CFF;     --cor-info-suave: #1A2747;
+    --cor-lateral: #060A14;  --cor-lateral-ativo: #141C30;
+    --sombra-flutuante: 0 12px 32px rgba(0, 0, 0, .5);
+  }
+
+  /* ============ BASE ============ */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--fonte-texto); font-size: 14px; line-height: 1.5; color: var(--cor-texto); background: var(--cor-fundo); }
+  h1, h2, h3 { font-family: var(--fonte-titulo); margin: 0; letter-spacing: -.01em; }
+  h1 { font-size: 24px; } h2 { font-size: 16px; } h3 { font-size: 14px; }
+  button, input { font: inherit; color: inherit; }
+  a { color: var(--cor-destaque); text-decoration: none; }
+  .suave { color: var(--cor-texto-suave); }
+  svg.ic { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  :focus-visible { outline: 2px solid var(--cor-destaque); outline-offset: 2px; border-radius: var(--raio-p); }
+
+  /* ============ MOLDURA: MenuLateral + BarraSuperior ============ */
+  .moldura { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+  .moldura.recolhida { grid-template-columns: 72px 1fr; }
+  .menu-lateral { background: var(--cor-lateral); color: var(--cor-lateral-texto); display: flex; flex-direction: column; padding: var(--esp-4) var(--esp-3); gap: var(--esp-2); position: sticky; top: 0; height: 100vh; }
+  .marca { display: flex; align-items: center; gap: var(--esp-3); padding: var(--esp-2) var(--esp-2) var(--esp-4); color: #fff; }
+  .marca .simbolo { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, var(--cor-destaque), var(--cor-marca-2) 60%, var(--cor-marca-3)); display: grid; place-items: center; font-family: var(--fonte-titulo); font-weight: 700; flex: none; }
+  .marca b { font-family: var(--fonte-titulo); font-size: 15px; display: block; line-height: 1.2; }
+  .marca small { color: var(--cor-lateral-texto); font-size: 12px; }
+  .item-menu { display: flex; align-items: center; gap: var(--esp-3); padding: 9px var(--esp-3); border-radius: var(--raio-m); color: var(--cor-lateral-texto); cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+  .item-menu:hover { background: var(--cor-lateral-ativo); color: #fff; }
+  .item-menu.ativo { background: var(--cor-lateral-ativo); color: #fff; box-shadow: inset 3px 0 0 var(--cor-destaque); }
+  .item-menu .contador { margin-left: auto; background: var(--cor-perigo); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 7px; }
+  .menu-lateral .rodape { margin-top: auto; display: flex; flex-direction: column; gap: var(--esp-2); }
+  .cartao-clinica { border: 1px solid #1E2944; border-radius: var(--raio-m); padding: var(--esp-3); font-size: 12px; }
+  .cartao-clinica b { color: #fff; font-size: 13px; display: block; }
+  .recolhida .marca div, .recolhida .item-menu span, .recolhida .item-menu .contador, .recolhida .cartao-clinica { display: none; }
+  .recolhida .item-menu { justify-content: center; }
+
+  .area { display: flex; flex-direction: column; min-width: 0; }
+  .barra-superior { height: 60px; display: flex; align-items: center; gap: var(--esp-3); padding: 0 var(--esp-5); background: var(--cor-superficie); border-bottom: 1px solid var(--cor-borda); position: sticky; top: 0; z-index: 5; }
+  .busca-rapida { flex: 1; max-width: 460px; display: flex; align-items: center; gap: var(--esp-2); padding: 7px var(--esp-3); border: 1px solid var(--cor-borda); border-radius: var(--raio-m); background: var(--cor-superficie-2); color: var(--cor-texto-suave); cursor: pointer; }
+  .busca-rapida kbd { margin-left: auto; font-size: 11px; border: 1px solid var(--cor-borda); border-radius: 5px; padding: 0 6px; background: var(--cor-superficie); }
+  .botao-icone { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--raio-m); border: 0; background: none; cursor: pointer; color: var(--cor-texto-suave); position: relative; }
+  .botao-icone:hover { background: var(--cor-superficie-2); color: var(--cor-texto); }
+  .botao-icone .ponto { position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--cor-perigo); border: 2px solid var(--cor-superficie); }
+  .pessoa { display: flex; align-items: center; gap: var(--esp-2); margin-left: var(--esp-2); }
+  .pessoa .texto { line-height: 1.2; } .pessoa .texto small { color: var(--cor-texto-suave); font-size: 12px; }
+  .abrir-menu { display: none; }
+  .conteudo { padding: var(--esp-5); max-width: 1280px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: var(--esp-5); }
+
+  /* ============ COMPONENTES ============ */
+  .cartao { background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio-g); padding: var(--esp-4) var(--esp-5); }
+  .cartao > header { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-3); margin-bottom: var(--esp-3); }
+  .botao { display: inline-flex; align-items: center; gap: var(--esp-2); border-radius: var(--raio-m); padding: 8px 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+  .botao.primario { background: var(--cor-destaque); color: var(--cor-destaque-texto); }
+  .botao.primario:hover { filter: brightness(1.08); }
+  .botao.secundario { background: var(--cor-superficie); border-color: var(--cor-borda); }
+  .botao.secundario:hover { background: var(--cor-superficie-2); }
+  .botao.discreto { background: none; color: var(--cor-destaque); padding: 6px 8px; }
+  .botao.pequeno { padding: 5px 10px; font-size: 13px; }
+  .etiqueta { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .etiqueta svg.ic { width: 13px; height: 13px; stroke-width: 2.2; }
+  .etiqueta.sucesso { color: var(--cor-sucesso); background: var(--cor-sucesso-suave); }
+  .etiqueta.atencao { color: var(--cor-atencao); background: var(--cor-atencao-suave); }
+  .etiqueta.perigo { color: var(--cor-perigo); background: var(--cor-perigo-suave); }
+  .etiqueta.info { color: var(--cor-info); background: var(--cor-info-suave); }
+  .etiqueta.neutra { color: var(--cor-texto-suave); background: var(--cor-superficie-2); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: #fff; flex: none; }
+  .avatar.g { width: 56px; height: 56px; font-size: 18px; }
+  .campo { display: flex; align-items: center; gap: var(--esp-2); border: 1px solid var(--cor-borda); border-radius: var(--raio-m); padding: 7px var(--esp-3); background: var(--cor-superficie); min-width: 240px; }
+  .campo input { border: 0; outline: 0; background: none; flex: 1; }
+  .filtros { display: flex; gap: var(--esp-2); flex-wrap: wrap; }
+  .filtro { border: 1px solid var(--cor-borda); background: var(--cor-superficie); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-weight: 500; }
+  .filtro.ativo { border-color: var(--cor-destaque); color: var(--cor-destaque); background: var(--cor-destaque-suave); }
+  .filtro .n { color: var(--cor-texto-suave); margin-left: 4px; }
+
+  /* Indicador (KPI) */
+  .indicadores { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--esp-4); }
+  .indicador { padding: var(--esp-4); display: flex; flex-direction: column; gap: var(--esp-1); }
+  .indicador .rotulo { display: flex; align-items: center; gap: var(--esp-2); color: var(--cor-texto-suave); font-weight: 500; }
+  .indicador .valor { font-family: var(--fonte-titulo); font-size: 28px; font-weight: 700; }
+  .indicador.perigo .valor { color: var(--cor-perigo); } .indicador.atencao .valor { color: var(--cor-atencao); }
+
+  /* Lista de pendências */
+  .pendencia { display: flex; align-items: center; gap: var(--esp-3); padding: var(--esp-3) 0; border-top: 1px solid var(--cor-borda); }
+  .pendencia:first-of-type { border-top: 0; }
+  .pendencia .icone { width: 36px; height: 36px; border-radius: var(--raio-m); display: grid; place-items: center; flex: none; }
+  .pendencia .icone.perigo { background: var(--cor-perigo-suave); color: var(--cor-perigo); }
+  .pendencia .icone.atencao { background: var(--cor-atencao-suave); color: var(--cor-atencao); }
+  .pendencia .icone.info { background: var(--cor-info-suave); color: var(--cor-info); }
+  .pendencia .texto { flex: 1; min-width: 0; } .pendencia .texto b { display: block; }
+  .duas-colunas { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--esp-5); align-items: start; }
+  .coluna { display: flex; flex-direction: column; gap: var(--esp-5); }
+  .linha-simples { display: flex; align-items: center; gap: var(--esp-3); padding: var(--esp-2) 0; }
+  .lista-verificacao li { display: flex; gap: var(--esp-2); align-items: center; padding: 3px 0; list-style: none; }
+  .lista-verificacao { padding: 0; margin: 0; }
+
+  /* Tabela */
+  .tabela { width: 100%; border-collapse: collapse; }
+  .tabela th { text-align: left; font-size: 12px; font-weight: 600; color: var(--cor-texto-suave); text-transform: uppercase; letter-spacing: .04em; padding: var(--esp-2) var(--esp-3); border-bottom: 1px solid var(--cor-borda); white-space: nowrap; }
+  .tabela td { padding: var(--esp-3); border-bottom: 1px solid var(--cor-borda); vertical-align: middle; }
+  .tabela tbody tr { cursor: pointer; } .tabela tbody tr:hover { background: var(--cor-superficie-2); }
+  .tabela tbody tr.selecionada { background: var(--cor-destaque-suave); }
+  .nome-com-avatar { display: flex; align-items: center; gap: var(--esp-3); } .nome-com-avatar b { display: block; }
+  .cartao.sem-respiro { padding: 0; overflow: hidden; }
+  .cartao.sem-respiro > header { padding: var(--esp-4) var(--esp-5) 0; }
+  .barra-ferramentas { display: flex; gap: var(--esp-3); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: var(--esp-3) var(--esp-5); }
+
+  /* Gaveta (painel lateral de detalhes) */
+  .gaveta-fundo { position: fixed; inset: 0; background: rgba(6, 10, 20, .35); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; }
+  .gaveta { position: fixed; top: 0; right: 0; height: 100vh; width: min(440px, 100vw); background: var(--cor-superficie); border-left: 1px solid var(--cor-borda); box-shadow: var(--sombra-flutuante); transform: translateX(100%); transition: transform .22s ease; z-index: 21; display: flex; flex-direction: column; }
+  .gaveta.aberta { transform: none; } .gaveta-fundo.aberta { opacity: 1; pointer-events: auto; }
+  .gaveta > header { display: flex; gap: var(--esp-3); align-items: center; padding: var(--esp-4) var(--esp-5); border-bottom: 1px solid var(--cor-borda); }
+  .gaveta .corpo { padding: var(--esp-5); overflow: auto; display: flex; flex-direction: column; gap: var(--esp-4); }
+  .gaveta footer { margin-top: auto; padding: var(--esp-4) var(--esp-5); border-top: 1px solid var(--cor-borda); display: flex; gap: var(--esp-2); justify-content: flex-end; }
+  .dados { display: grid; grid-template-columns: 1fr 1fr; gap: var(--esp-3) var(--esp-4); }
+  .dados dt { color: var(--cor-texto-suave); font-size: 12px; } .dados dd { margin: 0; font-weight: 500; }
+
+  /* Página do paciente */
+  .cabecalho-paciente { display: flex; gap: var(--esp-4); align-items: center; flex-wrap: wrap; }
+  .cabecalho-paciente .identificacao { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: var(--esp-1); }
+  .cabecalho-paciente .etiquetas { display: flex; gap: var(--esp-2); flex-wrap: wrap; }
+  .trilha { font-size: 13px; color: var(--cor-texto-suave); display: flex; gap: 6px; align-items: center; }
+  .abas { display: flex; gap: var(--esp-1); border-bottom: 1px solid var(--cor-borda); overflow-x: auto; }
+  .aba { padding: 10px 14px; border: 0; background: none; cursor: pointer; color: var(--cor-texto-suave); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+  .aba.ativa { color: var(--cor-destaque); border-bottom-color: var(--cor-destaque); }
+  .agenda-item { display: grid; grid-template-columns: 56px 16px 1fr auto; gap: var(--esp-3); align-items: start; padding: var(--esp-2) 0; }
+  .agenda-item .hora { font-weight: 600; font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .agenda-item .marcador { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; border: 2px solid var(--cor-borda); background: var(--cor-superficie); }
+  .agenda-item .marcador.feito { background: var(--cor-sucesso); border-color: var(--cor-sucesso); }
+  .agenda-item .marcador.atrasado { background: var(--cor-perigo); border-color: var(--cor-perigo); }
+  .agenda-item .marcador.proximo { border-color: var(--cor-destaque); }
+  .sinais { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--esp-3); }
+  .sinal { background: var(--cor-superficie-2); border-radius: var(--raio-m); padding: var(--esp-3); }
+  .sinal .valor { font-family: var(--fonte-titulo); font-size: 20px; font-weight: 700; }
+  .linha-do-tempo { position: relative; padding-left: 28px; }
+  .linha-do-tempo::before { content: ''; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--cor-borda); }
+  .registro { position: relative; padding: 0 0 var(--esp-4); }
+  .registro .bolinha { position: absolute; left: -28px; top: 0; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--cor-superficie); border: 2px solid var(--cor-borda); }
+  .registro .bolinha svg.ic { width: 11px; height: 11px; stroke-width: 2.6; }
+  .registro .meta { font-size: 12px; color: var(--cor-texto-suave); }
+  .em-breve { text-align: center; padding: var(--esp-6); color: var(--cor-texto-suave); }
+
+  /* Busca rápida (Ctrl+K) e Aviso flutuante */
+  .paleta-fundo { position: fixed; inset: 0; background: rgba(6, 10, 20, .45); display: none; z-index: 30; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+  .paleta-fundo.aberta { display: flex; }
+  .paleta { width: min(560px, 92vw); background: var(--cor-superficie); border-radius: var(--raio-g); box-shadow: var(--sombra-flutuante); border: 1px solid var(--cor-borda); overflow: hidden; }
+  .paleta input { width: 100%; border: 0; outline: 0; padding: var(--esp-4) var(--esp-5); font-size: 16px; background: none; border-bottom: 1px solid var(--cor-borda); }
+  .paleta .resultado { display: flex; align-items: center; gap: var(--esp-3); padding: 10px var(--esp-5); cursor: pointer; }
+  .paleta .resultado:hover, .paleta .resultado.marcado { background: var(--cor-superficie-2); }
+  .paleta .grupo { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--cor-texto-suave); padding: var(--esp-3) var(--esp-5) var(--esp-1); }
+  .avisos { position: fixed; bottom: var(--esp-5); right: var(--esp-5); display: flex; flex-direction: column; gap: var(--esp-2); z-index: 40; }
+  .aviso-flutuante { display: flex; gap: var(--esp-2); align-items: center; background: var(--cor-texto); color: var(--cor-superficie); padding: 10px 14px; border-radius: var(--raio-m); box-shadow: var(--sombra-flutuante); animation: entra .2s ease; }
+  .aviso-flutuante svg.ic { color: var(--cor-sucesso); }
+  @keyframes entra { from { transform: translateY(8px); opacity: 0; } }
+  .esqueleto { background: linear-gradient(90deg, var(--cor-superficie-2), var(--cor-borda), var(--cor-superficie-2)); background-size: 200% 100%; animation: brilho 1.2s infinite; border-radius: var(--raio-p); height: 14px; }
+  @keyframes brilho { to { background-position: -200% 0; } }
+
+  /* ============ RESPONSIVO ============ */
+  @media (max-width: 1100px) { .duas-colunas { grid-template-columns: 1fr; } .indicadores { grid-template-columns: repeat(2, 1fr); } .col-opcional { display: none; } }
+  @media (max-width: 760px) {
+    .moldura, .moldura.recolhida { grid-template-columns: minmax(0, 1fr); }
+    .duas-colunas { grid-template-columns: minmax(0, 1fr); } .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .menu-lateral { position: fixed; z-index: 25; width: 260px; transform: translateX(-100%); transition: transform .2s; }
+    .menu-lateral.aberto { transform: none; }
+    .abrir-menu { display: grid; } .pessoa .texto, .busca-rapida kbd, .recolher { display: none; }
+    .conteudo { padding: var(--esp-4); } .barra-superior { padding: 0 var(--esp-3); }
+    .sinais { grid-template-columns: repeat(2, 1fr); } .col-media { display: none; }
+    .busca-rapida { flex: 0 1 auto; white-space: nowrap; overflow: hidden; }
+    .busca-rapida .texto-busca { display: none; } .busca-rapida::after { content: 'Buscar'; }
+    .indicadores { gap: var(--esp-3); } .indicador, .cartao { padding: var(--esp-3) var(--esp-4); min-width: 0; }
+    .indicador .valor { font-size: 24px; }
+    .duas-colunas, .coluna, .indicadores > * { min-width: 0; }
+    .pendencia { flex-wrap: wrap; } .pendencia .texto { flex-basis: calc(100% - 48px); }
+    .pendencia .botao { margin-left: 48px; }
+    .cabecalho-paciente .botao { flex: 1; justify-content: center; }
+    .barra-ferramentas .campo { min-width: 0; width: 100%; }
+    .agenda-item { grid-template-columns: 48px 14px 1fr; } .agenda-item > .etiqueta { grid-column: 3; justify-self: start; }
+  }
+</style>
+</head>
+<body>
+<div class="moldura" id="moldura">
+  <!-- ===== MenuLateral ===== -->
+  <nav class="menu-lateral" id="menuLateral" aria-label="Menu principal">
+    <div class="marca"><span class="simbolo">C</span><div><b>Cuidado Origem</b><small>Clínica</small></div></div>
+    <button class="item-menu" data-ir="inicio"><svg class="ic"><use href="#i-casa"/></svg><span>Início</span><em class="contador">5</em></button>
+    <button class="item-menu" data-ir="pacientes"><svg class="ic"><use href="#i-pessoas"/></svg><span>Pacientes</span></button>
+    <button class="item-menu" data-ir="equipe"><svg class="ic"><use href="#i-equipe"/></svg><span>Equipe</span></button>
+    <button class="item-menu" data-ir="clinica"><svg class="ic"><use href="#i-predio"/></svg><span>Clínica</span></button>
+    <div class="rodape">
+      <div class="cartao-clinica"><b>Clínica Vida Plena</b>CNPJ 11.222.333/0001-81<br/><span class="etiqueta sucesso" style="margin-top:6px"><svg class="ic"><use href="#i-ok"/></svg>Ativa</span></div>
+      <button class="item-menu recolher" id="recolher"><svg class="ic"><use href="#i-recolher"/></svg><span>Recolher menu</span></button>
+    </div>
+  </nav>
+
+  <div class="area">
+    <!-- ===== BarraSuperior ===== -->
+    <header class="barra-superior">
+      <button class="botao-icone abrir-menu" id="abrirMenu" aria-label="Abrir menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+      <button class="busca-rapida" id="abrirBusca"><svg class="ic"><use href="#i-busca"/></svg><span class="texto-busca">Buscar paciente ou pessoa da equipe…</span><kbd>Ctrl K</kbd></button>
+      <span style="flex:1"></span>
+      <button class="botao-icone" aria-label="Avisos"><svg class="ic"><use href="#i-sino"/></svg><span class="ponto"></span></button>
+      <button class="botao-icone" id="trocarTema" aria-label="Trocar tema claro/escuro"><svg class="ic"><use href="#i-lua"/></svg></button>
+      <div class="pessoa"><span class="avatar" style="background:#7C3AED">AR</span><div class="texto"><b>Ana Ribeiro</b><br/><small>Responsável técnica · COREN-SP</small></div></div>
+    </header>
+
+    <main class="conteudo" id="conteudo"></main>
+  </div>
+</div>
+
+<div class="gaveta-fundo" id="gavetaFundo"></div>
+<aside class="gaveta" id="gaveta" aria-label="Detalhes"></aside>
+<div class="paleta-fundo" id="paletaFundo"><div class="paleta" role="dialog" aria-label="Busca rápida"><input id="paletaCampo" placeholder="Digite o nome de um paciente ou membro da equipe…" /><div id="paletaResultados"></div></div></div>
+<div class="avisos" id="avisos"></div>
+
+<!-- Ícones (traço fino, no estilo Lucide) -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-casa" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-pessoas" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2a5 5 0 0 1 4.5 5"/></symbol>
+  <symbol id="i-equipe" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></symbol>
+  <symbol id="i-predio" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4"/></symbol>
+  <symbol id="i-recolher" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 9l-3 3 3 3"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-busca" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-sino" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-lua" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-remedio" viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7zM8.5 8.5l7 7"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-arquivo" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-convite" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-seta" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-coracao" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></symbol>
+  <symbol id="i-plantao" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10M12 6v6l4 2M18 2v6h6" transform="translate(-1 0)"/></symbol>
+  <symbol id="i-nota" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></symbol>
+</svg>
+
+<script>
+/* ============ DADOS FICTÍCIOS ============ */
+const CORES_AVATAR = ['#2563FF', '#7C3AED', '#0E9F6E', '#D97706', '#DB2777', '#0891B2'];
+const PACIENTES = [
+  { id: 'p1', nome: 'Maria Aparecida Souza', idade: 84, hoje: ['perigo', '1 dose atrasada'], resp: 'Ana Ribeiro', contrato: ['sucesso', 'Ativo'], ultimo: 'há 12 min', bairro: 'Vila Mariana', alergias: 'Dipirona' },
+  { id: 'p2', nome: 'José Carlos Lima', idade: 77, hoje: ['sucesso', 'Em dia'], resp: 'Paulo Mendes', contrato: ['sucesso', 'Ativo'], ultimo: 'há 25 min', bairro: 'Moema', alergias: '—' },
+  { id: 'p3', nome: 'Helena Duarte', idade: 91, hoje: ['atencao', 'Ocorrência aberta'], resp: 'Ana Ribeiro', contrato: ['sucesso', 'Ativo'], ultimo: 'há 40 min', bairro: 'Saúde', alergias: 'Penicilina' },
+  { id: 'p4', nome: 'Antônio Ferreira', idade: 69, hoje: ['sucesso', 'Em dia'], resp: 'Juliana Costa', contrato: ['atencao', 'Aviso prévio · 12 dias'], ultimo: 'há 1 h', bairro: 'Ipiranga', alergias: '—' },
+  { id: 'p5', nome: 'Lourdes Oliveira', idade: 88, hoje: ['perigo', '2 doses atrasadas'], resp: 'Paulo Mendes', contrato: ['sucesso', 'Ativo'], ultimo: 'há 2 h', bairro: 'Jabaquara', alergias: 'Lactose' },
+  { id: 'p6', nome: 'Raimundo Nonato', idade: 80, hoje: ['sucesso', 'Em dia'], resp: 'Juliana Costa', contrato: ['info', 'Aguardando familiar'], ultimo: '—', bairro: 'Cursino', alergias: '—' },
+];
+const iniciais = (n) => n.split(' ').filter((p) => p.length > 2).slice(0, 2).map((p) => p[0]).join('');
+const corDe = (id) => CORES_AVATAR[id.charCodeAt(1) % CORES_AVATAR.length];
+const icone = (nome) => `<svg class="ic"><use href="#i-${nome}"/></svg>`;
+const ICONE_SITUACAO = { sucesso: 'ok', atencao: 'alerta', perigo: 'alerta', info: 'relogio', neutra: 'relogio' };
+const etiqueta = ([tipo, texto]) => `<span class="etiqueta ${tipo}">${icone(ICONE_SITUACAO[tipo])}${texto}</span>`;
+const avatar = (p, g = '') => `<span class="avatar ${g}" style="background:${corDe(p.id)}">${iniciais(p.nome)}</span>`;
+
+/* ============ TELAS ============ */
+const telas = {
+  inicio: () => `
+    <div><h1>Bom dia, Ana</h1><p class="suave" style="margin:4px 0 0">Sábado, 6 de dezembro · 18 pacientes ativos · 6 plantões em andamento</p></div>
+    <section class="indicadores">
+      <div class="cartao indicador"><span class="rotulo">${icone('pessoas')}Pacientes ativos</span><span class="valor">18</span><span class="suave">+2 neste mês</span></div>
+      <div class="cartao indicador perigo"><span class="rotulo">${icone('remedio')}Doses atrasadas agora</span><span class="valor">3</span><span class="suave">em 2 pacientes</span></div>
+      <div class="cartao indicador atencao"><span class="rotulo">${icone('alerta')}Ocorrências abertas</span><span class="valor">1</span><span class="suave">desde 07:40</span></div>
+      <div class="cartao indicador"><span class="rotulo">${icone('plantao')}Plantões agora</span><span class="valor">6</span><span class="suave">de 7 previstos</span></div>
+    </section>
+    <div class="duas-colunas">
+      <section class="cartao">
+        <header><h2>Precisa de atenção</h2><span class="suave">5 itens</span></header>
+        ${[
+          ['perigo', 'remedio', 'Lourdes Oliveira — 2 doses atrasadas', 'Losartana 50 mg (08:00) e Metformina 850 mg (08:00) · cuidador: Jorge Santos', 'Ver paciente', 'p5'],
+          ['perigo', 'remedio', 'Maria Aparecida Souza — 1 dose atrasada', 'Levotiroxina 75 mcg (06:00) · atrasada há 2 h 10 min', 'Ver paciente', 'p1'],
+          ['atencao', 'alerta', 'Helena Duarte — ocorrência aberta', 'Queda leve no banheiro, sem lesão aparente · registrada às 07:40 por Camila Rocha', 'Ver ocorrência', 'p3'],
+          ['atencao', 'plantao', 'Plantão sem início — Antônio Ferreira', 'Turno das 07:00 · cuidadora: Renata Alves ainda não iniciou', 'Ver paciente', 'p4'],
+          ['info', 'arquivo', 'Alvará sanitário vence em 25 dias', 'Envie o alvará renovado para a Nexxiva conferir', 'Enviar documento', null],
+        ].map(([t, i, titulo, sub, acao, p]) => `
+          <div class="pendencia"><span class="icone ${t}">${icone(i)}</span><div class="texto"><b>${titulo}</b><span class="suave">${sub}</span></div>
+          <button class="botao secundario pequeno" ${p ? `data-paciente="${p}"` : 'data-ir="clinica"'}>${acao}</button></div>`).join('')}
+      </section>
+      <div class="coluna">
+        <section class="cartao">
+          <header><h2>Plantões agora</h2><a href="#equipe">Ver equipe</a></header>
+          ${[['Jorge Santos', 'Lourdes Oliveira', '07:00–19:00'], ['Camila Rocha', 'Helena Duarte', '07:00–19:00'], ['Renata Alves', 'Antônio Ferreira', 'não iniciado']].map(([c, p, h], k) => `
+            <div class="linha-simples"><span class="avatar" style="background:${CORES_AVATAR[k + 2]}">${iniciais(c)}</span><div style="flex:1"><b>${c}</b><br/><span class="suave">${p}</span></div>${h === 'não iniciado' ? etiqueta(['atencao', h]) : `<span class="suave">${h}</span>`}</div>`).join('')}
+        </section>
+        <section class="cartao">
+          <header><h2>Validação da clínica</h2>${etiqueta(['sucesso', 'Ativa'])}</header>
+          <ul class="lista-verificacao">
+            ${['CNES informado', 'Responsável técnico', 'Responsável administrativo', 'Alvará sanitário conferido', 'Registro do técnico conferido'].map((x) => `<li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>${x}</li>`).join('')}
+          </ul>
+        </section>
+      </div>
+    </div>`,
+
+  pacientes: () => `
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+      <div><h1>Pacientes</h1><p class="suave" style="margin:4px 0 0">Pessoas cuidadas com contrato com a clínica.</p></div>
+      <button class="botao primario" data-acao="novo">${icone('mais')}Novo paciente</button>
+    </div>
+    <section class="cartao sem-respiro">
+      <div class="barra-ferramentas">
+        <div class="filtros">
+          <button class="filtro ativo">Todos<span class="n">6</span></button>
+          <button class="filtro">Com atraso<span class="n">2</span></button>
+          <button class="filtro">Ocorrência aberta<span class="n">1</span></button>
+          <button class="filtro">Aviso prévio<span class="n">1</span></button>
+        </div>
+        <label class="campo">${icone('busca')}<input placeholder="Buscar por nome" id="buscaPacientes" /></label>
+      </div>
+      <table class="tabela">
+        <thead><tr><th>Paciente</th><th>Hoje</th><th class="col-media">Responsável da clínica</th><th class="col-opcional">Contrato</th><th class="col-media">Último registro</th><th></th></tr></thead>
+        <tbody id="linhasPacientes">${linhasPacientes(PACIENTES)}</tbody>
+      </table>
+    </section>`,
+
+  paciente: (id) => {
+    const p = PACIENTES.find((x) => x.id === id) ?? PACIENTES[0];
+    return `
+    <div class="trilha"><a href="#pacientes">Pacientes</a>${icone('seta')}<span>${p.nome}</span></div>
+    <section class="cabecalho-paciente">
+      ${avatar(p, 'g')}
+      <div class="identificacao"><h1>${p.nome}</h1><span class="suave">${p.idade} anos · CPF ***.482.917-** · ${p.bairro}</span>
+        <div class="etiquetas">${etiqueta(['info', 'Plano Clínica'])}${p.alergias !== '—' ? etiqueta(['perigo', 'Alergia: ' + p.alergias]) : ''}${etiqueta(p.contrato)}</div></div>
+      <button class="botao secundario">${icone('nota')}Registrar adendo</button>
+      <button class="botao primario">${icone('arquivo')}Gerar relatório</button>
+    </section>
+    <nav class="abas" role="tablist">${['Resumo', 'Registros', 'Plano de cuidados', 'Equipe', 'Família', 'Contrato'].map((a, k) => `<button class="aba ${k === 0 ? 'ativa' : ''}" data-aba="${k}">${a}</button>`).join('')}</nav>
+    <div id="conteudoAba">${abaResumo(p)}</div>`;
+  },
+
+  equipe: () => emBreve('Equipe da clínica', 'Membros, convites por CPF e desligamento. Já existe no painel (etapa 3); aqui entra o visual novo.'),
+  clinica: () => emBreve('Dados e documentos', 'Dados da clínica, envio do alvará e do registro do técnico. Já existe no painel (etapa 3); aqui entra o visual novo.'),
+};
+
+function emBreve(titulo, texto) {
+  return `<h1>${titulo}</h1><section class="cartao em-breve">${icone('predio')}<p>${texto}</p><p>Este protótipo detalha Início, Pacientes e a página do paciente.</p></section>`;
+}
+
+function linhasPacientes(lista) {
+  return lista.map((p) => `
+    <tr data-linha="${p.id}">
+      <td><div class="nome-com-avatar">${avatar(p)}<div><b>${p.nome}</b><span class="suave">${p.idade} anos</span></div></div></td>
+      <td>${etiqueta(p.hoje)}</td><td class="col-media">${p.resp}</td><td class="col-opcional">${etiqueta(p.contrato)}</td>
+      <td class="col-media suave">${p.ultimo}</td><td style="text-align:right;color:var(--cor-texto-suave)">${icone('seta')}</td>
+    </tr>`).join('');
+}
+
+function abaResumo(p) {
+  const agenda = [
+    ['06:00', 'feito', 'Levotiroxina 75 mcg', 'Dada às 06:05 por Camila Rocha', null],
+    ['08:00', 'atrasado', 'Losartana 50 mg', 'Atrasada há 1 h 20 min', ['perigo', 'Atrasada']],
+    ['09:00', 'feito', 'Pressão e glicemia', '13x8 · 112 mg/dL · por Camila Rocha', null],
+    ['12:00', 'proximo', 'Almoço — dieta pastosa', 'Próximo', ['info', 'Em 2 h 40 min']],
+    ['14:00', '', 'Mudança de decúbito', '', null],
+    ['20:00', '', 'Sinvastatina 20 mg', '', null],
+  ];
+  return `
+    <div class="duas-colunas">
+      <div class="coluna">
+        <section class="cartao"><header><h2>Agenda de hoje</h2><span class="suave">2 de 6 feitos</span></header>
+          ${agenda.map(([h, s, t, sub, e]) => `<div class="agenda-item"><span class="hora">${h}</span><span class="marcador ${s}"></span><div><b>${t}</b>${sub ? `<br/><span class="suave">${sub}</span>` : ''}</div>${e ? etiqueta(e) : '<span></span>'}</div>`).join('')}
+        </section>
+        <section class="cartao"><header><h2>Últimos registros</h2><button class="botao discreto" data-aba-ir="1">Ver todos</button></header>${linhaDoTempo(3)}</section>
+      </div>
+      <div class="coluna">
+        <section class="cartao"><header><h2>Sinais vitais</h2><span class="suave">hoje, 09:00</span></header>
+          <div class="sinais">
+            <div class="sinal"><span class="suave">Pressão</span><div class="valor">13x8</div></div>
+            <div class="sinal"><span class="suave">Glicemia</span><div class="valor">112</div></div>
+            <div class="sinal"><span class="suave">Temperatura</span><div class="valor">36,4</div></div>
+            <div class="sinal"><span class="suave">Saturação</span><div class="valor">96%</div></div>
+          </div>
+        </section>
+        <section class="cartao"><header><h2>Equipe de hoje</h2></header>
+          ${[['Camila Rocha', 'Cuidadora · plantão 07:00–19:00'], [p.resp, 'Responsável da clínica'], ['Fernanda Souza', 'Familiar indicada']].map(([n, f], k) => `<div class="linha-simples"><span class="avatar" style="background:${CORES_AVATAR[k + 1]}">${iniciais(n)}</span><div><b>${n}</b><br/><span class="suave">${f}</span></div></div>`).join('')}
+        </section>
+      </div>
+    </div>`;
+}
+
+function linhaDoTempo(n) {
+  const itens = [
+    ['sucesso', 'ok', 'Dose dada — Levotiroxina 75 mcg', 'Camila Rocha · hoje, 06:05'],
+    ['info', 'coracao', 'Sinais vitais — PA 13x8, glicemia 112 mg/dL', 'Camila Rocha · hoje, 09:00'],
+    ['atencao', 'alerta', 'Ocorrência — recusou o café da manhã', 'Camila Rocha · hoje, 07:50 · resolvida às 08:30'],
+    ['neutra', 'plantao', 'Plantão iniciado (07:00–19:00)', 'Camila Rocha · hoje, 06:58'],
+    ['neutra', 'nota', 'Adendo — correção da glicemia de ontem (123, não 132)', 'Ana Ribeiro · ontem, 19:12 · registro original preservado'],
+  ];
+  const cor = { sucesso: 'var(--cor-sucesso)', info: 'var(--cor-info)', atencao: 'var(--cor-atencao)', neutra: 'var(--cor-texto-suave)' };
+  return `<div class="linha-do-tempo">${itens.slice(0, n).map(([t, i, titulo, meta]) => `<div class="registro"><span class="bolinha" style="color:${cor[t]};border-color:${cor[t]}">${icone(i)}</span><b>${titulo}</b><div class="meta">${meta}</div></div>`).join('')}</div>`;
+}
+
+/* ============ NAVEGAÇÃO ============ */
+const conteudo = document.getElementById('conteudo');
+function mostrar() {
+  const [tela, id] = (location.hash.slice(1) || 'inicio').split('/');
+  conteudo.innerHTML = (telas[tela] ?? telas.inicio)(id);
+  document.querySelectorAll('.item-menu[data-ir]').forEach((b) => b.classList.toggle('ativo', b.dataset.ir === (tela === 'paciente' ? 'pacientes' : tela)));
+  document.getElementById('menuLateral').classList.remove('aberto');
+  fecharGaveta();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', mostrar);
+
+document.addEventListener('click', (e) => {
+  const alvo = e.target.closest('[data-ir],[data-paciente],[data-linha],[data-aba],[data-aba-ir],[data-acao]');
+  if (!alvo) return;
+  if (alvo.dataset.ir) location.hash = alvo.dataset.ir;
+  else if (alvo.dataset.paciente) location.hash = 'paciente/' + alvo.dataset.paciente;
+  else if (alvo.dataset.linha) abrirGaveta(alvo.dataset.linha, alvo);
+  else if (alvo.dataset.aba || alvo.dataset.abaIr) trocarAba(Number(alvo.dataset.aba ?? alvo.dataset.abaIr));
+  else if (alvo.dataset.acao === 'novo') avisar('Aqui abre o cadastro do paciente (gaveta com CPF, contrato e familiar indicado).');
+});
+
+function trocarAba(k) {
+  document.querySelectorAll('.aba').forEach((b) => b.classList.toggle('ativa', Number(b.dataset.aba) === k));
+  const p = PACIENTES.find((x) => x.id === location.hash.split('/')[1]) ?? PACIENTES[0];
+  const alvo = document.getElementById('conteudoAba');
+  if (k === 0) alvo.innerHTML = abaResumo(p);
+  else if (k === 1) alvo.innerHTML = `<section class="cartao"><header><h2>Registros</h2><div class="filtros"><button class="filtro ativo">Todos</button><button class="filtro">Doses</button><button class="filtro">Sinais vitais</button><button class="filtro">Ocorrências</button><button class="filtro">Plantões</button></div></header>${linhaDoTempo(5)}<p class="suave">Registros não se apagam: correções entram como adendo, com quem fez e quando.</p></section>`;
+  else alvo.innerHTML = `<section class="cartao em-breve"><p>${['', '', 'Plano de cuidados: medicamentos, cuidados e turnos (etapa 5).', 'Equipe do paciente: profissionais e cuidadores da clínica (etapa 5).', 'Familiares vinculados e convites (etapa 4).', 'Contrato, aviso prévio e rescisão (etapas 4 e 6).'][k]}</p></section>`;
+}
+
+/* ============ GAVETA ============ */
+const gaveta = document.getElementById('gaveta'), gavetaFundo = document.getElementById('gavetaFundo');
+function abrirGaveta(id, linha) {
+  const p = PACIENTES.find((x) => x.id === id);
+  document.querySelectorAll('tr.selecionada').forEach((t) => t.classList.remove('selecionada'));
+  linha?.classList.add('selecionada');
+  gaveta.innerHTML = `
+    <header>${avatar(p)}<div style="flex:1"><h2>${p.nome}</h2><span class="suave">${p.idade} anos · ${p.bairro}</span></div><button class="botao-icone" data-fechar aria-label="Fechar">${icone('x')}</button></header>
+    <div class="corpo">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${etiqueta(p.hoje)}${etiqueta(p.contrato)}</div>
+      <dl class="dados"><dt>Responsável da clínica</dt><dt>Último registro</dt><dd>${p.resp}</dd><dd>${p.ultimo}</dd><dt>Alergias</dt><dt>Plano</dt><dd>${p.alergias}</dd><dd>Plano Clínica</dd></dl>
+      <section><h3 style="margin-bottom:8px">Últimos registros</h3>${linhaDoTempo(3)}</section>
+    </div>
+    <footer><button class="botao secundario" data-fechar>Fechar</button><button class="botao primario" data-paciente="${p.id}">Abrir página do paciente</button></footer>`;
+  gaveta.classList.add('aberta'); gavetaFundo.classList.add('aberta');
+}
+function fecharGaveta() { gaveta.classList.remove('aberta'); gavetaFundo.classList.remove('aberta'); document.querySelectorAll('tr.selecionada').forEach((t) => t.classList.remove('selecionada')); }
+gavetaFundo.onclick = fecharGaveta;
+gaveta.addEventListener('click', (e) => { if (e.target.closest('[data-fechar]')) fecharGaveta(); });
+
+/* ============ BUSCA RÁPIDA (Ctrl+K) ============ */
+const paletaFundo = document.getElementById('paletaFundo'), paletaCampo = document.getElementById('paletaCampo'), paletaResultados = document.getElementById('paletaResultados');
+const EQUIPE = ['Camila Rocha', 'Jorge Santos', 'Renata Alves', 'Paulo Mendes', 'Juliana Costa'];
+function abrirPaleta() { paletaFundo.classList.add('aberta'); paletaCampo.value = ''; filtrarPaleta(); paletaCampo.focus(); }
+function filtrarPaleta() {
+  const t = paletaCampo.value.toLowerCase();
+  const ps = PACIENTES.filter((p) => p.nome.toLowerCase().includes(t)).slice(0, 5);
+  const es = EQUIPE.filter((n) => n.toLowerCase().includes(t)).slice(0, 3);
+  paletaResultados.innerHTML = (ps.length ? `<div class="grupo">Pacientes</div>` + ps.map((p, k) => `<div class="resultado ${k === 0 ? 'marcado' : ''}" data-paciente="${p.id}">${avatar(p)}<div><b>${p.nome}</b><br/><span class="suave">${p.idade} anos</span></div></div>`).join('') : '')
+    + (es.length ? `<div class="grupo">Equipe</div>` + es.map((n) => `<div class="resultado" data-ir="equipe">${icone('pessoas')}${n}</div>`).join('') : '')
+    + (!ps.length && !es.length ? `<div class="resultado suave">Nada encontrado.</div>` : '');
+}
+paletaCampo.oninput = filtrarPaleta;
+paletaCampo.onkeydown = (e) => { if (e.key === 'Enter') paletaResultados.querySelector('[data-paciente],[data-ir]')?.click(); };
+paletaFundo.onclick = (e) => { if (e.target === paletaFundo || e.target.closest('.resultado')) paletaFundo.classList.remove('aberta'); };
+document.getElementById('abrirBusca').onclick = abrirPaleta;
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirPaleta(); }
+  if (e.key === 'Escape') { paletaFundo.classList.remove('aberta'); fecharGaveta(); }
+});
+
+/* ============ TEMA, MENU, AVISOS ============ */
+const raiz = document.documentElement;
+const escuroNoSistema = matchMedia('(prefers-color-scheme: dark)').matches;
+function aplicarTema(t) { raiz.dataset.tema = t; document.querySelector('#trocarTema use').setAttribute('href', t === 'escuro' ? '#i-sol' : '#i-lua'); }
+aplicarTema(new URLSearchParams(location.search).get('tema') ?? (escuroNoSistema ? 'escuro' : 'claro'));
+document.getElementById('trocarTema').onclick = () => aplicarTema(raiz.dataset.tema === 'escuro' ? 'claro' : 'escuro');
+document.getElementById('recolher').onclick = () => document.getElementById('moldura').classList.toggle('recolhida');
+document.getElementById('abrirMenu').onclick = () => document.getElementById('menuLateral').classList.toggle('aberto');
+function avisar(texto) {
+  const a = document.createElement('div'); a.className = 'aviso-flutuante'; a.innerHTML = icone('ok') + texto;
+  document.getElementById('avisos').append(a); setTimeout(() => a.remove(), 3500);
+}
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'buscaPacientes') {
+    const t = e.target.value.toLowerCase();
+    document.getElementById('linhasPacientes').innerHTML = linhasPacientes(PACIENTES.filter((p) => p.nome.toLowerCase().includes(t)));
+  }
+});
+mostrar();
+</script>
+</body>
+</html>
