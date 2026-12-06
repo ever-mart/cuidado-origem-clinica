@@ -1,46 +1,52 @@
 /**
- * _layout.tsx — moldura do painel da clínica (cabeçalho, faixa de
- * desenvolvimento e telas).
+ * _layout.tsx — raiz do painel: fontes (Sora e Inter), tema, avisos e sessão.
+ * As telas com login ficam em (painel)/, dentro da Moldura; /entrar fica fora.
  */
-import { Stack } from 'expo-router';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
+import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
+import { useFonts } from 'expo-font';
+import { Slot } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Text, View } from 'react-native';
 
-import { useCores } from '@/componentes/tema';
+import { AvisosProvider } from '@/componentes/ui/avisos';
 import { EM_DESENVOLVIMENTO } from '@/servidor/cliente';
 import { SessaoProvider } from '@/sessao/sessao';
+import { TemaProvider, useTema } from '@/tema/tema';
+import { fonte } from '@/tema/tokens';
 
-function Navegacao() {
-  const c = useCores();
+function Conteudo() {
+  const { cores: c, escuro } = useTema();
   return (
-    <View style={{ flex: 1 }}>
-      <StatusBar style="light" />
+    <View style={{ flex: 1, backgroundColor: c.fundo }}>
+      <StatusBar style={escuro ? 'light' : 'dark'} />
       {EM_DESENVOLVIMENTO ? (
-        <View style={{ backgroundColor: c.erro, paddingVertical: 2 }}>
-          <Text style={{ color: '#FFFFFF', textAlign: 'center', fontSize: 12, fontWeight: '700' }}>Desenvolvimento (dados de teste)</Text>
+        <View style={{ backgroundColor: c.perigo, paddingVertical: 2 }}>
+          <Text style={{ color: '#FFFFFF', textAlign: 'center', fontSize: 12, fontFamily: fonte.textoNegrito }}>Desenvolvimento (dados de teste)</Text>
         </View>
       ) : null}
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: c.cabecalho },
-          headerTintColor: c.cabecalhoTexto,
-          headerTitleStyle: { fontWeight: '700' },
-          contentStyle: { backgroundColor: c.fundo },
-        }}>
-        <Stack.Screen name="index" options={{ title: 'Cuidado Origem - Clínica' }} />
-        <Stack.Screen name="entrar" options={{ title: 'Entrar' }} />
-        <Stack.Screen name="clinica" options={{ title: 'Dados e documentos' }} />
-        <Stack.Screen name="equipe" options={{ title: 'Equipe da clínica' }} />
-        <Stack.Screen name="convites" options={{ title: 'Convites recebidos' }} />
-      </Stack>
+      <View style={{ flex: 1 }}>
+        <Slot />
+      </View>
     </View>
   );
 }
 
-export default function Layout() {
+export default function Raiz() {
+  const [carregadas, erro] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Sora_600SemiBold, Sora_700Bold });
+  // Sem as fontes (erro), segue com as do sistema em vez de travar a tela.
+  if (!carregadas && !erro) return null;
   return (
-    <SessaoProvider>
-      <Navegacao />
-    </SessaoProvider>
+    <TemaProvider>
+      <AvisosProvider>
+        <SessaoProvider>
+          <Conteudo />
+        </SessaoProvider>
+      </AvisosProvider>
+    </TemaProvider>
   );
 }

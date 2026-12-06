@@ -89,7 +89,12 @@ Cada componente tem **variantes por nome**, não estilos soltos. Nomes iguais ao
 4. **Reaproveitamento:** quando estável, `src/tema` e `src/componentes/ui` podem ir para um pacote comum com o
    Nexxiva Console (mesma stack).
 
-## 6. Implantação no código (proposta)
+## 6. Implantação no código
+
+Feito em 06/12/2026 (itens 1 a 3): tokens em `src/tema/tokens.ts`, tema em `src/tema/tema.tsx` (escolha em
+Configurações), componentes em `src/componentes/ui/` e as telas da etapa 3 no visual novo, dentro da `Moldura`
+(rotas em `src/app/(painel)/`). Falta o item 4.
+
 
 1. `src/tema/tokens.ts` + tema claro/escuro (segue o sistema; troca manual guardada no navegador) + fontes
    Sora e Inter (`expo-font`).

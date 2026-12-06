@@ -32,6 +32,8 @@ export function mensagemDoErro(e: unknown): string {
   const i = texto.indexOf('ERRO_APP:');
   if (i >= 0) return texto.slice(i + 'ERRO_APP:'.length).trim();
   if (/network|fetch/i.test(texto)) return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
+  // Login vencido ou inválido (o Supabase responde em inglês técnico).
+  if (/jwt|PGRST30\d|invalid claim|refresh token/i.test(texto)) return 'Sua sessão terminou. Saia e entre de novo.';
   return texto;
 }
 

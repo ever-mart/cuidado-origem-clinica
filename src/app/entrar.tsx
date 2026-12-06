@@ -2,25 +2,51 @@
  * entrar.tsx — login por CPF e senha (a mesma conta do app Cuidado em Dia).
  * Navegador novo para a conta: o servidor manda um código por e-mail, que a
  * pessoa digita aqui. Criar conta e trocar a senha: pelo app.
+ * No computador, a marca fica à esquerda e o formulário à direita.
  */
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Text } from 'react-native';
+import { Linking, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
-import { Aviso, Botao, Campo, Cartao, Tela, Texto, Titulo } from '@/componentes/basicos';
-import { useCores } from '@/componentes/tema';
+import { Faixa } from '@/componentes/ui/avisos';
+import { Botao } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
+import { Texto, Titulo } from '@/componentes/ui/texto';
 import { entrar, PrecisaCodigo } from '@/servidor/contas';
 import { useSessao } from '@/sessao/sessao';
+import { useCores } from '@/tema/tema';
+import { esp, fonte, quebra, raio } from '@/tema/tokens';
 
 const APP_WEB = 'https://nexxiva.com.br/aplicativos/web/cuidado-em-dia';
 
-function formatarCpf(texto: string): string {
-  const d = texto.replace(/\D/g, '').slice(0, 11);
-  return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+function PainelDaMarca() {
+  const c = useCores();
+  return (
+    <View
+      style={{ flex: 1, padding: esp[6] + 16, justifyContent: 'space-between', backgroundColor: c.lateral, backgroundImage: `radial-gradient(circle at 20% 15%, ${c.destaque}55, transparent 45%), radial-gradient(circle at 85% 80%, ${c.marca2}55, transparent 45%)` } as object}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+        <View style={{ width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundImage: `linear-gradient(135deg, ${c.destaque}, ${c.marca2} 60%, ${c.marca3})` } as object}>
+          <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 18 }}>C</Text>
+        </View>
+        <View>
+          <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 18 }}>Cuidado Origem</Text>
+          <Text style={{ color: c.lateralTexto, fontFamily: fonte.texto, fontSize: 13 }}>Clínica</Text>
+        </View>
+      </View>
+      <View style={{ gap: esp[4], maxWidth: 460 }}>
+        <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 34, lineHeight: 42 }}>A rotina de cuidado dos seus pacientes, num só lugar.</Text>
+        <Text style={{ color: c.lateralTexto, fontFamily: fonte.texto, fontSize: 16, lineHeight: 24 }}>
+          Equipe, plano de cuidados e registros do dia a dia, com rastreabilidade e a família acompanhando pelo Cuidado em Dia.
+        </Text>
+      </View>
+      <Text style={{ color: c.lateralTexto, fontFamily: fonte.textoMedio, fontSize: 12, letterSpacing: 2 }}>NEXXIVA · CONECTA • INOVA • TRANSFORMA</Text>
+    </View>
+  );
 }
 
 export default function TelaDeEntrada() {
   const c = useCores();
+  const { width } = useWindowDimensions();
   const { sessao, aviso } = useSessao();
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
@@ -31,11 +57,14 @@ export default function TelaDeEntrada() {
 
   if (sessao) return <Redirect href="/" />;
 
+  const pronto = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || codigo.length === 6);
+
   async function enviar() {
+    if (!pronto) return;
     setErro(null);
     setOcupado(true);
     try {
-      await entrar(cpf, senha, pedeCodigo !== null ? codigo.replace(/\D/g, '') : '');
+      await entrar(cpf, senha, pedeCodigo !== null ? codigo : '');
       router.replace('/');
     } catch (e) {
       if (e instanceof PrecisaCodigo) {
@@ -49,46 +78,58 @@ export default function TelaDeEntrada() {
     }
   }
 
-  const prontoParaEnviar = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || codigo.replace(/\D/g, '').length === 6);
-
-  return (
-    <Tela>
-      <Titulo>Painel da clínica</Titulo>
-      <Texto suave>Entre com o CPF e a senha da sua conta do Cuidado em Dia.</Texto>
-      {aviso ? <Aviso tipo="pendente" texto={aviso} /> : null}
-      <Cartao>
-        <Campo rotulo="CPF" value={cpf} onChangeText={(v) => setCpf(formatarCpf(v))} keyboardType="number-pad" autoComplete="username" editable={pedeCodigo === null} />
-        <Campo rotulo="Senha" value={senha} onChangeText={setSenha} secureTextEntry autoComplete="current-password" editable={pedeCodigo === null} onSubmitEditing={() => prontoParaEnviar && void enviar()} />
+  const formulario = (
+    <View style={{ width: '100%', maxWidth: 400, gap: esp[5] }}>
+      <View style={{ gap: esp[2] }}>
+        <Titulo>Entrar no painel</Titulo>
+        <Texto suave>Use o CPF e a senha da sua conta do Cuidado em Dia.</Texto>
+      </View>
+      {aviso ? <Faixa tom="atencao" texto={aviso} /> : null}
+      <View style={{ gap: esp[4] }}>
+        <Campo rotulo="CPF" mascara="cpf" placeholder="000.000.000-00" value={cpf} onChangeText={setCpf} autoComplete="username" editable={pedeCodigo === null} />
+        <Campo rotulo="Senha" value={senha} onChangeText={setSenha} secureTextEntry autoComplete="current-password" editable={pedeCodigo === null} onSubmitEditing={() => void enviar()} />
         {pedeCodigo !== null ? (
           <>
-            <Aviso tipo="pendente" texto={pedeCodigo} />
-            <Campo
-              rotulo="Código do e-mail (6 dígitos)"
-              value={codigo}
-              onChangeText={(v) => setCodigo(v.replace(/\D/g, '').slice(0, 6))}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              onSubmitEditing={() => prontoParaEnviar && void enviar()}
-            />
+            <Faixa tom="info" texto={pedeCodigo} />
+            <Campo rotulo="Código do e-mail" mascara="numero" placeholder="6 dígitos" maxLength={6} value={codigo} onChangeText={setCodigo} autoComplete="one-time-code" onSubmitEditing={() => void enviar()} />
           </>
         ) : null}
-        {erro ? <Aviso tipo="erro" texto={erro} /> : null}
-        <Botao titulo="Entrar" ocupado={ocupado} desabilitado={!prontoParaEnviar} onPress={() => void enviar()} />
+        {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+        <Botao titulo="Entrar" largo ocupado={ocupado} desabilitado={!pronto} onPress={() => void enviar()} />
         {pedeCodigo !== null ? (
           <Botao
             titulo="Voltar"
-            secundario
+            variante="discreto"
+            largo
             onPress={() => {
               setPedeCodigo(null);
               setCodigo('');
             }}
           />
         ) : null}
-      </Cartao>
-      <Texto suave>Ainda não tem conta, ou esqueceu a senha? Use o Cuidado em Dia (no celular ou na web) e depois volte aqui.</Texto>
-      <Text accessibilityRole="link" onPress={() => void Linking.openURL(APP_WEB)} style={{ color: c.destaque, fontWeight: '600' }}>
-        Abrir o Cuidado em Dia na web
-      </Text>
-    </Tela>
+      </View>
+      <View style={{ gap: esp[1], borderTopWidth: 1, borderTopColor: c.borda, paddingTop: esp[4] }}>
+        <Texto suave>Ainda não tem conta, ou esqueceu a senha? Use o Cuidado em Dia (no celular ou na web) e depois volte aqui.</Texto>
+        <Text accessibilityRole="link" onPress={() => void Linking.openURL(APP_WEB)} style={{ color: c.destaque, fontFamily: fonte.textoForte, fontSize: 14 }}>
+          Abrir o Cuidado em Dia na web
+        </Text>
+      </View>
+    </View>
+  );
+
+  if (width < quebra.tablet) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: c.fundo }} contentContainerStyle={{ padding: esp[5], alignItems: 'center', paddingTop: esp[6] + 16 }} keyboardShouldPersistTaps="handled">
+        <View style={{ width: '100%', maxWidth: 400, backgroundColor: c.superficie, borderRadius: raio.g, borderWidth: 1, borderColor: c.borda, padding: esp[5] }}>{formulario}</View>
+      </ScrollView>
+    );
+  }
+  return (
+    <View style={{ flex: 1, flexDirection: 'row' }}>
+      <PainelDaMarca />
+      <ScrollView style={{ flex: 1, backgroundColor: c.fundo }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: esp[6] }} keyboardShouldPersistTaps="handled">
+        {formulario}
+      </ScrollView>
+    </View>
   );
 }

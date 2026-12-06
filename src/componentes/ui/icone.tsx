@@ -1,0 +1,63 @@
+/**
+ * icone.tsx — o único conjunto de ícones do painel (Lucide, traço 1.8).
+ * Para um ícone novo: acrescentar aqui, com um nome em português.
+ */
+import {
+  AlertTriangle,
+  Bell,
+  Building2,
+  Check,
+  ChevronRight,
+  Clock,
+  FileText,
+  Inbox,
+  LogOut,
+  Mail,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pill,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+  Upload,
+  UserMinus,
+  Users,
+  X,
+  type LucideIcon,
+} from 'lucide-react-native';
+
+const ICONES = {
+  alerta: AlertTriangle,
+  sino: Bell,
+  predio: Building2,
+  ok: Check,
+  seta: ChevronRight,
+  relogio: Clock,
+  arquivo: FileText,
+  caixa: Inbox,
+  sair: LogOut,
+  convite: Mail,
+  menu: Menu,
+  lua: Moon,
+  recolher: PanelLeftClose,
+  expandir: PanelLeftOpen,
+  remedio: Pill,
+  mais: Plus,
+  busca: Search,
+  configuracoes: Settings,
+  sol: Sun,
+  enviar: Upload,
+  desligar: UserMinus,
+  pessoas: Users,
+  fechar: X,
+} satisfies Record<string, LucideIcon>;
+
+export type NomeDoIcone = keyof typeof ICONES;
+
+export function Icone({ nome, cor, tamanho = 18 }: { nome: NomeDoIcone; cor: string; tamanho?: number }) {
+  const Componente = ICONES[nome];
+  return <Componente color={cor} size={tamanho} strokeWidth={1.8} />;
+}

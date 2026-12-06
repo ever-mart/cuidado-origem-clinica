@@ -1,0 +1,253 @@
+/**
+ * index.tsx — Início: a central de pendências da clínica.
+ *
+ * - Ainda sem clínica: convites recebidos.
+ * - Mais de uma clínica: escolher qual usar.
+ * - Clínica escolhida: números do dia, o que precisa de atenção (cada item com
+ *   a ação que resolve) e a situação da validação. As pendências clínicas
+ *   (doses atrasadas, ocorrências) entram com as etapas 4 e 5.
+ */
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
+
+import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
+import { Faixa } from '@/componentes/ui/avisos';
+import { Avatar } from '@/componentes/ui/avatar';
+import { Botao } from '@/componentes/ui/botao';
+import { Cartao, Indicador } from '@/componentes/ui/cartao';
+import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
+import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
+import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { Pendencia } from '@/componentes/ui/pendencia';
+import { Texto } from '@/componentes/ui/texto';
+import {
+  dadosDaClinica,
+  dataCurta,
+  equipeDaClinica,
+  NOMES_DOCUMENTO,
+  NOMES_FUNCAO,
+  NOMES_SITUACAO,
+  type ConviteDaClinica,
+  type DadosDaClinica,
+  type MinhaClinica,
+  type Situacao,
+} from '@/servidor/clinica';
+import { useSessao } from '@/sessao/sessao';
+import { useCores } from '@/tema/tema';
+import { esp, type Tom } from '@/tema/tokens';
+
+const TOM_DA_SITUACAO: Record<Situacao, Tom> = { ativa: 'sucesso', suspensa: 'perigo', pendente: 'atencao', em_analise: 'info' };
+
+function saudacao(): string {
+  const h = new Date().getHours();
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+
+function hojePorExtenso(): string {
+  const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+const diasAte = (iso: string) => Math.ceil((new Date(`${iso.slice(0, 10)}T23:59:59`).getTime() - Date.now()) / 86_400_000);
+
+type ItemPendente = { tom: Tom; icone: NomeDoIcone; titulo: string; detalhe: string; acao?: { titulo: string; ir: () => void } };
+
+/** O que precisa de atenção, do mais grave para o menos grave. */
+function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[]): ItemPendente[] {
+  const itens: ItemPendente[] = [];
+  const irClinica = { titulo: 'Abrir', ir: () => router.navigate('/clinica') };
+  if (dados) {
+    for (const d of dados.documentos) {
+      const ultimoDoTipo = dados.documentos.find((x) => x.tipo === d.tipo) === d;
+      if (!ultimoDoTipo) continue;
+      if (d.recusadoMotivo) itens.push({ tom: 'perigo', icone: 'arquivo', titulo: `${NOMES_DOCUMENTO[d.tipo]} recusado`, detalhe: `Motivo: ${d.recusadoMotivo}. Envie o documento corrigido.`, acao: { titulo: 'Enviar de novo', ir: irClinica.ir } });
+      else if (d.validoAte && diasAte(d.validoAte) < 0) itens.push({ tom: 'perigo', icone: 'arquivo', titulo: `${NOMES_DOCUMENTO[d.tipo]} vencido`, detalhe: `Venceu em ${dataCurta(d.validoAte)}. Envie o documento renovado.`, acao: { titulo: 'Enviar documento', ir: irClinica.ir } });
+      else if (d.validoAte && diasAte(d.validoAte) <= 30) itens.push({ tom: 'atencao', icone: 'arquivo', titulo: `${NOMES_DOCUMENTO[d.tipo]} vence em ${diasAte(d.validoAte)} dias`, detalhe: 'Envie o documento renovado para a Nexxiva conferir.', acao: { titulo: 'Enviar documento', ir: irClinica.ir } });
+      else if (!d.conferidoEm) itens.push({ tom: 'info', icone: 'relogio', titulo: `${NOMES_DOCUMENTO[d.tipo]} em conferência`, detalhe: 'A Nexxiva está conferindo. Você não precisa fazer nada agora.' });
+    }
+    if (clinica.situacao !== 'ativa') {
+      if (dados.pendencias.includes('alvara_sanitario') && !dados.documentos.some((d) => d.tipo === 'alvara_sanitario'))
+        itens.push({ tom: 'atencao', icone: 'enviar', titulo: 'Enviar o alvará sanitário', detalhe: 'Necessário para a Nexxiva ativar a clínica.', acao: { titulo: 'Enviar', ir: irClinica.ir } });
+      if (dados.pendencias.includes('registro_conselho_rt') && !dados.documentos.some((d) => d.tipo === 'registro_conselho_rt'))
+        itens.push({ tom: 'atencao', icone: 'enviar', titulo: 'Enviar o registro do responsável técnico', detalhe: 'Necessário para a Nexxiva ativar a clínica.', acao: { titulo: 'Enviar', ir: irClinica.ir } });
+      for (const p of dados.pendencias.filter((x) => ['cnes', 'tecnico', 'administrativo'].includes(x)))
+        itens.push({ tom: 'info', icone: 'relogio', titulo: p === 'cnes' ? 'CNES não informado' : `Falta o ${NOMES_FUNCAO[p]?.toLowerCase()}`, detalhe: 'A Nexxiva cuida disso. Fale com contato@nexxiva.com.br se estiver demorando.' });
+    }
+  }
+  if (clinica.administrativo) {
+    const vencendo = convites.filter((v) => diasAte(v.expiraEm) <= 3);
+    if (vencendo.length > 0)
+      itens.push({ tom: 'atencao', icone: 'convite', titulo: vencendo.length === 1 ? '1 convite vence em até 3 dias' : `${vencendo.length} convites vencem em até 3 dias`, detalhe: vencendo.map((v) => v.rotulo).join(', '), acao: { titulo: 'Ver equipe', ir: () => router.navigate('/equipe') } });
+  }
+  const peso: Record<Tom, number> = { perigo: 0, atencao: 1, info: 2, sucesso: 3, neutra: 4 };
+  return itens.sort((a, b) => peso[a.tom] - peso[b.tom]);
+}
+
+const ITENS_DA_VALIDACAO: { chave: string; rotulo: string }[] = [
+  { chave: 'cnes', rotulo: 'CNES informado' },
+  { chave: 'tecnico', rotulo: 'Responsável técnico' },
+  { chave: 'administrativo', rotulo: 'Responsável administrativo' },
+  { chave: 'alvara_sanitario', rotulo: 'Alvará sanitário conferido' },
+  { chave: 'registro_conselho_rt', rotulo: 'Registro do técnico conferido' },
+];
+
+function Validacao({ clinica, dados }: { clinica: MinhaClinica; dados: DadosDaClinica }) {
+  const c = useCores();
+  return (
+    <Cartao titulo="Validação da clínica" acao={<Etiqueta texto={NOMES_SITUACAO[clinica.situacao]} tom={TOM_DA_SITUACAO[clinica.situacao]} />}>
+      <View style={{ gap: esp[2] }}>
+        {ITENS_DA_VALIDACAO.map((i) => {
+          const falta = dados.pendencias.includes(i.chave);
+          return (
+            <View key={i.chave} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+              <Icone nome={falta ? 'relogio' : 'ok'} cor={falta ? c.textoSuave : c.sucesso} tamanho={17} />
+              <Texto suave={falta}>{i.rotulo}</Texto>
+            </View>
+          );
+        })}
+      </View>
+    </Cartao>
+  );
+}
+
+function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
+  const { nome } = useSessao();
+  const responsavel = clinica.tecnico || clinica.administrativo;
+  const [dados, setDados] = useState<DadosDaClinica | null>(null);
+  const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
+  const [membrosAtivos, setMembrosAtivos] = useState<number | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!responsavel) return;
+      let vivo = true;
+      Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id)]).then(
+        ([d, e]) => {
+          if (!vivo) return;
+          setDados(d);
+          setConvites(e.convites);
+          setMembrosAtivos(e.membros.filter((m) => !m.desligadoEm).length);
+          setErro(null);
+        },
+        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+      );
+      return () => {
+        vivo = false;
+      };
+    }, [clinica.id, responsavel])
+  );
+
+  const primeiroNome = nome?.split(' ')[0];
+  const pendencias = responsavel ? montarPendencias(clinica, dados, convites) : [];
+  const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
+
+  return (
+    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={`${hojePorExtenso()} · ${clinica.nome}`}>
+      {clinica.situacao === 'suspensa' ? <Faixa tom="perigo" texto="A clínica está suspensa pela Nexxiva. Fale com o suporte: contato@nexxiva.com.br." /> : null}
+      {clinica.cobranca === 'somente_leitura' ? (
+        <Faixa tom="perigo" texto="Acesso somente leitura por pagamento em atraso: novos cadastros estão bloqueados. Os registros do dia a dia continuam." />
+      ) : null}
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+
+      {!responsavel ? (
+        <Cartao>
+          <EstadoVazio
+            icone="caixa"
+            titulo="As telas dos pacientes estão chegando"
+            texto="Nas próximas versões do painel você vai acompanhar aqui os pacientes da sua equipe. Por enquanto, os registros continuam no app Cuidado em Dia."
+          />
+        </Cartao>
+      ) : (
+        <>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+            <Indicador icone="pessoas" rotulo="Pacientes ativos" valor={dados?.pacientesAtivos ?? '—'} detalhe="com contrato ativo ou em aviso" />
+            <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" />
+            <Indicador icone="convite" rotulo="Convites em aberto" valor={dados ? convites.length : '—'} detalhe="aguardando resposta" />
+            <Indicador icone="arquivo" rotulo="Documentos em conferência" valor={dados ? documentosEmConferencia : '—'} detalhe="pela Nexxiva" tom={documentosEmConferencia > 0 ? 'atencao' : undefined} />
+          </View>
+          <DuasColunas
+            principal={
+              <Cartao titulo="Precisa de atenção" acao={dados ? <Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto> : null} gap={0}>
+                {!dados ? (
+                  <Esqueleto linhas={4} />
+                ) : pendencias.length === 0 ? (
+                  <EstadoVazio icone="ok" titulo="Nada pendente agora" texto="Quando algo precisar de você (documento, convite, paciente), aparece aqui." />
+                ) : (
+                  pendencias.map((p, i) => (
+                    <Pendencia
+                      key={p.titulo}
+                      primeira={i === 0}
+                      tom={p.tom}
+                      icone={p.icone}
+                      titulo={p.titulo}
+                      detalhe={p.detalhe}
+                      acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
+                    />
+                  ))
+                )}
+              </Cartao>
+            }
+            lateral={
+              <>
+                {dados ? <Validacao clinica={clinica} dados={dados} /> : null}
+                <Cartao titulo="Atalhos" gap={esp[2]}>
+                  {clinica.administrativo ? <Botao titulo="Convidar para a equipe" icone="mais" variante="secundario" largo onPress={() => router.navigate('/equipe')} /> : null}
+                  <Botao titulo="Enviar documento" icone="enviar" variante="secundario" largo onPress={() => router.navigate('/clinica')} />
+                </Cartao>
+              </>
+            }
+          />
+        </>
+      )}
+    </Pagina>
+  );
+}
+
+function EscolherClinica({ clinicas }: { clinicas: MinhaClinica[] }) {
+  const { escolherClinica } = useSessao();
+  return (
+    <Pagina titulo="Escolha a clínica" subtitulo="Sua conta faz parte de mais de uma clínica." estreita>
+      {clinicas.map((x) => (
+        <Cartao key={x.id} onPress={() => escolherClinica(x.id)}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+            <Avatar nome={x.nome} tamanho={44} />
+            <View style={{ flex: 1, gap: esp[1] }}>
+              <Texto peso="forte">{x.nome}</Texto>
+              <Texto suave pequeno>
+                {(['tecnico', 'administrativo', 'profissional', 'cuidador'] as const)
+                  .filter((f) => x[f])
+                  .map((f) => NOMES_FUNCAO[f])
+                  .join(' · ')}
+              </Texto>
+            </View>
+            <Etiqueta texto={NOMES_SITUACAO[x.situacao]} tom={TOM_DA_SITUACAO[x.situacao]} />
+          </View>
+        </Cartao>
+      ))}
+    </Pagina>
+  );
+}
+
+export default function TelaInicial() {
+  const { clinicas, clinica, recarregarClinicas } = useSessao();
+  if (clinicas === undefined) {
+    return (
+      <Pagina>
+        <Esqueleto linhas={6} />
+      </Pagina>
+    );
+  }
+  if (clinicas.length === 0) {
+    return (
+      <Pagina titulo="Bem-vindo" subtitulo="Sua conta ainda não faz parte de nenhuma clínica." estreita>
+        {/* Um erro de sessão já aparece nos convites logo abaixo (a mesma causa). */}
+        <ConvitesRecebidos aoResponder={recarregarClinicas} />
+      </Pagina>
+    );
+  }
+  if (!clinica) return <EscolherClinica clinicas={clinicas} />;
+  return <InicioDaClinica clinica={clinica} />;
+}

@@ -19,6 +19,8 @@ const CHAVE_CLINICA = 'cuidado-origem-clinica.clinica';
 type Estado = {
   /** undefined = ainda carregando. */
   sessao: Session | null | undefined;
+  /** Nome de quem está no painel (perfil do Cuidado em Dia). */
+  nome: string | null;
   clinicas: MinhaClinica[] | undefined;
   /** A clínica em uso (null = nenhuma escolhida ou nenhuma disponível). */
   clinica: MinhaClinica | null;
@@ -54,6 +56,7 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   // A lista vale só para a conta que a carregou (trocar de conta = carregar de novo).
   const [carregadas, setCarregadas] = useState<{ dono: string; lista: MinhaClinica[] } | null>(null);
   const [escolhida, setEscolhida] = useState<string | null>(lerEscolha);
+  const [perfil, setPerfil] = useState<{ dono: string; nome: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -67,6 +70,24 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   const usuarioId = sessao?.user.id ?? null;
 
   const clinicas = usuarioId && carregadas?.dono === usuarioId ? carregadas.lista : undefined;
+  const nome = usuarioId && perfil?.dono === usuarioId ? perfil.nome : null;
+
+  useEffect(() => {
+    if (!usuarioId) return;
+    let vivo = true;
+    void servidor()
+      .from('perfis')
+      .select('nome')
+      .eq('id', usuarioId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const n = typeof data?.nome === 'string' ? data.nome.trim() : '';
+        if (vivo && n) setPerfil({ dono: usuarioId, nome: n });
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [usuarioId]);
 
   const recarregarClinicas = useCallback(async () => {
     if (!usuarioId) return;
@@ -144,8 +165,8 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   }, [clinicas, escolhida]);
 
   const valor = useMemo<Estado>(
-    () => ({ sessao, clinicas, clinica, aviso, erro, escolherClinica, recarregarClinicas, sair }),
-    [sessao, clinicas, clinica, aviso, erro, escolherClinica, recarregarClinicas, sair]
+    () => ({ sessao, nome, clinicas, clinica, aviso, erro, escolherClinica, recarregarClinicas, sair }),
+    [sessao, nome, clinicas, clinica, aviso, erro, escolherClinica, recarregarClinicas, sair]
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

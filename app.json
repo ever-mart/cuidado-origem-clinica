@@ -6,9 +6,21 @@
     "orientation": "default",
     "scheme": "cuidadoorigemclinica",
     "userInterfaceStyle": "automatic",
-    "platforms": ["web"],
-    "web": { "output": "single", "bundler": "metro" },
-    "plugins": ["expo-router"],
-    "experiments": { "typedRoutes": true, "reactCompiler": true, "baseUrl": "/aplicativos/web/clinica" }
+    "platforms": [
+      "web"
+    ],
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true,
+      "baseUrl": "/aplicativos/web/clinica"
+    }
   }
 }

@@ -4,14 +4,20 @@
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Aviso, Botao, Cartao, Texto } from '@/componentes/basicos';
-import { useCores } from '@/componentes/tema';
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { Avatar } from '@/componentes/ui/avatar';
+import { Botao } from '@/componentes/ui/botao';
+import { Cartao } from '@/componentes/ui/cartao';
+import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
+import { Texto, Titulo } from '@/componentes/ui/texto';
 import { meusConvites, NOMES_FUNCAO, responderConvite, type MeuConvite } from '@/servidor/clinica';
+import { esp } from '@/tema/tokens';
 
 export function ConvitesRecebidos({ aoResponder }: { aoResponder: () => Promise<void> }) {
-  const c = useCores();
+  const avisar = useAvisos();
   const [convites, setConvites] = useState<MeuConvite[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -31,44 +37,64 @@ export function ConvitesRecebidos({ aoResponder }: { aoResponder: () => Promise<
     }, [carregar])
   );
 
-  async function responder(id: string, aceito: boolean) {
-    setOcupado(id);
-    setErro(null);
+  async function responder(v: MeuConvite, aceito: boolean) {
+    setOcupado(v.id);
     try {
-      await responderConvite(id, aceito);
+      await responderConvite(v.id, aceito);
+      avisar(aceito ? `Você agora faz parte de ${v.clinica}.` : 'Convite recusado.');
       await carregar();
       await aoResponder();
     } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
+      avisar(e instanceof Error ? e.message : String(e), 'erro');
     } finally {
       setOcupado(null);
     }
   }
 
-  if (erro) return <Aviso tipo="erro" texto={erro} />;
-  if (convites === null) return <Texto suave>Procurando convites…</Texto>;
-  if (convites.length === 0) return <Texto suave>Nenhum convite em aberto para o seu CPF.</Texto>;
+  if (erro) return <Faixa tom="perigo" texto={erro} />;
+  if (convites === null) {
+    return (
+      <Cartao>
+        <Esqueleto linhas={3} />
+      </Cartao>
+    );
+  }
+  if (convites.length === 0) {
+    return (
+      <Cartao>
+        <EstadoVazio
+          icone="convite"
+          titulo="Nenhum convite em aberto"
+          texto="Quando uma clínica (ou a Nexxiva, no caso dos responsáveis) convidar o seu CPF, o convite aparece aqui."
+        />
+      </Cartao>
+    );
+  }
   return (
-    <>
+    <View style={{ gap: esp[3] }}>
       {convites.map((v) => (
         <Cartao key={v.id}>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: c.texto }}>{v.clinica}</Text>
-          <Texto>
-            Convite para: {v.funcoes.map((f) => NOMES_FUNCAO[f] ?? f).join(' e ')}
-            {v.vinculoTrabalho ? ` (${v.vinculoTrabalho.toUpperCase()})` : ''}
-          </Texto>
-          <Texto suave>Vale até {new Date(v.expiraEm).toLocaleDateString('pt-BR')}.</Texto>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <View style={{ flex: 1, minWidth: 140 }}>
-              <Botao titulo="Aceitar" ocupado={ocupado === v.id} onPress={() => void responder(v.id, true)} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], flexWrap: 'wrap' }}>
+            <Avatar nome={v.clinica} tamanho={44} />
+            <View style={{ flex: 1, minWidth: 200, gap: esp[1] }}>
+              <Titulo nivel={2}>{v.clinica}</Titulo>
+              <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+                {v.funcoes.map((f) => (
+                  <Etiqueta key={f} texto={NOMES_FUNCAO[f] ?? f} tom="info" icone={null} />
+                ))}
+                {v.vinculoTrabalho ? <Etiqueta texto={v.vinculoTrabalho.toUpperCase()} tom="neutra" icone={null} /> : null}
+              </View>
+              <Texto suave pequeno>
+                Vale até {new Date(v.expiraEm).toLocaleDateString('pt-BR')}
+              </Texto>
             </View>
-            <View style={{ flex: 1, minWidth: 140 }}>
-              <Botao titulo="Recusar" secundario onPress={() => void responder(v.id, false)} />
+            <View style={{ flexDirection: 'row', gap: esp[2] }}>
+              <Botao titulo="Recusar" variante="secundario" onPress={() => void responder(v, false)} desabilitado={ocupado !== null} />
+              <Botao titulo="Aceitar" icone="ok" onPress={() => void responder(v, true)} ocupado={ocupado === v.id} desabilitado={ocupado !== null && ocupado !== v.id} />
             </View>
           </View>
         </Cartao>
       ))}
-    </>
+    </View>
   );
 }
-

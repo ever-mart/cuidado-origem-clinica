@@ -1,0 +1,58 @@
+/**
+ * (painel)/_layout.tsx — telas com login, dentro da Moldura (menu lateral e
+ * barra superior). O menu mostra só o que a função da pessoa pode usar.
+ */
+import { Redirect, router, Slot } from 'expo-router';
+
+import { ClinicaNoMenu, Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
+import { Pagina } from '@/componentes/ui/pagina';
+import { Esqueleto } from '@/componentes/ui/estados';
+import { NOMES_FUNCAO, NOMES_SITUACAO, type MinhaClinica } from '@/servidor/clinica';
+import { useSessao } from '@/sessao/sessao';
+
+function funcoesDe(m: MinhaClinica | null): string {
+  if (!m) return 'Sem clínica';
+  return (['tecnico', 'administrativo', 'profissional', 'cuidador'] as const)
+    .filter((f) => m[f])
+    .map((f) => NOMES_FUNCAO[f])
+    .join(' · ');
+}
+
+export default function LayoutDoPainel() {
+  const { sessao, nome, clinica, sair } = useSessao();
+  if (sessao === undefined) {
+    return (
+      <Pagina estreita>
+        <Esqueleto linhas={4} />
+      </Pagina>
+    );
+  }
+  if (!sessao) return <Redirect href="/entrar" />;
+
+  const responsavel = !!clinica && (clinica.tecnico || clinica.administrativo);
+  const itens: ItemDoMenu[] = [{ rotulo: 'Início', icone: 'caixa', href: '/' }];
+  if (responsavel) {
+    itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
+    itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
+  }
+  itens.push({ rotulo: 'Convites recebidos', icone: 'convite', href: '/convites' });
+  itens.push({ rotulo: 'Configurações', icone: 'configuracoes', href: '/configuracoes' });
+
+  return (
+    <Moldura
+      itens={itens}
+      rodapeDoMenu={
+        clinica ? (
+          <ClinicaNoMenu
+            nome={clinica.nome}
+            situacao={NOMES_SITUACAO[clinica.situacao]}
+            tom={clinica.situacao === 'ativa' ? 'sucesso' : clinica.situacao === 'suspensa' ? 'perigo' : 'atencao'}
+          />
+        ) : null
+      }
+      pessoa={{ nome: nome ?? 'Você', detalhe: funcoesDe(clinica) }}
+      aoSair={() => void sair().then(() => router.replace('/entrar'))}>
+      <Slot />
+    </Moldura>
+  );
+}

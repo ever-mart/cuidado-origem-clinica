@@ -1,0 +1,171 @@
+/**
+ * moldura.tsx — Moldura do painel: MenuLateral (recolhe no computador, vira
+ * gaveta no celular) + BarraSuperior (tema, pessoa) + a tela.
+ */
+import { router, usePathname, type Href } from 'expo-router';
+import { useState, type ReactNode } from 'react';
+import { Pressable, Text, View, useWindowDimensions, type PressableStateCallbackType } from 'react-native';
+
+import { Avatar } from '@/componentes/ui/avatar';
+import { BotaoIcone } from '@/componentes/ui/botao';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
+import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
+import { Texto } from '@/componentes/ui/texto';
+import { useTema } from '@/tema/tema';
+import { esp, fonte, quebra, raio, type Cores } from '@/tema/tokens';
+
+export type ItemDoMenu = { rotulo: string; icone: NomeDoIcone; href: Href; contador?: number };
+
+type Estado = PressableStateCallbackType & { hovered?: boolean };
+
+function ItemMenu({ item, ativo, recolhido, c, aoIr }: { item: ItemDoMenu; ativo: boolean; recolhido: boolean; c: Cores; aoIr: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={item.rotulo}
+      aria-current={ativo ? 'page' : undefined}
+      onPress={aoIr}
+      style={(s: Estado) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: recolhido ? 'center' : 'flex-start',
+        gap: esp[3],
+        paddingVertical: 9,
+        paddingHorizontal: esp[3],
+        borderRadius: raio.m,
+        backgroundColor: ativo || s.hovered ? c.lateralAtivo : 'transparent',
+        borderLeftWidth: 3,
+        borderLeftColor: ativo ? c.destaque : 'transparent',
+      })}>
+      <Icone nome={item.icone} cor={ativo ? '#FFFFFF' : c.lateralTexto} />
+      {!recolhido ? <Text style={{ color: ativo ? '#FFFFFF' : c.lateralTexto, fontFamily: fonte.textoMedio, fontSize: 14, flex: 1 }}>{item.rotulo}</Text> : null}
+      {!recolhido && item.contador ? (
+        <View style={{ backgroundColor: c.perigo, borderRadius: raio.total, paddingHorizontal: 7 }}>
+          <Text style={{ color: '#FFFFFF', fontFamily: fonte.textoNegrito, fontSize: 11 }}>{item.contador}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function MenuLateral(props: {
+  itens: ItemDoMenu[];
+  rodape?: ReactNode;
+  recolhido: boolean;
+  aoRecolher?: () => void;
+  aoIr: () => void;
+}) {
+  const { cores: c } = useTema();
+  const caminho = usePathname();
+  return (
+    <View role="navigation" aria-label="Menu principal" style={{ backgroundColor: c.lateral, width: props.recolhido ? 72 : 248, height: '100%', paddingVertical: esp[4], paddingHorizontal: esp[3], gap: esp[2] }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingHorizontal: esp[2], paddingBottom: esp[4], justifyContent: props.recolhido ? 'center' : 'flex-start' }}>
+        <View
+          style={{ width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundImage: `linear-gradient(135deg, ${c.destaque}, ${c.marca2} 60%, ${c.marca3})` } as object}>
+          <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 15 }}>C</Text>
+        </View>
+        {!props.recolhido ? (
+          <View>
+            <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 15 }}>Cuidado Origem</Text>
+            <Text style={{ color: c.lateralTexto, fontFamily: fonte.texto, fontSize: 12 }}>Clínica</Text>
+          </View>
+        ) : null}
+      </View>
+      {props.itens.map((item) => {
+        const destino = typeof item.href === 'string' ? item.href : '';
+        const ativo = destino === '/' ? caminho === '/' : caminho.startsWith(destino);
+        return (
+          <ItemMenu
+            key={item.rotulo}
+            item={item}
+            ativo={ativo}
+            recolhido={props.recolhido}
+            c={c}
+            aoIr={() => {
+              router.navigate(item.href);
+              props.aoIr();
+            }}
+          />
+        );
+      })}
+      <View style={{ marginTop: 'auto', gap: esp[2] }}>
+        {!props.recolhido ? props.rodape : null}
+        {props.aoRecolher ? (
+          <ItemMenu
+            item={{ rotulo: props.recolhido ? 'Abrir menu' : 'Recolher menu', icone: props.recolhido ? 'expandir' : 'recolher', href: '/' }}
+            ativo={false}
+            recolhido={props.recolhido}
+            c={c}
+            aoIr={props.aoRecolher}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Cartão da clínica atual no rodapé do menu. */
+export function ClinicaNoMenu({ nome, situacao, tom }: { nome: string; situacao: string; tom: 'sucesso' | 'atencao' | 'perigo' }) {
+  const { cores: c } = useTema();
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.lateralBorda, borderRadius: raio.m, padding: esp[3], gap: esp[2] }}>
+      <Text style={{ color: '#FFFFFF', fontFamily: fonte.textoForte, fontSize: 13 }} numberOfLines={2}>
+        {nome}
+      </Text>
+      <Etiqueta texto={situacao} tom={tom} />
+    </View>
+  );
+}
+
+export function Moldura(props: {
+  itens: ItemDoMenu[];
+  rodapeDoMenu?: ReactNode;
+  pessoa: { nome: string; detalhe: string };
+  aoSair: () => void;
+  children: ReactNode;
+}) {
+  const { cores: c, escuro, escolher } = useTema();
+  const { width } = useWindowDimensions();
+  const celular = width < quebra.celular;
+  const [recolhido, setRecolhido] = useState(false);
+  const [gavetaAberta, setGavetaAberta] = useState(false);
+
+  const menu = (
+    <MenuLateral itens={props.itens} rodape={props.rodapeDoMenu} recolhido={!celular && recolhido} aoRecolher={celular ? undefined : () => setRecolhido((r) => !r)} aoIr={() => setGavetaAberta(false)} />
+  );
+
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.fundo, height: '100%' as unknown as number }}>
+      {!celular ? menu : null}
+      {celular && gavetaAberta ? (
+        <View style={{ position: 'fixed' as 'absolute', inset: 0, zIndex: 30, flexDirection: 'row' } as object}>
+          {menu}
+          <Pressable accessibilityLabel="Fechar menu" onPress={() => setGavetaAberta(false)} style={{ flex: 1, backgroundColor: c.veu }} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: celular ? esp[3] : esp[5], backgroundColor: c.superficie, borderBottomWidth: 1, borderBottomColor: c.borda }}>
+          {celular ? <BotaoIcone icone="menu" rotulo="Abrir menu" onPress={() => setGavetaAberta(true)} /> : null}
+          <View style={{ flex: 1 }} />
+          <BotaoIcone icone={escuro ? 'sol' : 'lua'} rotulo={escuro ? 'Usar o tema claro' : 'Usar o tema escuro'} onPress={() => escolher(escuro ? 'claro' : 'escuro')} />
+          <BotaoIcone icone="configuracoes" rotulo="Configurações" onPress={() => router.navigate('/configuracoes')} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], marginLeft: esp[2] }}>
+            <Avatar nome={props.pessoa.nome} />
+            {!celular ? (
+              <View>
+                <Texto peso="forte" linhas={1}>
+                  {props.pessoa.nome}
+                </Texto>
+                <Texto suave pequeno linhas={1}>
+                  {props.pessoa.detalhe}
+                </Texto>
+              </View>
+            ) : null}
+          </View>
+          <BotaoIcone icone="sair" rotulo="Sair" onPress={props.aoSair} />
+        </View>
+        <View style={{ flex: 1 }}>{props.children}</View>
+      </View>
+    </View>
+  );
+}
