@@ -1,0 +1,403 @@
+/**
+ * pacientes/[contrato].tsx — página do paciente.
+ *
+ * Abas da etapa 4: Contrato (situação, andamento e ações do administrativo:
+ * reenviar ou trocar o convite do familiar indicado, cancelar antes de começar)
+ * e Família (só o administrativo: quem é da família e convidar familiar, que só
+ * acompanha). Plano de cuidados, Registros e Equipe chegam na etapa 5.
+ */
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { View } from 'react-native';
+
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { Abas } from '@/componentes/ui/abas';
+import { Avatar } from '@/componentes/ui/avatar';
+import { Botao } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
+import { Cartao } from '@/componentes/ui/cartao';
+import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
+import { Icone } from '@/componentes/ui/icone';
+import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { Texto, Titulo } from '@/componentes/ui/texto';
+import type { MinhaClinica } from '@/servidor/clinica';
+import { convidarFamiliar, trocarFamiliarIndicado } from '@/servidor/contas';
+import {
+  cancelarContrato,
+  idade,
+  nomeDoPaciente,
+  NOMES_ESTADO,
+  NOMES_SITUACAO_FAMILIAR,
+  reenviarConviteDoFamiliar,
+  TOM_DO_ESTADO,
+  verPaciente,
+  type PacienteDetalhado,
+} from '@/servidor/pacientes';
+import { ComClinica } from '@/sessao/guarda';
+import { useCores } from '@/tema/tema';
+import { esp } from '@/tema/tokens';
+
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe';
+
+const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
+
+function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <View style={{ minWidth: 170, flex: 1, gap: 2 }}>
+      <Texto suave pequeno>
+        {rotulo}
+      </Texto>
+      <Texto peso="medio">{valor}</Texto>
+    </View>
+  );
+}
+
+/** Formulário curto de CPF + nome (trocar o indicado ou convidar familiar). */
+function ConvitePorCpf({ titulo, botao, aoEnviar, aoCancelar }: { titulo: string; botao: string; aoEnviar: (cpf: string, nome: string) => Promise<void>; aoCancelar: () => void }) {
+  const [cpf, setCpf] = useState('');
+  const [nome, setNome] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  return (
+    <View style={{ gap: esp[3] }}>
+      <Texto peso="forte">{titulo}</Texto>
+      <Campo rotulo="CPF" mascara="cpf" placeholder="000.000.000-00" value={cpf} onChangeText={setCpf} />
+      <Campo rotulo="Nome" ajuda="Usado se a pessoa ainda não tiver conta no Cuidado em Dia." value={nome} onChangeText={setNome} />
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+      <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+        <Botao titulo="Cancelar" variante="secundario" onPress={aoCancelar} />
+        <Botao
+          titulo={botao}
+          icone="convite"
+          ocupado={ocupado}
+          desabilitado={cpf.replace(/\D/g, '').length !== 11}
+          onPress={() => {
+            setErro(null);
+            setOcupado(true);
+            void aoEnviar(cpf, nome.trim())
+              .catch((e: unknown) => setErro(e instanceof Error ? e.message : String(e)))
+              .finally(() => setOcupado(false));
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+
+function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; aoMudar: () => Promise<void> }) {
+  const c = useCores();
+  const avisar = useAvisos();
+  const [trocando, setTrocando] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
+  const aguardando = p.estado === 'aguardando_familiar' || p.estado === 'aguardando_titular';
+  const familiarComProblema = p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao);
+
+  const texto =
+    p.estado === 'aguardando_titular'
+      ? 'Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.'
+      : p.estado === 'aguardando_familiar' && familiarComProblema
+        ? 'O contrato ainda não começou: o familiar indicado não aceitou o convite.'
+        : p.estado === 'aguardando_familiar'
+        ? `O contrato começa quando ${p.familiar?.nome ?? 'o familiar indicado'} aceitar o convite no app.`
+        : p.estado === 'ativo'
+          ? `Desde ${data(p.inicioEm)}. A família está no Plano Clínica, fornecido pela clínica, e acompanha tudo pelo app.`
+          : p.estado === 'em_aviso'
+            ? `Em aviso prévio: termina em ${data(p.encerraEm)}.`
+            : 'Contrato encerrado.';
+
+  const passos: [string, string, 'feito' | 'agora' | 'depois'][] = [
+    ['Cadastro e contrato criados', data(p.criadoEm), 'feito'],
+    [
+      p.estado === 'aguardando_titular' ? 'Titular aprova o pedido no app' : 'Familiar indicado aceita o convite',
+      aguardando ? (p.familiar ? NOMES_SITUACAO_FAMILIAR[p.familiar.situacao] : 'aguardando') : (p.familiar?.nome ?? '—'),
+      aguardando ? 'agora' : 'feito',
+    ],
+    ['Contrato ativo · Plano Clínica', p.inicioEm ? data(p.inicioEm) : '—', p.inicioEm ? 'feito' : 'depois'],
+    ['Equipe do paciente montada pelo técnico', 'etapa 5', 'depois'],
+  ];
+
+  return (
+    <DuasColunas
+      principal={
+        <>
+          <Cartao titulo="Contrato" acao={<Etiqueta texto={NOMES_ESTADO[p.estado]} tom={TOM_DO_ESTADO[p.estado]} />}>
+            <Texto>{texto}</Texto>
+            {familiarComProblema ? <Faixa tom="atencao" texto="O familiar indicado não aceitou a tempo. Reenvie o convite ou indique outra pessoa." /> : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+              <Dado rotulo="Aviso prévio" valor={`${p.avisoPrevioDias} dias`} />
+              <Dado rotulo="Familiar indicado" valor={p.familiar?.nome ?? (p.estado === 'aguardando_titular' ? 'o titular, se aprovar' : '—')} />
+              <Dado rotulo="Início" valor={data(p.inicioEm)} />
+              <Dado rotulo="Plano da família" valor={p.estado === 'ativo' || p.estado === 'em_aviso' ? 'Plano Clínica' : 'o atual dela'} />
+            </View>
+          </Cartao>
+          <Cartao titulo="Andamento" gap={esp[2]}>
+            {passos.map(([t, s, estado]) => (
+              <View key={t} style={{ flexDirection: 'row', gap: esp[3], paddingVertical: esp[1] }}>
+                <View
+                  style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: 6,
+                    marginTop: 5,
+                    borderWidth: 2,
+                    borderColor: estado === 'feito' ? c.sucesso : estado === 'agora' ? c.destaque : c.borda,
+                    backgroundColor: estado === 'feito' ? c.sucesso : c.superficie,
+                  }}
+                />
+                <View style={{ flex: 1 }}>
+                  <Texto peso="forte">{t}</Texto>
+                  <Texto suave pequeno>
+                    {s}
+                  </Texto>
+                </View>
+              </View>
+            ))}
+          </Cartao>
+        </>
+      }
+      lateral={
+        <Cartao titulo="Ações">
+          {!adm ? (
+            <Texto suave>As ações do contrato são do responsável administrativo.</Texto>
+          ) : aguardando ? (
+            <>
+              {p.estado === 'aguardando_familiar' && !trocando ? (
+                <>
+                  {!familiarComProblema ? (
+                    <Botao
+                      titulo="Reenviar o convite"
+                      variante="secundario"
+                      largo
+                      onPress={() =>
+                        void reenviarConviteDoFamiliar(p.contrato).then(
+                          () => {
+                            avisar('Convite renovado por mais 30 dias.');
+                            return aoMudar();
+                          },
+                          (e: unknown) => avisar(e instanceof Error ? e.message : String(e), 'erro')
+                        )
+                      }
+                    />
+                  ) : null}
+                  <Botao titulo={familiarComProblema ? 'Convidar o familiar de novo ou outro' : 'Trocar o familiar indicado'} variante="secundario" largo onPress={() => setTrocando(true)} />
+                </>
+              ) : null}
+              {trocando ? (
+                <ConvitePorCpf
+                  titulo="Familiar indicado"
+                  botao="Enviar o convite"
+                  aoCancelar={() => setTrocando(false)}
+                  aoEnviar={async (cpf, nome) => {
+                    await trocarFamiliarIndicado(p.contrato, cpf, nome);
+                    setTrocando(false);
+                    avisar('Convite enviado ao familiar indicado.');
+                    await aoMudar();
+                  }}
+                />
+              ) : null}
+              {!cancelando ? (
+                <Botao titulo="Cancelar o contrato" variante="discreto" largo onPress={() => setCancelando(true)} />
+              ) : (
+                <Faixa
+                  tom="atencao"
+                  texto={
+                    p.estado === 'aguardando_familiar'
+                      ? 'O contrato é cancelado e o convite deixa de valer. Como ninguém da família entrou, o cadastro desta pessoa é apagado.'
+                      : 'O pedido ao titular é cancelado. Nada muda para a família.'
+                  }>
+                  <View style={{ flexDirection: 'row', gap: esp[2] }}>
+                    <Botao titulo="Voltar" variante="secundario" pequeno onPress={() => setCancelando(false)} />
+                    <Botao
+                      titulo="Cancelar o contrato"
+                      variante="perigo"
+                      pequeno
+                      onPress={() =>
+                        void cancelarContrato(p.contrato).then(
+                          () => {
+                            avisar('Contrato cancelado.');
+                            router.replace('/pacientes');
+                          },
+                          (e: unknown) => avisar(e instanceof Error ? e.message : String(e), 'erro')
+                        )
+                      }
+                    />
+                  </View>
+                </Faixa>
+              )}
+            </>
+          ) : (
+            <>
+              <Botao titulo="Pedir rescisão (etapa 6)" variante="secundario" largo desabilitado onPress={() => undefined} />
+              <Texto suave pequeno>
+                A rescisão, com o aviso prévio e a passagem para a família, chega na etapa 6.
+              </Texto>
+            </>
+          )}
+        </Cartao>
+      }
+    />
+  );
+}
+
+function AbaFamilia({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; aoMudar: () => Promise<void> }) {
+  const c = useCores();
+  const avisar = useAvisos();
+  const [convidando, setConvidando] = useState(false);
+  if (!adm || p.familia === null) {
+    return (
+      <Cartao>
+        <EstadoVazio icone="pessoas" titulo="Só o responsável administrativo vê a família" />
+      </Cartao>
+    );
+  }
+  const podeConvidar = p.estado === 'aguardando_familiar' || p.estado === 'ativo' || p.estado === 'em_aviso';
+  return (
+    <DuasColunas
+      principal={
+        <Cartao
+          titulo="Família"
+          acao={podeConvidar && !convidando ? <Botao titulo="Convidar familiar" icone="mais" variante="secundario" pequeno onPress={() => setConvidando(true)} /> : null}>
+          {convidando ? (
+            <ConvitePorCpf
+              titulo="Convidar familiar (só acompanha)"
+              botao="Enviar o convite"
+              aoCancelar={() => setConvidando(false)}
+              aoEnviar={async (cpf, nome) => {
+                const r = await convidarFamiliar(p.contrato, cpf, nome);
+                setConvidando(false);
+                avisar(r.temConta ? 'Convite enviado. A pessoa aceita no app.' : 'Convite enviado. A pessoa cria a conta no Cuidado em Dia com este CPF e aceita.');
+                await aoMudar();
+              }}
+            />
+          ) : null}
+          {p.familia.length === 0 ? <Texto suave>Ninguém da família entrou ainda. O contrato começa quando o familiar indicado aceitar o convite.</Texto> : null}
+          {p.familia.map((m) => (
+            <View key={m.usuarioId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+              <Avatar nome={m.nome} chave={m.usuarioId} />
+              <View style={{ flex: 1 }}>
+                <Texto peso="forte">{m.nome}</Texto>
+                <Texto suave pequeno>
+                  {m.papel === 'familiar' ? 'Familiar · acompanha pelo app' : m.papel}
+                </Texto>
+              </View>
+              {m.indicado ? <Etiqueta texto="Indicado" tom="info" icone={null} /> : null}
+            </View>
+          ))}
+          {p.convites.length > 0 ? <Titulo nivel={3}>Convites em aberto</Titulo> : null}
+          {p.convites.map((v) => (
+            <View key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+              <Icone nome="convite" cor={c.info} />
+              <View style={{ flex: 1 }}>
+                <Texto peso="forte">{v.rotulo}</Texto>
+                <Texto suave pequeno>
+                  {v.indicado ? 'Familiar indicado' : 'Familiar'} · vale até {data(v.expiraEm)}
+                </Texto>
+              </View>
+            </View>
+          ))}
+        </Cartao>
+      }
+      lateral={
+        <Cartao titulo="Como a família participa" gap={esp[2]}>
+          {[
+            'Acompanha tudo pelo app Cuidado em Dia.',
+            'Convites por CPF; quem não tem conta cria no primeiro acesso.',
+            'Com o contrato, a família só acompanha: os cuidados ficam com a clínica.',
+            'O familiar indicado assume o paciente se o contrato acabar.',
+          ].map((t) => (
+            <View key={t} style={{ flexDirection: 'row', gap: esp[2] }}>
+              <Icone nome="ok" cor={c.sucesso} tamanho={17} />
+              <Texto estilo={{ flex: 1 }}>{t}</Texto>
+            </View>
+          ))}
+        </Cartao>
+      }
+    />
+  );
+}
+
+function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
+  const { contrato } = useLocalSearchParams<{ contrato: string }>();
+  const [p, setP] = useState<PacienteDetalhado | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aba, setAba] = useState<Aba>('contrato');
+
+  const carregar = useCallback(async () => {
+    if (!contrato) return;
+    try {
+      setP(await verPaciente(contrato));
+      setErro(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }, [contrato]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void carregar();
+    }, [carregar])
+  );
+
+  if (!p) {
+    return <Pagina>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Pagina>;
+  }
+  const adm = clinica.administrativo;
+  return (
+    <Pagina>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+        <Botao titulo="Pacientes" variante="discreto" pequeno onPress={() => router.navigate('/pacientes')} />
+        <Texto suave>›</Texto>
+        <Texto suave linhas={1}>
+          {nomeDoPaciente(p)}
+        </Texto>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[4], flexWrap: 'wrap' }}>
+        <Avatar nome={nomeDoPaciente(p)} chave={p.contrato} tamanho={56} />
+        <View style={{ flex: 1, minWidth: 220, gap: esp[1] }}>
+          <Titulo>{nomeDoPaciente(p)}</Titulo>
+          <Texto suave>{p.nome ? [idade(p.nascimento), p.nascimento ? `nascimento ${p.nascimento}` : null].filter(Boolean).join(' · ') || '—' : 'Pedido de contrato a quem já usa o app'}</Texto>
+          <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+            <Etiqueta texto={NOMES_ESTADO[p.estado]} tom={TOM_DO_ESTADO[p.estado]} />
+            {p.estado === 'ativo' || p.estado === 'em_aviso' ? <Etiqueta texto="Plano Clínica" tom="info" icone="predio" /> : null}
+          </View>
+        </View>
+      </View>
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+      <Abas<Aba>
+        abas={[
+          { rotulo: 'Contrato', valor: 'contrato' },
+          { rotulo: 'Família', valor: 'familia' },
+          { rotulo: 'Plano de cuidados', valor: 'plano', emBreve: 'etapa 5' },
+          { rotulo: 'Registros', valor: 'registros', emBreve: 'etapa 5' },
+          { rotulo: 'Equipe', valor: 'equipe', emBreve: 'etapa 5' },
+        ]}
+        valor={aba}
+        aoEscolher={setAba}
+      />
+      {aba === 'contrato' ? (
+        <AbaContrato p={p} adm={adm} aoMudar={carregar} />
+      ) : aba === 'familia' ? (
+        <AbaFamilia p={p} adm={adm} aoMudar={carregar} />
+      ) : (
+        <Cartao>
+          <EstadoVazio
+            icone="relogio"
+            titulo="Chega na etapa 5"
+            texto={
+              aba === 'plano'
+                ? 'Medicamentos, cuidados e turnos, montados pelos profissionais da clínica.'
+                : aba === 'registros'
+                  ? 'Linha do tempo dos registros do dia a dia (doses, sinais vitais, ocorrências, plantões).'
+                  : 'Profissionais e cuidadores da clínica que atendem este paciente, montados pelo técnico.'
+            }
+          />
+        </Cartao>
+      )}
+    </Pagina>
+  );
+}
+
+export default function TelaDoPaciente() {
+  return <ComClinica>{(clinica) => <PaginaDoPaciente clinica={clinica} />}</ComClinica>;
+}

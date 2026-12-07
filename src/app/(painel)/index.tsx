@@ -34,6 +34,7 @@ import {
   type MinhaClinica,
   type Situacao,
 } from '@/servidor/clinica';
+import { listarPacientes, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import { useSessao } from '@/sessao/sessao';
 import { useCores } from '@/tema/tema';
 import { esp, type Tom } from '@/tema/tokens';
@@ -55,8 +56,17 @@ const diasAte = (iso: string) => Math.ceil((new Date(`${iso.slice(0, 10)}T23:59:
 type ItemPendente = { tom: Tom; icone: NomeDoIcone; titulo: string; detalhe: string; acao?: { titulo: string; ir: () => void } };
 
 /** O que precisa de atenção, do mais grave para o menos grave. */
-function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[]): ItemPendente[] {
+function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[], pacientes: Paciente[]): ItemPendente[] {
   const itens: ItemPendente[] = [];
+  const irPaciente = (p: Paciente) => () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato } });
+  for (const p of pacientes) {
+    if (p.estado === 'aguardando_familiar' && p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao))
+      itens.push({ tom: 'atencao', icone: 'paciente', titulo: `${nomeDoPaciente(p)}: o familiar indicado não aceitou`, detalhe: `${p.familiar.nome} · ${p.familiar.situacao === 'recusado' ? 'recusou o convite' : 'o convite venceu'}. Convide de novo ou indique outra pessoa.`, acao: clinica.administrativo ? { titulo: 'Abrir', ir: irPaciente(p) } : undefined });
+    else if (p.estado === 'aguardando_familiar')
+      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: aguardando o familiar indicado`, detalhe: `O contrato começa quando ${p.familiar?.nome ?? 'o familiar'} aceitar o convite no app.`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
+    else if (p.estado === 'aguardando_titular')
+      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: aguardando o titular`, detalhe: 'O pedido de contrato está no app do titular da família.', acao: { titulo: 'Abrir', ir: irPaciente(p) } });
+  }
   const irClinica = { titulo: 'Abrir', ir: () => router.navigate('/clinica') };
   if (dados) {
     for (const d of dados.documentos) {
@@ -117,6 +127,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const responsavel = clinica.tecnico || clinica.administrativo;
   const [dados, setDados] = useState<DadosDaClinica | null>(null);
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
+  const [pacientes, setPacientes] = useState<Paciente[]>([]);
   const [membrosAtivos, setMembrosAtivos] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -124,8 +135,9 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
     useCallback(() => {
       if (!responsavel) return;
       let vivo = true;
-      Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id)]).then(
-        ([d, e]) => {
+      Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id)]).then(
+        ([d, e, ps]) => {
+          setPacientes(ps);
           if (!vivo) return;
           setDados(d);
           setConvites(e.convites);
@@ -141,7 +153,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   );
 
   const primeiroNome = nome?.split(' ')[0];
-  const pendencias = responsavel ? montarPendencias(clinica, dados, convites) : [];
+  const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
 
   return (
@@ -163,7 +175,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
       ) : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
-            <Indicador icone="pessoas" rotulo="Pacientes ativos" valor={dados?.pacientesAtivos ?? '—'} detalhe="com contrato ativo ou em aviso" />
+            <Indicador icone="paciente" rotulo="Pacientes ativos" valor={dados?.pacientesAtivos ?? '—'} detalhe="com contrato ativo ou em aviso" />
             <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" />
             <Indicador icone="convite" rotulo="Convites em aberto" valor={dados ? convites.length : '—'} detalhe="aguardando resposta" />
             <Indicador icone="arquivo" rotulo="Documentos em conferência" valor={dados ? documentosEmConferencia : '—'} detalhe="pela Nexxiva" tom={documentosEmConferencia > 0 ? 'atencao' : undefined} />
@@ -194,6 +206,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               <>
                 {dados ? <Validacao clinica={clinica} dados={dados} /> : null}
                 <Cartao titulo="Atalhos" gap={esp[2]}>
+                  {clinica.administrativo ? <Botao titulo="Novo paciente" icone="paciente" variante="secundario" largo onPress={() => router.navigate('/pacientes')} /> : null}
                   {clinica.administrativo ? <Botao titulo="Convidar para a equipe" icone="mais" variante="secundario" largo onPress={() => router.navigate('/equipe')} /> : null}
                   <Botao titulo="Enviar documento" icone="enviar" variante="secundario" largo onPress={() => router.navigate('/clinica')} />
                 </Cartao>

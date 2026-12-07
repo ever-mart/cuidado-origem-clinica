@@ -102,3 +102,53 @@ export async function convidarParaClinica(dados: {
   const resultado = (r.resultado ?? {}) as { tem_conta?: boolean };
   return { temConta: resultado.tem_conta === true };
 }
+
+// ------------------------------------------------ pacientes (etapa 4)
+
+/** Passo 1 do "Novo paciente": o CPF já usa o Cuidado em Dia? (nenhum dado da pessoa volta) */
+export async function verificarCpfDoPaciente(clinica: string, cpf: string): Promise<{ existe: boolean; temContrato: boolean }> {
+  const r = await chamarContas({ acao: 'verificar_paciente_clinica', clinica, cpf });
+  const o = (r.resultado ?? {}) as { existe?: boolean; tem_contrato?: boolean; limite?: boolean; liberado_em?: string };
+  if (o.limite) {
+    const hora = o.liberado_em ? new Date(o.liberado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'daqui a pouco';
+    throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora}.`);
+  }
+  return { existe: o.existe === true, temContrato: o.tem_contrato === true };
+}
+
+export type ResultadoDoCadastro = { tipo: 'novo'; contrato: string } | { tipo: 'pedido'; contrato: string };
+
+/** Pessoa nova: cadastro + contrato + convite do familiar. Pessoa que já usa o app: pedido ao titular. */
+export async function cadastrarPaciente(dados: {
+  clinica: string;
+  cpf: string;
+  nome: string;
+  nascimento: string;
+  familiarCpf: string;
+  familiarNome: string;
+  avisoDias: number;
+}): Promise<ResultadoDoCadastro> {
+  const r = await chamarContas({
+    acao: 'cadastrar_paciente_clinica',
+    clinica: dados.clinica,
+    cpf: dados.cpf,
+    nome: dados.nome,
+    nascimento: dados.nascimento,
+    familiar_cpf: dados.familiarCpf,
+    familiar_nome: dados.familiarNome,
+    aviso: dados.avisoDias,
+  });
+  const o = (r.resultado ?? {}) as { resultado?: string; contrato?: string };
+  return { tipo: o.resultado === 'pedido' ? 'pedido' : 'novo', contrato: o.contrato ?? '' };
+}
+
+/** Trocar o familiar indicado (antes de o contrato começar): o convite anterior deixa de valer. */
+export async function trocarFamiliarIndicado(contrato: string, cpf: string, nome: string): Promise<void> {
+  await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome });
+}
+
+/** Convidar outro familiar (só acompanha). Com o contrato, quem convida a família é o administrativo. */
+export async function convidarFamiliar(contrato: string, cpf: string, nome: string): Promise<{ temConta: boolean }> {
+  const r = await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome, indicado: false });
+  return { temConta: (r.resultado as { tem_conta?: boolean } | undefined)?.tem_conta === true };
+}
