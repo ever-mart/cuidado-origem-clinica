@@ -11,7 +11,8 @@
     ],
     "web": {
       "output": "single",
-      "bundler": "metro"
+      "bundler": "metro",
+      "favicon": "./assets/marca/icone-48.png"
     },
     "plugins": [
       "expo-router",

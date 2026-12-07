@@ -35,6 +35,9 @@ centro, sobre um quadrado azul-marinho de cantos arredondados. As cores são as 
 - **CLÍNICA · HOME CARE**: peso 800, cerca de metade do tamanho, espaçamento entre letras largo,
   verde-água `#0E9C96` (`#20C9BD` sobre fundo escuro).
 
-No painel, o logo horizontal é montado com o `icone.svg` e texto em HTML. A versão em arquivo (SVG
-com o texto convertido em curvas) depende da escolha da fonte: o canvas usou **Nunito**, e o app
-Cuidado em Dia usa **Sora** nos títulos.
+No painel, o logo horizontal é montado com o `icone.svg` e texto em HTML, na fonte de títulos do
+painel (**Sora** 700, a mesma do Cuidado em Dia). O canvas das opções usou Nunito só como
+rascunho. A versão em arquivo (SVG com o texto convertido em curvas, para materiais fora do painel)
+ainda falta: precisa do arquivo da fonte escolhida.
+
+O favicon do painel está ligado em `app.json` (`expo.web.favicon`).
