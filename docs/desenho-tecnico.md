@@ -508,6 +508,7 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
 | D6 | Piloto sem gateway; o Console conta os pacientes ativos desde o início para faturar manualmente depois. | 05/12/2026 |
 | D7 | Painel em `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. | 05/12/2026 |
 | D5 | CPF da pessoa cuidada obrigatório em cadastros novos, com código pesquisável (`cpf_hmac`); pessoa que já existe só entra em contrato com aprovação do titular no app (seção 13). | 05/12/2026 |
+| D9 | Quando o contrato começa, todos os Responsáveis da família (titular e Corresponsáveis) viram Familiares: acompanham tudo, mas não mexem nos cuidados, que ficam com a clínica. | 07/12/2026 |
 
 ---
 
