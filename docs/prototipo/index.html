@@ -183,6 +183,20 @@
   .paleta .resultado { display: flex; align-items: center; gap: var(--esp-3); padding: 10px var(--esp-5); cursor: pointer; }
   .paleta .resultado:hover, .paleta .resultado.marcado { background: var(--cor-superficie-2); }
   .paleta .grupo { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--cor-texto-suave); padding: var(--esp-3) var(--esp-5) var(--esp-1); }
+  /* Esboço das telas do app (família) */
+  .celulares { display: flex; gap: var(--esp-5); flex-wrap: wrap; }
+  .celular { width: 300px; border: 10px solid #111827; border-radius: 34px; background: #FFFFFF; color: #111827; overflow: hidden; box-shadow: var(--sombra-flutuante); }
+  .celular-topo { background: #0E7C86; color: #fff; font-weight: 700; padding: 14px 16px; }
+  .celular-corpo { padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .celular-corpo p { margin: 0; }
+  .app-titulo { font-size: 18px; }
+  .app-caixa { background: #F1F5F9; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .app-caixa.atencao { background: #FFF4D6; }
+  .app-botao { border: 0; border-radius: 12px; padding: 12px; font-weight: 700; background: #0E7C86; color: #fff; }
+  .app-botao.secundario { background: #fff; color: #0E7C86; border: 1.5px solid #0E7C86; }
+  .app-selo { display: flex; gap: 10px; align-items: center; background: #E8EEFF; color: #1E3A8A; border-radius: 12px; padding: 12px; }
+  .app-selo span { color: #3B4A6B; font-size: 13px; }
+  .gaveta .corpo label { display: block; }
   .avisos { position: fixed; bottom: var(--esp-5); right: var(--esp-5); display: flex; flex-direction: column; gap: var(--esp-2); z-index: 40; }
   .aviso-flutuante { display: flex; gap: var(--esp-2); align-items: center; background: var(--cor-texto); color: var(--cor-superficie); padding: 10px 14px; border-radius: var(--raio-m); box-shadow: var(--sombra-flutuante); animation: entra .2s ease; }
   .aviso-flutuante svg.ic { color: var(--cor-sucesso); }
@@ -223,6 +237,7 @@
     <button class="item-menu" data-ir="equipe"><svg class="ic"><use href="#i-equipe"/></svg><span>Equipe</span></button>
     <button class="item-menu" data-ir="clinica"><svg class="ic"><use href="#i-predio"/></svg><span>Clínica</span></button>
     <div class="rodape">
+      <button class="item-menu" data-ir="app"><svg class="ic"><use href="#i-coracao"/></svg><span>Protótipo: telas do app</span></button>
       <div class="cartao-clinica"><b>Clínica Vida Plena</b>CNPJ 11.222.333/0001-81<br/><span class="etiqueta sucesso" style="margin-top:6px"><svg class="ic"><use href="#i-ok"/></svg>Ativa</span></div>
       <button class="item-menu recolher" id="recolher"><svg class="ic"><use href="#i-recolher"/></svg><span>Recolher menu</span></button>
     </div>
@@ -283,7 +298,8 @@ const PACIENTES = [
   { id: 'p3', nome: 'Helena Duarte', idade: 91, hoje: ['atencao', 'Ocorrência aberta'], resp: 'Ana Ribeiro', contrato: ['sucesso', 'Ativo'], ultimo: 'há 40 min', bairro: 'Saúde', alergias: 'Penicilina' },
   { id: 'p4', nome: 'Antônio Ferreira', idade: 69, hoje: ['sucesso', 'Em dia'], resp: 'Juliana Costa', contrato: ['atencao', 'Aviso prévio · 12 dias'], ultimo: 'há 1 h', bairro: 'Ipiranga', alergias: '—' },
   { id: 'p5', nome: 'Lourdes Oliveira', idade: 88, hoje: ['perigo', '2 doses atrasadas'], resp: 'Paulo Mendes', contrato: ['sucesso', 'Ativo'], ultimo: 'há 2 h', bairro: 'Jabaquara', alergias: 'Lactose' },
-  { id: 'p6', nome: 'Raimundo Nonato', idade: 80, hoje: ['sucesso', 'Em dia'], resp: 'Juliana Costa', contrato: ['info', 'Aguardando familiar'], ultimo: '—', bairro: 'Cursino', alergias: '—' },
+  { id: 'p6', nome: 'Raimundo Nonato', idade: 80, hoje: ['neutra', 'Sem registros'], resp: '—', contrato: ['info', 'Aguardando familiar'], ultimo: '—', bairro: 'Cursino', alergias: '—', estado: 'aguardando_familiar' },
+  { id: 'p7', nome: 'Benedita Alves', idade: 86, hoje: ['neutra', 'Sem registros'], resp: '—', contrato: ['info', 'Aguardando o titular'], ultimo: '—', bairro: 'Vila Clementino', alergias: '—', estado: 'aguardando_titular' },
 ];
 const iniciais = (n) => n.split(' ').filter((p) => p.length > 2).slice(0, 2).map((p) => p[0]).join('');
 const corDe = (id) => CORES_AVATAR[id.charCodeAt(1) % CORES_AVATAR.length];
@@ -338,10 +354,11 @@ const telas = {
     <section class="cartao sem-respiro">
       <div class="barra-ferramentas">
         <div class="filtros">
-          <button class="filtro ativo">Todos<span class="n">6</span></button>
+          <button class="filtro ativo">Todos<span class="n">7</span></button>
           <button class="filtro">Com atraso<span class="n">2</span></button>
           <button class="filtro">Ocorrência aberta<span class="n">1</span></button>
           <button class="filtro">Aviso prévio<span class="n">1</span></button>
+          <button class="filtro">Aguardando família<span class="n">2</span></button>
         </div>
         <label class="campo">${icone('busca')}<input placeholder="Buscar por nome" id="buscaPacientes" /></label>
       </div>
@@ -358,7 +375,7 @@ const telas = {
     <section class="cabecalho-paciente">
       ${avatar(p, 'g')}
       <div class="identificacao"><h1>${p.nome}</h1><span class="suave">${p.idade} anos · CPF ***.482.917-** · ${p.bairro}</span>
-        <div class="etiquetas">${etiqueta(['info', 'Plano Clínica'])}${p.alergias !== '—' ? etiqueta(['perigo', 'Alergia: ' + p.alergias]) : ''}${etiqueta(p.contrato)}</div></div>
+        <div class="etiquetas">${p.estado ? '' : etiqueta(['info', 'Plano Clínica'])}${p.alergias !== '—' ? etiqueta(['perigo', 'Alergia: ' + p.alergias]) : ''}${etiqueta(p.contrato)}</div></div>
       <button class="botao secundario">${icone('nota')}Registrar adendo</button>
       <button class="botao primario">${icone('arquivo')}Gerar relatório</button>
     </section>
@@ -368,7 +385,139 @@ const telas = {
 
   equipe: () => emBreve('Equipe da clínica', 'Membros, convites por CPF e desligamento. Já existe no painel (etapa 3); aqui entra o visual novo.'),
   clinica: () => emBreve('Dados e documentos', 'Dados da clínica, envio do alvará e do registro do técnico. Já existe no painel (etapa 3); aqui entra o visual novo.'),
+  app: () => telasDoApp(),
 };
+
+/* ============ ETAPA 4: FAMÍLIA, CONTRATO, NOVO PACIENTE ============ */
+function abaFamilia(p) {
+  const aguardando = p.estado === 'aguardando_familiar';
+  const familia = aguardando ? [] : [['Fernanda Souza', 'Familiar indicada · responsável na rescisão', 'info'], ['Carlos Souza', 'Familiar · filho', 'neutra']];
+  return `
+    <div class="duas-colunas">
+      <section class="cartao"><header><h2>Familiares</h2><button class="botao secundario pequeno" data-acao="convidar-familiar">${icone('mais')}Convidar familiar</button></header>
+        ${familia.length ? familia.map(([n, f, t]) => `<div class="linha-simples">${avatar({ id: 'f' + n.length, nome: n })}<div style="flex:1"><b>${n}</b><br/><span class="suave">${f}</span></div>${t === 'info' ? etiqueta(['info', 'Indicada']) : ''}</div>`).join('')
+          : `<p class="suave">Ninguém da família entrou ainda. O contrato começa quando o familiar indicado aceitar o convite.</p>`}
+        ${aguardando ? `<div class="pendencia"><span class="icone info">${icone('convite')}</span><div class="texto"><b>Convite para Fernanda ****</b><span class="suave">Familiar indicado · enviado hoje · vale até 06/01/2027</span></div><button class="botao discreto pequeno">Reenviar</button></div>` : ''}
+      </section>
+      <section class="cartao"><header><h2>Como a família participa</h2></header>
+        <ul class="lista-verificacao">
+          <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>Acompanha tudo pelo app Cuidado em Dia</li>
+          <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>Convites por CPF; quem não tem conta cria no primeiro acesso</li>
+          <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>O familiar indicado assume o paciente se o contrato acabar</li>
+          <li><span style="color:var(--cor-texto-suave)">${icone('relogio')}</span>Na clínica, só o administrativo vê esta aba</li>
+        </ul>
+      </section>
+    </div>`;
+}
+
+function abaContrato(p) {
+  const estados = {
+    aguardando_familiar: ['info', 'Aguardando o familiar indicado', 'O contrato começa quando Fernanda **** aceitar o convite no app. Até lá, a família continua no plano dela.'],
+    aguardando_titular: ['info', 'Aguardando o titular', 'Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.'],
+  };
+  const [tom, titulo, texto] = estados[p.estado] ?? ['sucesso', 'Ativo', 'Desde 15/11/2026. A família está no Plano Clínica, fornecido pela Clínica Vida Plena.'];
+  const passos = [
+    ['Cadastro e contrato criados', 'Ana Ribeiro (administrativa) · 12/11/2026', true],
+    [p.estado === 'aguardando_titular' ? 'Titular aprova o pedido' : 'Familiar indicado aceita', p.estado ? 'aguardando' : 'Fernanda Souza · 15/11/2026', !p.estado],
+    ['Contrato ativo · Plano Clínica', p.estado ? '—' : '15/11/2026', !p.estado],
+    ['Equipe do paciente montada pelo técnico', 'etapa 5', false],
+  ];
+  return `
+    <div class="duas-colunas">
+      <div class="coluna">
+        <section class="cartao"><header><h2>Contrato</h2>${etiqueta([tom, titulo])}</header><p style="margin:0 0 12px">${texto}</p>
+          <dl class="dados"><dt>Aviso prévio</dt><dt>Familiar indicado</dt><dd>30 dias</dd><dd>Fernanda ****</dd><dt>Início</dt><dt>Plano da família</dt><dd>${p.estado ? '—' : '15/11/2026'}</dd><dd>${p.estado ? 'o atual' : 'Plano Clínica'}</dd></dl>
+        </section>
+        <section class="cartao"><header><h2>Andamento</h2></header>
+          ${passos.map(([t, s, ok], k) => `<div class="agenda-item" style="grid-template-columns:16px 1fr"><span class="marcador ${ok ? 'feito' : k === 1 && p.estado ? 'proximo' : ''}"></span><div><b>${t}</b><br/><span class="suave">${s}</span></div></div>`).join('')}
+        </section>
+      </div>
+      <div class="coluna">
+        <section class="cartao"><header><h2>Ações</h2></header>
+          ${p.estado ? `<button class="botao secundario" style="width:100%;justify-content:center">Reenviar o ${p.estado === 'aguardando_titular' ? 'pedido' : 'convite'}</button><br/><br/><button class="botao secundario" style="width:100%;justify-content:center">Cancelar o contrato</button>`
+            : `<button class="botao secundario" style="width:100%;justify-content:center" disabled>Pedir rescisão (etapa 6)</button>`}
+          <p class="suave" style="margin-top:12px">Registros feitos durante o contrato não seguem a retenção do plano da família e ficam guardados pela regra da clínica.</p>
+        </section>
+      </div>
+    </div>`;
+}
+
+function abrirNovoPaciente() {
+  gaveta.innerHTML = `
+    <header><div style="flex:1"><h2>Novo paciente</h2><span class="suave">Passo 1 de 2 · CPF</span></div><button class="botao-icone" data-fechar aria-label="Fechar">${icone('x')}</button></header>
+    <div class="corpo">
+      <p class="suave" style="margin:0">Começamos pelo CPF da pessoa cuidada, para saber se ela já usa o Cuidado em Dia.</p>
+      <label><b>CPF da pessoa cuidada</b><div class="campo" style="margin-top:6px"><input id="novoCpf" placeholder="000.000.000-00" /></div></label>
+      <p class="suave" style="font-size:12px;margin:0">No protótipo, o CPF 529.982.247-25 simula uma pessoa que já usa o app.</p>
+    </div>
+    <footer><button class="botao secundario" data-fechar>Cancelar</button><button class="botao primario" id="novoContinuar">Continuar</button></footer>`;
+  gaveta.classList.add('aberta'); gavetaFundo.classList.add('aberta');
+  document.getElementById('novoContinuar').onclick = () => {
+    const existe = document.getElementById('novoCpf').value.replace(/\D/g, '') === '52998224725';
+    existe ? passoExistente() : passoNovo();
+  };
+}
+
+function campo(rotulo, dica, valor = '') {
+  return `<label><b>${rotulo}</b><div class="campo" style="margin-top:6px"><input value="${valor}" placeholder="${dica}" /></div></label>`;
+}
+
+function passoNovo() {
+  gaveta.innerHTML = `
+    <header><div style="flex:1"><h2>Novo paciente</h2><span class="suave">Passo 2 de 2 · cadastro e contrato</span></div><button class="botao-icone" data-fechar aria-label="Fechar">${icone('x')}</button></header>
+    <div class="corpo">
+      <h3>Pessoa cuidada</h3>
+      ${campo('Nome completo', 'Ex.: Raimundo Nonato')}
+      ${campo('Data de nascimento', 'dd/mm/aaaa')}
+      <p class="suave" style="font-size:12px;margin:0">Alergias, dependência, endereço e o resto do cadastro ficam para depois, na página do paciente.</p>
+      <h3>Familiar indicado</h3>
+      <p class="suave" style="margin:0">Quem assume o paciente se o contrato acabar. O contrato só começa quando essa pessoa aceitar o convite no app.</p>
+      ${campo('CPF do familiar', '000.000.000-00')}
+      ${campo('Nome do familiar', 'usado se ainda não tiver conta')}
+      <h3>Contrato</h3>
+      ${campo('Aviso prévio (dias)', 'mínimo 7', '30')}
+    </div>
+    <footer><button class="botao secundario" data-fechar>Cancelar</button><button class="botao primario" id="novoSalvar">${icone('convite')}Cadastrar e enviar o convite</button></footer>`;
+  document.getElementById('novoSalvar').onclick = () => { fecharGaveta(); avisar('Paciente cadastrado. O convite foi enviado ao familiar indicado.'); };
+}
+
+function passoExistente() {
+  gaveta.innerHTML = `
+    <header><div style="flex:1"><h2>Novo paciente</h2><span class="suave">Passo 2 de 2 · pedido de contrato</span></div><button class="botao-icone" data-fechar aria-label="Fechar">${icone('x')}</button></header>
+    <div class="corpo">
+      <div class="pendencia" style="border:0"><span class="icone info">${icone('relogio')}</span><div class="texto"><b>Esta pessoa já usa o Cuidado em Dia</b><span class="suave">Por privacidade, o painel não mostra nada dela. O titular da família recebe o pedido no app e decide.</span></div></div>
+      <p style="margin:0">Se o titular aprovar:</p>
+      <ul class="lista-verificacao">
+        <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o contrato começa e a família passa ao Plano Clínica;</li>
+        <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o titular vira o familiar indicado (pode indicar outra pessoa da família);</li>
+        <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o histórico da pessoa continua com a família.</li>
+      </ul>
+      ${campo('Aviso prévio (dias)', 'mínimo 7', '30')}
+    </div>
+    <footer><button class="botao secundario" data-fechar>Cancelar</button><button class="botao primario" id="novoPedido">${icone('convite')}Enviar o pedido ao titular</button></footer>`;
+  document.getElementById('novoPedido').onclick = () => { fecharGaveta(); avisar('Pedido enviado ao titular. Ele aprova no app.'); };
+}
+
+/* ============ TELAS DO APP (família) — esboço ============ */
+function celular(titulo, corpo) {
+  return `<div class="celular"><div class="celular-topo">${titulo}</div><div class="celular-corpo">${corpo}</div></div>`;
+}
+function telasDoApp() {
+  return `
+    <div><h1>Telas do app Cuidado em Dia</h1><p class="suave" style="margin:4px 0 0">Esboço do que a família vê na etapa 4 (o app mantém o visual dele).</p></div>
+    <div class="celulares">
+      ${celular('Convite', `<b class="app-titulo">Clínica Vida Plena</b><p>convidou você para ser o <b>familiar indicado</b> de <b>Raimundo Nonato</b>.</p>
+        <div class="app-caixa"><b>O que isso quer dizer</b><p>Você acompanha tudo pelo app. Se o contrato com a clínica acabar, você assume o cuidado no app.</p><p>Enquanto o contrato durar, a família usa o <b>Plano Clínica</b>, sem custo no app.</p></div>
+        <button class="app-botao">Aceitar</button><button class="app-botao secundario">Recusar</button>`)}
+      ${celular('Pedido de contrato', `<b class="app-titulo">Clínica Vida Plena</b><p>quer começar um contrato de atendimento para <b>Benedita Alves</b>.</p>
+        <div class="app-caixa"><b>Se você aprovar</b><p>• A clínica passa a cuidar da agenda e da equipe.<br/>• Você continua vendo tudo e vira o familiar indicado.<br/>• Aviso prévio: 30 dias.</p></div>
+        <div class="app-caixa atencao"><b>Você assina pela Google Play</b><p>A assinatura continua valendo para as outras pessoas. Se quiser cancelar, use a página de assinaturas da Play.</p></div>
+        <button class="app-botao">Aprovar</button><button class="app-botao secundario">Recusar</button>`)}
+      ${celular('Minha assinatura', `<div class="app-selo">${icone('predio')}<div><b>Plano Clínica</b><br/><span>fornecido por Clínica Vida Plena</span></div></div>
+        <p>Raimundo Nonato está com a clínica desde 15/11/2026. Limites de uso iguais aos do plano Master, sem custo para a família.</p>
+        <p class="suave">Histórico de 24 meses. Os registros do período da clínica ficam guardados pela regra da clínica.</p>`)}
+    </div>`;
+}
 
 function emBreve(titulo, texto) {
   return `<h1>${titulo}</h1><section class="cartao em-breve">${icone('predio')}<p>${texto}</p><p>Este protótipo detalha Início, Pacientes e a página do paciente.</p></section>`;
@@ -431,8 +580,10 @@ function linhaDoTempo(n) {
 /* ============ NAVEGAÇÃO ============ */
 const conteudo = document.getElementById('conteudo');
 function mostrar() {
-  const [tela, id] = (location.hash.slice(1) || 'inicio').split('/');
+  const [tela, id, aba] = (location.hash.slice(1) || 'inicio').split('/');
   conteudo.innerHTML = (telas[tela] ?? telas.inicio)(id);
+  if (tela === 'paciente' && aba) setTimeout(() => trocarAba(Number(aba)), 0);
+  if (tela === 'pacientes' && id === 'novo') setTimeout(abrirNovoPaciente, 0);
   document.querySelectorAll('.item-menu[data-ir]').forEach((b) => b.classList.toggle('ativo', b.dataset.ir === (tela === 'paciente' ? 'pacientes' : tela)));
   document.getElementById('menuLateral').classList.remove('aberto');
   fecharGaveta();
@@ -447,7 +598,7 @@ document.addEventListener('click', (e) => {
   else if (alvo.dataset.paciente) location.hash = 'paciente/' + alvo.dataset.paciente;
   else if (alvo.dataset.linha) abrirGaveta(alvo.dataset.linha, alvo);
   else if (alvo.dataset.aba || alvo.dataset.abaIr) trocarAba(Number(alvo.dataset.aba ?? alvo.dataset.abaIr));
-  else if (alvo.dataset.acao === 'novo') avisar('Aqui abre o cadastro do paciente (gaveta com CPF, contrato e familiar indicado).');
+  else if (alvo.dataset.acao === 'novo') abrirNovoPaciente();
 });
 
 function trocarAba(k) {
@@ -456,7 +607,9 @@ function trocarAba(k) {
   const alvo = document.getElementById('conteudoAba');
   if (k === 0) alvo.innerHTML = abaResumo(p);
   else if (k === 1) alvo.innerHTML = `<section class="cartao"><header><h2>Registros</h2><div class="filtros"><button class="filtro ativo">Todos</button><button class="filtro">Doses</button><button class="filtro">Sinais vitais</button><button class="filtro">Ocorrências</button><button class="filtro">Plantões</button></div></header>${linhaDoTempo(5)}<p class="suave">Registros não se apagam: correções entram como adendo, com quem fez e quando.</p></section>`;
-  else alvo.innerHTML = `<section class="cartao em-breve"><p>${['', '', 'Plano de cuidados: medicamentos, cuidados e turnos (etapa 5).', 'Equipe do paciente: profissionais e cuidadores da clínica (etapa 5).', 'Familiares vinculados e convites (etapa 4).', 'Contrato, aviso prévio e rescisão (etapas 4 e 6).'][k]}</p></section>`;
+  else if (k === 4) alvo.innerHTML = abaFamilia(p);
+  else if (k === 5) alvo.innerHTML = abaContrato(p);
+  else alvo.innerHTML = `<section class="cartao em-breve"><p>${['', '', 'Plano de cuidados: medicamentos, cuidados e turnos (etapa 5).', 'Equipe do paciente: profissionais e cuidadores da clínica (etapa 5).'][k]}</p></section>`;
 }
 
 /* ============ GAVETA ============ */
