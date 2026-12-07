@@ -1,46 +1,78 @@
 /**
- * tema.tsx — tema claro ou escuro. A pessoa escolhe em Configurações:
- * "Seguir o sistema" (padrão), "Claro" ou "Escuro". A escolha fica neste
- * navegador (localStorage).
+ * tema.tsx — paleta e aparência, escolhidas em Configurações (como no app
+ * Cuidado em Dia):
+ *  - paleta: Nexxiva (padrão), Cuidado em Dia ou Alto contraste;
+ *  - aparência: "Seguir o sistema" (padrão), "Claro" ou "Escuro".
+ * As escolhas ficam neste navegador (localStorage).
  */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { temas, type Cores } from '@/tema/tokens';
+import { PALETAS, type Cores, type NomeDaPaleta } from '@/tema/tokens';
 
 export type PreferenciaDeTema = 'sistema' | 'claro' | 'escuro';
 
-const CHAVE = 'cuidado-origem-clinica.tema';
+const CHAVE_APARENCIA = 'cuidado-origem-clinica.tema';
+const CHAVE_PALETA = 'cuidado-origem-clinica.paleta';
 
-type Estado = { cores: Cores; escuro: boolean; preferencia: PreferenciaDeTema; escolher: (p: PreferenciaDeTema) => void };
+type Estado = {
+  cores: Cores;
+  escuro: boolean;
+  preferencia: PreferenciaDeTema;
+  paleta: NomeDaPaleta;
+  escolher: (p: PreferenciaDeTema) => void;
+  escolherPaleta: (p: NomeDaPaleta) => void;
+};
 
 const Contexto = createContext<Estado | null>(null);
 
-function lerPreferencia(): PreferenciaDeTema {
+function ler(chave: string): string | null {
   try {
-    const v = globalThis.localStorage?.getItem(CHAVE);
-    return v === 'claro' || v === 'escuro' ? v : 'sistema';
+    return globalThis.localStorage?.getItem(chave) ?? null;
   } catch {
-    return 'sistema';
+    return null;
   }
+}
+
+function gravar(chave: string, valor: string | null) {
+  try {
+    if (valor === null) globalThis.localStorage?.removeItem(chave);
+    else globalThis.localStorage?.setItem(chave, valor);
+  } catch {
+    // sem localStorage: vale só nesta aba
+  }
+}
+
+function lerPreferencia(): PreferenciaDeTema {
+  const v = ler(CHAVE_APARENCIA);
+  return v === 'claro' || v === 'escuro' ? v : 'sistema';
+}
+
+function lerPaleta(): NomeDaPaleta {
+  const v = ler(CHAVE_PALETA);
+  return v === 'cuidado' || v === 'contraste' ? v : 'nexxiva';
 }
 
 export function TemaProvider({ children }: { children: ReactNode }) {
   const sistema = useColorScheme();
   const [preferencia, setPreferencia] = useState<PreferenciaDeTema>(lerPreferencia);
+  const [paleta, setPaleta] = useState<NomeDaPaleta>(lerPaleta);
 
   const escolher = useCallback((p: PreferenciaDeTema) => {
-    try {
-      if (p === 'sistema') globalThis.localStorage?.removeItem(CHAVE);
-      else globalThis.localStorage?.setItem(CHAVE, p);
-    } catch {
-      // sem localStorage: vale só nesta aba
-    }
+    gravar(CHAVE_APARENCIA, p === 'sistema' ? null : p);
     setPreferencia(p);
   }, []);
 
+  const escolherPaleta = useCallback((p: NomeDaPaleta) => {
+    gravar(CHAVE_PALETA, p === 'nexxiva' ? null : p);
+    setPaleta(p);
+  }, []);
+
   const escuro = preferencia === 'escuro' || (preferencia === 'sistema' && sistema === 'dark');
-  const valor = useMemo<Estado>(() => ({ cores: escuro ? temas.escuro : temas.claro, escuro, preferencia, escolher }), [escuro, preferencia, escolher]);
+  const valor = useMemo<Estado>(
+    () => ({ cores: escuro ? PALETAS[paleta].escuro : PALETAS[paleta].claro, escuro, preferencia, paleta, escolher, escolherPaleta }),
+    [escuro, preferencia, paleta, escolher, escolherPaleta]
+  );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
 

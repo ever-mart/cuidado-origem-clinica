@@ -59,7 +59,125 @@ const escuro: Cores = {
   veu: 'rgba(0, 0, 0, 0.55)',
 };
 
-export const temas = { claro, escuro };
+/*
+ * Paletas (as mesmas do app Cuidado em Dia: src/tema/paletas.ts de lá), cada uma
+ * com versão clara e escura. A pessoa escolhe em Configurações. Nexxiva é o padrão.
+ */
+
+/** Cuidado em Dia: azul-marinho e verde-água, as cores do logo do app. */
+const cuidadoClaro: Cores = {
+  ...claro,
+  fundo: '#F3F6F9',
+  superficie2: '#E8EEF4',
+  borda: '#D3DCE6',
+  texto: '#0B1B33',
+  textoSuave: '#56657A',
+  destaque: '#0E7C77',
+  destaqueSuave: '#E3F6F4',
+  destaqueTexto: '#FFFFFF',
+  marca2: '#0E9C96',
+  marca3: '#0B3672',
+  sucesso: '#2E7D32',
+  sucessoSuave: '#E8F5E9',
+  atencao: '#8A5300',
+  atencaoSuave: '#FFF3DC',
+  perigo: '#C62828',
+  perigoSuave: '#FDECEC',
+  info: '#0E7C77',
+  infoSuave: '#E3F6F4',
+  lateral: '#0B1B33',
+  lateralTexto: '#C9D6E8',
+  lateralAtivo: '#13305A',
+  lateralBorda: '#1E3A66',
+};
+
+const cuidadoEscuro: Cores = {
+  ...escuro,
+  fundo: '#0A0F1C',
+  superficie: '#141B2D',
+  superficie2: '#1B2740',
+  borda: '#27324B',
+  texto: '#F2F4F7',
+  textoSuave: '#A3AEC2',
+  destaque: '#5EDDD3',
+  destaqueSuave: '#123B3E',
+  destaqueTexto: '#0A0F1C',
+  marca2: '#1FC8BC',
+  marca3: '#0B3672',
+  sucesso: '#66BB6A',
+  sucessoSuave: '#16301C',
+  atencao: '#FFB74D',
+  atencaoSuave: '#3A2A12',
+  perigo: '#FF6B6B',
+  perigoSuave: '#3A1A1F',
+  info: '#5EDDD3',
+  infoSuave: '#123B3E',
+};
+
+/** Alto contraste: preto, branco e azul forte, para quem enxerga pouco. */
+const contrasteClaro: Cores = {
+  ...claro,
+  fundo: '#FFFFFF',
+  superficie: '#FFFFFF',
+  superficie2: '#E6E6E6',
+  borda: '#000000',
+  texto: '#000000',
+  textoSuave: '#1F1F1F',
+  destaque: '#0033A0',
+  destaqueSuave: '#E6ECF7',
+  destaqueTexto: '#FFFFFF',
+  marca2: '#0033A0',
+  marca3: '#0033A0',
+  sucesso: '#005A00',
+  sucessoSuave: '#E3F1E3',
+  atencao: '#000000',
+  atencaoSuave: '#FFE680',
+  perigo: '#B00000',
+  perigoSuave: '#FBE3E3',
+  info: '#0033A0',
+  infoSuave: '#E6ECF7',
+  lateral: '#000000',
+  lateralTexto: '#FFFFFF',
+  lateralAtivo: '#1A1A1A',
+  lateralBorda: '#FFFFFF',
+  sombra: 'rgba(0, 0, 0, 0.35)',
+  veu: 'rgba(0, 0, 0, 0.6)',
+};
+
+const contrasteEscuro: Cores = {
+  ...contrasteClaro,
+  fundo: '#000000',
+  superficie: '#0A0A0A',
+  superficie2: '#1A1A1A',
+  borda: '#FFFFFF',
+  texto: '#FFFFFF',
+  textoSuave: '#E6E6E6',
+  destaque: '#9DB8FF',
+  destaqueSuave: '#1A2440',
+  destaqueTexto: '#000000',
+  marca2: '#9DB8FF',
+  marca3: '#9DB8FF',
+  sucesso: '#8CE68C',
+  sucessoSuave: '#0F2A0F',
+  atencao: '#FFE680',
+  atencaoSuave: '#2E2600',
+  perigo: '#FF8A8A',
+  perigoSuave: '#3A0F0F',
+  info: '#9DB8FF',
+  infoSuave: '#1A2440',
+  sombra: 'rgba(0, 0, 0, 0.6)',
+  veu: 'rgba(0, 0, 0, 0.7)',
+};
+
+export type NomeDaPaleta = 'nexxiva' | 'cuidado' | 'contraste';
+
+export const PALETAS: Record<NomeDaPaleta, { titulo: string; descricao: string; claro: Cores; escuro: Cores }> = {
+  nexxiva: { titulo: 'Nexxiva', descricao: 'Azul elétrico e violeta, a paleta da Nexxiva.', claro, escuro },
+  cuidado: { titulo: 'Cuidado em Dia', descricao: 'Azul-marinho e verde-água, as cores do app.', claro: cuidadoClaro, escuro: cuidadoEscuro },
+  contraste: { titulo: 'Alto contraste', descricao: 'Preto, branco e azul forte, para quem enxerga pouco.', claro: contrasteClaro, escuro: contrasteEscuro },
+};
+
+export const ORDEM_DAS_PALETAS: NomeDaPaleta[] = ['nexxiva', 'cuidado', 'contraste'];
 
 /** Espaço (px): esp[1]..esp[6] = 4, 8, 12, 16, 24, 32. */
 export const esp = [0, 4, 8, 12, 16, 24, 32] as const;

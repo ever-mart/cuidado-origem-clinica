@@ -34,6 +34,9 @@ No código: `src/tema/tokens.ts` (claro e escuro). No protótipo: as variáveis 
 | `info` (+ `Suave`) | `#2563FF` | `#5B8CFF` | aguardando, próximo |
 | `lateral`, `lateralTexto`, `lateralAtivo` | `#0A0F1C`, `#C9D1E3`, `#18213A` | mais escuros | menu lateral (sempre escuro) |
 
+- **Paletas** (as mesmas do app Cuidado em Dia): **Nexxiva** (padrão, a tabela acima), **Cuidado em Dia** (azul-marinho e
+  verde-água) e **Alto contraste** (preto, branco e azul forte), cada uma clara e escura. A pessoa escolhe a paleta e
+  claro/escuro/sistema em Configurações; fica salvo no navegador. Em `src/tema/tokens.ts` → `PALETAS`.
 - **Espaço:** `esp1..6` = 4, 8, 12, 16, 24, 32 px. **Raio:** `p` 6, `m` 10, `g` 14 px.
 - **Tipografia:** Sora (títulos: 24/16/14, peso 600–700) e Inter (texto 14, rótulos 12). Números alinhados
   (`tabular-nums`) em horários e valores.
