@@ -13,7 +13,7 @@ Painel web da Nexxiva para **clínicas de home care**. É a frente B2B do Ecossi
 | Visão de produto e decisões | Documento "Cuidado Origem - Clínica — Visão de Produto" (Claude Docs) |
 | Desenho técnico | [`docs/desenho-tecnico.md`](docs/desenho-tecnico.md) |
 | Design system e protótipo | [`docs/design-system.md`](docs/design-system.md), [`docs/prototipo/index.html`](docs/prototipo/index.html) |
-| Testes da etapa 3 | [`docs/testes-etapa-3.md`](docs/testes-etapa-3.md) |
+| Testes das etapas 3 e 4 | [`docs/testes-etapa-3.md`](docs/testes-etapa-3.md), [`docs/testes-etapa-4.md`](docs/testes-etapa-4.md) |
 | Banco de dados (migrações, funções, regras de acesso) | Repositório **`ever-mart/cuidado-em-dia`**, pasta `supabase/` |
 | Administração da Nexxiva (cadastro e validação das clínicas) | Repositório **`ever-mart/nexxiva-console`** |
 
