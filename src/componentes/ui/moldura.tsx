@@ -10,6 +10,7 @@ import { Avatar } from '@/componentes/ui/avatar';
 import { BotaoIcone } from '@/componentes/ui/botao';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
+import { IconeDaMarca, LogoHorizontal } from '@/componentes/ui/marca';
 import { Texto } from '@/componentes/ui/texto';
 import { useTema } from '@/tema/tema';
 import { esp, fonte, quebra, raio, type Cores } from '@/tema/tokens';
@@ -60,16 +61,7 @@ function MenuLateral(props: {
   return (
     <View role="navigation" aria-label="Menu principal" style={{ backgroundColor: c.lateral, width: props.recolhido ? 72 : 248, height: '100%', paddingVertical: esp[4], paddingHorizontal: esp[3], gap: esp[2] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingHorizontal: esp[2], paddingBottom: esp[4], justifyContent: props.recolhido ? 'center' : 'flex-start' }}>
-        <View
-          style={{ width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundImage: `linear-gradient(135deg, ${c.destaque}, ${c.marca2} 60%, ${c.marca3})` } as object}>
-          <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 15 }}>C</Text>
-        </View>
-        {!props.recolhido ? (
-          <View>
-            <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 15 }}>Cuidado Origem</Text>
-            <Text style={{ color: c.lateralTexto, fontFamily: fonte.texto, fontSize: 12 }}>Clínica</Text>
-          </View>
-        ) : null}
+        {props.recolhido ? <IconeDaMarca tamanho={32} /> : <LogoHorizontal negativo largura={200} />}
       </View>
       {props.itens.map((item) => {
         const destino = typeof item.href === 'string' ? item.href : '';
