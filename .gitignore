@@ -10,3 +10,4 @@ ios/
 npm-debug.*
 .DS_Store
 .pacote-web/
+.env.production
