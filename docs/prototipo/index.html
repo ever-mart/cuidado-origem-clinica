@@ -159,7 +159,8 @@
   .abas { display: flex; gap: var(--esp-1); border-bottom: 1px solid var(--cor-borda); overflow-x: auto; }
   .aba { padding: 10px 14px; border: 0; background: none; cursor: pointer; color: var(--cor-texto-suave); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
   .aba.ativa { color: var(--cor-destaque); border-bottom-color: var(--cor-destaque); }
-  .agenda-item { display: grid; grid-template-columns: 56px 16px 1fr auto; gap: var(--esp-3); align-items: start; padding: var(--esp-2) 0; }
+  .agenda-item { display: grid; grid-template-columns: 56px 16px 1fr auto; gap: var(--esp-3); align-items: start; padding: var(--esp-3); border: 1px solid var(--cor-borda); border-radius: var(--raio-m); margin-bottom: var(--esp-2); }
+  .agenda-item:last-child { margin-bottom: 0; }
   .agenda-item .hora { font-weight: 600; font-variant-numeric: tabular-nums; padding-top: 1px; }
   .agenda-item .marcador { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; border: 2px solid var(--cor-borda); background: var(--cor-superficie); }
   .agenda-item .marcador.feito { background: var(--cor-sucesso); border-color: var(--cor-sucesso); }

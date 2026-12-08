@@ -63,7 +63,7 @@ Cada componente tem **variantes por nome**, não estilos soltos. Nomes iguais ao
 | `Gaveta` | `aberta`, `titulo`, `rodape`, `aoFechar` | Esc fecha; foco preso dentro |
 | `Abas` | `abas`, `ativa` | no paciente: Resumo, Registros, Plano, Equipe, Família, Contrato |
 | `LinhaDoTempo`, `Registro` | `tom`, `icone`, `titulo`, `autor`, `quando`, `adendo` | |
-| `AgendaDoDia` | itens com `hora`, `estado` (feito, atrasado, próximo, futuro) | |
+| `AgendaDoDia` | itens com `hora`, `estado` (feito, atrasado, próximo, futuro) | cada item com borda discreta (`borda`) e cantos `raio.m` (aprovado em 08/12) |
 | `Avatar` | `nome` (iniciais e cor estável), `tamanho` | |
 | `BuscaRapida` | `Ctrl+K`; grupos (pacientes, equipe) | |
 | `AvisoFlutuante` | `sucesso` · `erro` | some em 3,5 s; substitui os avisos fixos no topo |
