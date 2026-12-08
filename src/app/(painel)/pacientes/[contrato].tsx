@@ -10,11 +10,11 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Abas } from '@/componentes/ui/abas';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
-import { Campo } from '@/componentes/ui/campo';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
@@ -27,10 +27,11 @@ import {
   cancelarContrato,
   idade,
   nomeDoPaciente,
-  NOMES_ESTADO,
   NOMES_SITUACAO_FAMILIAR,
+  pedidoRecusado,
   reenviarConviteDoFamiliar,
-  TOM_DO_ESTADO,
+  rotuloDoEstado,
+  tomDoEstado,
   verPaciente,
   type PacienteDetalhado,
 } from '@/servidor/pacientes';
@@ -53,17 +54,33 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-/** Formulário curto de CPF + nome (trocar o indicado ou convidar familiar). */
-function ConvitePorCpf({ titulo, botao, aoEnviar, aoCancelar }: { titulo: string; botao: string; aoEnviar: (cpf: string, nome: string) => Promise<void>; aoCancelar: () => void }) {
+/**
+ * Formulário curto de CPF + nome (trocar o indicado ou convidar familiar). Com
+ * o CPF completo, mostra o primeiro nome com asteriscos se a pessoa já tem conta.
+ */
+function ConvitePorCpf({
+  clinica,
+  titulo,
+  botao,
+  aoEnviar,
+  aoCancelar,
+}: {
+  clinica: string;
+  titulo: string;
+  botao: string;
+  aoEnviar: (cpf: string, nome: string) => Promise<void>;
+  aoCancelar: () => void;
+}) {
   const [cpf, setCpf] = useState('');
   const [nome, setNome] = useState('');
+  const [conta, setConta] = useState<ContaDoFamiliar | null>(null);
+  const aoConferir = useCallback((r: ContaDoFamiliar) => setConta(r), []);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   return (
     <View style={{ gap: esp[3] }}>
       <Texto peso="forte">{titulo}</Texto>
-      <Campo rotulo="CPF" mascara="cpf" placeholder="000.000.000-00" value={cpf} onChangeText={setCpf} />
-      <Campo rotulo="Nome" ajuda="Usado se a pessoa ainda não tiver conta no Cuidado em Dia." value={nome} onChangeText={setNome} />
+      <CpfDoFamiliar clinica={clinica} cpf={cpf} aoMudarCpf={setCpf} nome={nome} aoMudarNome={setNome} aoConferir={aoConferir} />
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
         <Botao titulo="Cancelar" variante="secundario" onPress={aoCancelar} />
@@ -71,7 +88,7 @@ function ConvitePorCpf({ titulo, botao, aoEnviar, aoCancelar }: { titulo: string
           titulo={botao}
           icone="convite"
           ocupado={ocupado}
-          desabilitado={cpf.replace(/\D/g, '').length !== 11}
+          desabilitado={!familiarCompleto(cpf, nome, conta)}
           onPress={() => {
             setErro(null);
             setOcupado(true);
@@ -85,7 +102,7 @@ function ConvitePorCpf({ titulo, botao, aoEnviar, aoCancelar }: { titulo: string
   );
 }
 
-function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; aoMudar: () => Promise<void> }) {
+function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinica: string; adm: boolean; aoMudar: () => Promise<void> }) {
   const c = useCores();
   const avisar = useAvisos();
   const [trocando, setTrocando] = useState(false);
@@ -93,8 +110,10 @@ function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; 
   const aguardando = p.estado === 'aguardando_familiar' || p.estado === 'aguardando_titular';
   const familiarComProblema = p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao);
 
-  const texto =
-    p.estado === 'aguardando_titular'
+  const recusado = pedidoRecusado(p);
+  const texto = recusado
+    ? `O titular recusou o pedido de contrato em ${data(p.fimEm)}. Nada mudou para a família. Para tentar de novo, use "Novo paciente" com o mesmo CPF.`
+    : p.estado === 'aguardando_titular'
       ? 'Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.'
       : p.estado === 'aguardando_familiar' && familiarComProblema
         ? 'O contrato ainda não começou: o familiar indicado não aceitou o convite.'
@@ -109,9 +128,9 @@ function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; 
   const passos: [string, string, 'feito' | 'agora' | 'depois'][] = [
     ['Cadastro e contrato criados', data(p.criadoEm), 'feito'],
     [
-      p.estado === 'aguardando_titular' ? 'Titular aprova o pedido no app' : 'Familiar indicado aceita o convite',
-      aguardando ? (p.familiar ? NOMES_SITUACAO_FAMILIAR[p.familiar.situacao] : 'aguardando') : (p.familiar?.nome ?? '—'),
-      aguardando ? 'agora' : 'feito',
+      p.estado === 'aguardando_titular' || recusado ? 'Titular aprova o pedido no app' : 'Familiar indicado aceita o convite',
+      recusado ? `recusou em ${data(p.fimEm)}` : aguardando ? (p.familiar ? NOMES_SITUACAO_FAMILIAR[p.familiar.situacao] : 'aguardando') : (p.familiar?.nome ?? '—'),
+      aguardando || recusado ? 'agora' : 'feito',
     ],
     ['Contrato ativo · Plano Clínica', p.inicioEm ? data(p.inicioEm) : '—', p.inicioEm ? 'feito' : 'depois'],
     ['Equipe do paciente montada pelo técnico', 'etapa 5', 'depois'],
@@ -121,7 +140,7 @@ function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; 
     <DuasColunas
       principal={
         <>
-          <Cartao titulo="Contrato" acao={<Etiqueta texto={NOMES_ESTADO[p.estado]} tom={TOM_DO_ESTADO[p.estado]} />}>
+          <Cartao titulo="Contrato" acao={<Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />}>
             <Texto>{texto}</Texto>
             {familiarComProblema ? <Faixa tom="atencao" texto="O familiar indicado não aceitou a tempo. Reenvie o convite ou indique outra pessoa." /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
@@ -185,6 +204,7 @@ function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; 
               ) : null}
               {trocando ? (
                 <ConvitePorCpf
+                  clinica={clinica}
                   titulo="Familiar indicado"
                   botao="Enviar o convite"
                   aoCancelar={() => setTrocando(false)}
@@ -226,6 +246,8 @@ function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; 
                 </Faixa>
               )}
             </>
+          ) : recusado ? (
+            <Texto suave>O pedido foi recusado pelo titular. Ele sai desta lista 90 dias depois da recusa.</Texto>
           ) : (
             <>
               <Botao titulo="Pedir rescisão (etapa 6)" variante="secundario" largo desabilitado onPress={() => undefined} />
@@ -240,7 +262,7 @@ function AbaContrato({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; 
   );
 }
 
-function AbaFamilia({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; aoMudar: () => Promise<void> }) {
+function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinica: string; adm: boolean; aoMudar: () => Promise<void> }) {
   const c = useCores();
   const avisar = useAvisos();
   const [convidando, setConvidando] = useState(false);
@@ -260,6 +282,7 @@ function AbaFamilia({ p, adm, aoMudar }: { p: PacienteDetalhado; adm: boolean; a
           acao={podeConvidar && !convidando ? <Botao titulo="Convidar familiar" icone="mais" variante="secundario" pequeno onPress={() => setConvidando(true)} /> : null}>
           {convidando ? (
             <ConvitePorCpf
+              clinica={clinica}
               titulo="Convidar familiar (só acompanha)"
               botao="Enviar o convite"
               aoCancelar={() => setConvidando(false)}
@@ -358,7 +381,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           <Titulo>{nomeDoPaciente(p)}</Titulo>
           <Texto suave>{p.nome ? [idade(p.nascimento), p.nascimento ? `nascimento ${p.nascimento}` : null].filter(Boolean).join(' · ') || '—' : 'Pedido de contrato a quem já usa o app'}</Texto>
           <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
-            <Etiqueta texto={NOMES_ESTADO[p.estado]} tom={TOM_DO_ESTADO[p.estado]} />
+            <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />
             {p.estado === 'ativo' || p.estado === 'em_aviso' ? <Etiqueta texto="Plano Clínica" tom="info" icone="predio" /> : null}
           </View>
         </View>
@@ -376,9 +399,9 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         aoEscolher={setAba}
       />
       {aba === 'contrato' ? (
-        <AbaContrato p={p} adm={adm} aoMudar={carregar} />
+        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       ) : aba === 'familia' ? (
-        <AbaFamilia p={p} adm={adm} aoMudar={carregar} />
+        <AbaFamilia p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       ) : (
         <Cartao>
           <EstadoVazio

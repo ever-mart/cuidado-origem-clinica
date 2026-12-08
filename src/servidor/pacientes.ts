@@ -1,6 +1,7 @@
 /**
- * pacientes.ts — pacientes da clínica e contratos (migração
- * 20261226120000_clinicas_pacientes_e_contratos.sql do Cuidado em Dia).
+ * pacientes.ts — pacientes da clínica e contratos (migrações
+ * 20261226120000_clinicas_pacientes_e_contratos.sql e 20261228120000_ajustes_painel_e_contas.sql
+ * do Cuidado em Dia). A lista traz também os pedidos que o titular recusou (90 dias).
  * Ver: técnico e administrativo. Família e ações: só o administrativo (o banco confere).
  */
 import { chamar } from '@/servidor/cliente';
@@ -16,6 +17,11 @@ export type Paciente = {
   criadoEm: string;
   inicioEm: string | null;
   encerraEm: string | null;
+  /** 'recusado': pedido ao titular que ele recusou; 'cancelado': a clínica cancelou antes de começar. */
+  motivoFim: 'cancelado' | 'recusado' | 'rescisao' | null;
+  fimEm: string | null;
+  /** Pedido a quem já usa o app: só o primeiro nome com asteriscos ("Maria ****"). */
+  nomeMascarado: string | null;
   /** null enquanto é um pedido a quem já usa o app (o painel não vê nada da pessoa). */
   pessoa: string | null;
   nome: string | null;
@@ -65,6 +71,9 @@ function pacienteDe(o: Record<string, unknown>): Paciente {
     criadoEm: txt(o.criado_em),
     inicioEm: txtOuNulo(o.inicio_em),
     encerraEm: txtOuNulo(o.encerra_em),
+    motivoFim: (txtOuNulo(o.motivo_fim) as Paciente['motivoFim']) ?? null,
+    fimEm: txtOuNulo(o.fim_em),
+    nomeMascarado: txtOuNulo(o.nome_mascarado),
     pessoa: txtOuNulo(o.pessoa),
     nome: txtOuNulo(o.nome),
     rotulo: txtOuNulo(o.rotulo),
@@ -96,9 +105,26 @@ export async function cancelarContrato(contrato: string): Promise<void> {
   await chamar('clinica_cancelar_contrato', { p_contrato: contrato });
 }
 
-/** Nome para mostrar: o nome, ou o rótulo do CPF enquanto é um pedido ao titular. */
+/** Nome para mostrar: o nome, ou (pedido ao titular) o primeiro nome com asteriscos e o rótulo do CPF. */
 export function nomeDoPaciente(p: Paciente): string {
-  return p.nome ?? p.rotulo ?? 'Pessoa que já usa o app';
+  if (p.nome) return p.nome;
+  if (p.nomeMascarado && p.rotulo) return `${p.nomeMascarado} · ${p.rotulo}`;
+  return p.nomeMascarado ?? p.rotulo ?? 'Pessoa que já usa o app';
+}
+
+/** O pedido ao titular foi recusado (o contrato nem começou). */
+export const pedidoRecusado = (p: Paciente) => p.estado === 'encerrado' && p.motivoFim === 'recusado';
+
+/** O convite não foi aceito: pedido recusado pelo titular, ou familiar indicado que recusou / deixou vencer. */
+export const conviteNaoAceito = (p: Paciente) =>
+  pedidoRecusado(p) || (p.estado === 'aguardando_familiar' && !!p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao));
+
+/** Etiqueta da situação do contrato. */
+export function rotuloDoEstado(p: Paciente): string {
+  return pedidoRecusado(p) ? 'Recusado pelo titular' : NOMES_ESTADO[p.estado];
+}
+export function tomDoEstado(p: Paciente): Tom {
+  return pedidoRecusado(p) ? 'perigo' : TOM_DO_ESTADO[p.estado];
 }
 
 /** "84 anos" a partir de dd/mm/aaaa. */

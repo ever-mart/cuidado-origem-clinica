@@ -3,8 +3,9 @@
  *
  * - Ainda sem clínica: convites recebidos.
  * - Mais de uma clínica: escolher qual usar.
- * - Clínica escolhida: números do dia, o que precisa de atenção (cada item com
- *   a ação que resolve) e a situação da validação. As pendências clínicas
+ * - Clínica escolhida: números do dia (cada cartão abre o detalhe), o que
+ *   precisa de atenção (cada item com a ação que resolve) e a situação da
+ *   validação (abre a página da clínica). As pendências clínicas
  *   (doses atrasadas, ocorrências) entram com as etapas 4 e 5.
  */
 import { router, useFocusEffect } from 'expo-router';
@@ -106,7 +107,10 @@ const ITENS_DA_VALIDACAO: { chave: string; rotulo: string }[] = [
 function Validacao({ clinica, dados }: { clinica: MinhaClinica; dados: DadosDaClinica }) {
   const c = useCores();
   return (
-    <Cartao titulo="Validação da clínica" acao={<Etiqueta texto={NOMES_SITUACAO[clinica.situacao]} tom={TOM_DA_SITUACAO[clinica.situacao]} />}>
+    <Cartao
+      titulo="Validação da clínica"
+      acao={<Etiqueta texto={NOMES_SITUACAO[clinica.situacao]} tom={TOM_DA_SITUACAO[clinica.situacao]} />}
+      onPress={() => router.navigate('/clinica')}>
       <View style={{ gap: esp[2] }}>
         {ITENS_DA_VALIDACAO.map((i) => {
           const falta = dados.pendencias.includes(i.chave);
@@ -175,10 +179,23 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
       ) : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
-            <Indicador icone="paciente" rotulo="Pacientes ativos" valor={dados?.pacientesAtivos ?? '—'} detalhe="com contrato ativo ou em aviso" />
-            <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" />
-            <Indicador icone="convite" rotulo="Convites em aberto" valor={dados ? convites.length : '—'} detalhe="aguardando resposta" />
-            <Indicador icone="arquivo" rotulo="Documentos em conferência" valor={dados ? documentosEmConferencia : '—'} detalhe="pela Nexxiva" tom={documentosEmConferencia > 0 ? 'atencao' : undefined} />
+            <Indicador
+              icone="paciente"
+              rotulo="Pacientes ativos"
+              valor={dados?.pacientesAtivos ?? '—'}
+              detalhe="com contrato ativo ou em aviso"
+              onPress={() => router.navigate({ pathname: '/pacientes', params: { filtro: 'ativos' } })}
+            />
+            <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" onPress={() => router.navigate('/equipe')} />
+            <Indicador icone="convite" rotulo="Convites em aberto" valor={dados ? convites.length : '—'} detalhe="aguardando resposta" onPress={() => router.navigate('/equipe')} />
+            <Indicador
+              icone="arquivo"
+              rotulo="Documentos em conferência"
+              valor={dados ? documentosEmConferencia : '—'}
+              detalhe="pela Nexxiva"
+              tom={documentosEmConferencia > 0 ? 'atencao' : undefined}
+              onPress={() => router.navigate('/clinica')}
+            />
           </View>
           <DuasColunas
             principal={

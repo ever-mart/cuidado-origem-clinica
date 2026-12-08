@@ -1,9 +1,11 @@
 /**
  * pacientes/index.tsx — pacientes da clínica (técnico e administrativo).
- * Filtros por situação do contrato, busca pelo nome, tabela e gaveta com o
- * resumo. Só o administrativo cadastra ("Novo paciente").
+ * Filtros por situação do contrato (inclusive os convites não aceitos), busca
+ * pelo nome e tabela; tocar num paciente abre a página dele. Só o
+ * administrativo cadastra ("Novo paciente"). O filtro pode vir no endereço
+ * (/pacientes?filtro=ativos, usado pelos cartões do Início).
  */
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
@@ -16,27 +18,33 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
-import { Gaveta } from '@/componentes/ui/gaveta';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
 import {
+  conviteNaoAceito,
   idade,
   listarPacientes,
   nomeDoPaciente,
-  NOMES_ESTADO,
   NOMES_SITUACAO_FAMILIAR,
-  TOM_DO_ESTADO,
+  pedidoRecusado,
+  rotuloDoEstado,
+  tomDoEstado,
   type Paciente,
 } from '@/servidor/pacientes';
 import { ComClinica } from '@/sessao/guarda';
 import { esp } from '@/tema/tokens';
 
-type Filtro = 'todos' | 'ativos' | 'aguardando' | 'aviso';
+type Filtro = 'todos' | 'ativos' | 'aguardando' | 'nao_aceitos' | 'aviso';
+const FILTROS: Filtro[] = ['todos', 'ativos', 'aguardando', 'nao_aceitos', 'aviso'];
 
 const passa = (p: Paciente, f: Filtro) =>
-  f === 'todos' || (f === 'ativos' && p.estado === 'ativo') || (f === 'aviso' && p.estado === 'em_aviso') || (f === 'aguardando' && p.estado.startsWith('aguardando'));
+  f === 'todos' ||
+  (f === 'ativos' && p.estado === 'ativo') ||
+  (f === 'aviso' && p.estado === 'em_aviso') ||
+  (f === 'aguardando' && p.estado.startsWith('aguardando') && !conviteNaoAceito(p)) ||
+  (f === 'nao_aceitos' && conviteNaoAceito(p));
 
 const dataCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -49,40 +57,10 @@ function NomeComAvatar({ p }: { p: Paciente }) {
           {nomeDoPaciente(p)}
         </Texto>
         <Texto suave pequeno>
-          {p.nome ? (idade(p.nascimento) ?? '—') : 'Pedido ao titular'}
+          {p.nome ? (idade(p.nascimento) ?? '—') : pedidoRecusado(p) ? 'Pedido recusado pelo titular' : 'Pedido ao titular'}
         </Texto>
       </View>
     </View>
-  );
-}
-
-function Resumo({ p }: { p: Paciente }) {
-  return (
-    <>
-      <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
-        <Etiqueta texto={NOMES_ESTADO[p.estado]} tom={TOM_DO_ESTADO[p.estado]} />
-        {p.estado === 'ativo' ? <Etiqueta texto="Plano Clínica" tom="info" icone="predio" /> : null}
-      </View>
-      <View style={{ gap: esp[3] }}>
-        {[
-          ['Familiar indicado', p.familiar ? `${p.familiar.nome} · ${NOMES_SITUACAO_FAMILIAR[p.familiar.situacao]}` : p.estado === 'aguardando_titular' ? 'o titular, se aprovar' : '—'],
-          ['Aviso prévio', `${p.avisoPrevioDias} dias`],
-          ['Início', dataCurta(p.inicioEm)],
-          ['Cadastrado em', dataCurta(p.criadoEm)],
-        ].map(([r, v]) => (
-          <View key={r}>
-            <Texto suave pequeno>
-              {r}
-            </Texto>
-            <Texto peso="medio">{v}</Texto>
-          </View>
-        ))}
-      </View>
-      {p.estado === 'aguardando_titular' ? <Faixa tom="info" texto="Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido no app e precisa aprovar." /> : null}
-      {p.familiar && (p.familiar.situacao === 'recusado' || p.familiar.situacao === 'vencido') ? (
-        <Faixa tom="atencao" texto="O familiar indicado não aceitou a tempo. Na página do paciente, convide de novo ou indique outra pessoa." />
-      ) : null}
-    </>
   );
 }
 
@@ -90,9 +68,9 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
   const avisar = useAvisos();
   const [lista, setLista] = useState<Paciente[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const pedido = useLocalSearchParams<{ filtro?: string }>().filtro;
+  const [filtro, setFiltro] = useState<Filtro>(FILTROS.includes(pedido as Filtro) ? (pedido as Filtro) : 'todos');
   const [busca, setBusca] = useState('');
-  const [escolhido, setEscolhido] = useState<Paciente | null>(null);
   const [novo, setNovo] = useState(false);
 
   const carregar = useCallback(async () => {
@@ -119,7 +97,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
   return (
     <Pagina
       titulo="Pacientes"
-      subtitulo="Pessoas cuidadas com contrato com a clínica."
+      subtitulo="Pessoas cuidadas com contrato com a clínica e os convites ainda não aceitos."
       acoes={podeCadastrar ? <Botao titulo="Novo paciente" icone="mais" onPress={() => setNovo(true)} /> : null}>
       {clinica.administrativo && clinica.situacao !== 'ativa' ? <Faixa tom="info" texto="O cadastro de pacientes fica liberado quando a Nexxiva ativar a clínica." /> : null}
       {clinica.cobranca === 'somente_leitura' ? <Faixa tom="perigo" texto="Acesso somente leitura por pagamento em atraso: novos pacientes estão bloqueados." /> : null}
@@ -131,6 +109,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
               { rotulo: 'Todos', valor: 'todos' as const, contagem: conta('todos') },
               { rotulo: 'Ativos', valor: 'ativos' as const, contagem: conta('ativos') },
               { rotulo: 'Aguardando', valor: 'aguardando' as const, contagem: conta('aguardando') },
+              { rotulo: 'Não aceitos', valor: 'nao_aceitos' as const, contagem: conta('nao_aceitos') },
               { rotulo: 'Aviso prévio', valor: 'aviso' as const, contagem: conta('aviso') },
             ]}
             valor={filtro}
@@ -155,7 +134,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
           <Tabela
             colunas={[
               { titulo: 'Paciente', peso: 2.2, celula: (p) => <NomeComAvatar p={p} /> },
-              { titulo: 'Contrato', peso: 1.4, celula: (p) => <Etiqueta texto={NOMES_ESTADO[p.estado]} tom={TOM_DO_ESTADO[p.estado]} /> },
+              { titulo: 'Contrato', peso: 1.4, celula: (p) => <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} /> },
               {
                 titulo: 'Familiar indicado',
                 peso: 1.6,
@@ -170,34 +149,10 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
             ]}
             linhas={visiveis}
             chave={(p) => p.contrato}
-            selecionada={escolhido?.contrato ?? null}
-            aoEscolher={setEscolhido}
+            aoEscolher={(p) => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato } })}
           />
         )}
       </Cartao>
-
-      <Gaveta
-        aberta={escolhido !== null}
-        titulo={escolhido ? nomeDoPaciente(escolhido) : ''}
-        subtitulo={escolhido?.nome ? (idade(escolhido.nascimento) ?? undefined) : undefined}
-        aoFechar={() => setEscolhido(null)}
-        rodape={
-          escolhido ? (
-            <>
-              <Botao titulo="Fechar" variante="secundario" onPress={() => setEscolhido(null)} />
-              <Botao
-                titulo="Abrir a página do paciente"
-                onPress={() => {
-                  const c = escolhido.contrato;
-                  setEscolhido(null);
-                  router.push({ pathname: '/pacientes/[contrato]', params: { contrato: c } });
-                }}
-              />
-            </>
-          ) : null
-        }>
-        {escolhido ? <Resumo p={escolhido} /> : null}
-      </Gaveta>
 
       <NovoPaciente
         clinica={clinica.id}

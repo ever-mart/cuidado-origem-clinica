@@ -105,15 +105,29 @@ export async function convidarParaClinica(dados: {
 
 // ------------------------------------------------ pacientes (etapa 4)
 
-/** Passo 1 do "Novo paciente": o CPF já usa o Cuidado em Dia? (nenhum dado da pessoa volta) */
-export async function verificarCpfDoPaciente(clinica: string, cpf: string): Promise<{ existe: boolean; temContrato: boolean }> {
+type Consulta = { existe?: boolean; nome?: string | null; tem_contrato?: boolean; limite?: boolean; liberado_em?: string };
+
+/** As consultas de CPF da clínica têm limite (20 por hora por pessoa). */
+function conferirLimite(o: Consulta) {
+  if (!o.limite) return;
+  const hora = o.liberado_em ? new Date(o.liberado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'daqui a pouco';
+  throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora}.`);
+}
+
+/** Passo 1 do "Novo paciente": o CPF já usa o Cuidado em Dia? Só volta o primeiro nome com asteriscos. */
+export async function verificarCpfDoPaciente(clinica: string, cpf: string): Promise<{ existe: boolean; temContrato: boolean; nome: string | null }> {
   const r = await chamarContas({ acao: 'verificar_paciente_clinica', clinica, cpf });
-  const o = (r.resultado ?? {}) as { existe?: boolean; tem_contrato?: boolean; limite?: boolean; liberado_em?: string };
-  if (o.limite) {
-    const hora = o.liberado_em ? new Date(o.liberado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'daqui a pouco';
-    throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora}.`);
-  }
-  return { existe: o.existe === true, temContrato: o.tem_contrato === true };
+  const o = (r.resultado ?? {}) as Consulta;
+  conferirLimite(o);
+  return { existe: o.existe === true, temContrato: o.tem_contrato === true, nome: typeof o.nome === 'string' ? o.nome : null };
+}
+
+/** CPF de um familiar: já tem conta no Cuidado em Dia? Só volta o primeiro nome com asteriscos ("Jorge ****"). */
+export async function nomeDaConta(clinica: string, cpf: string): Promise<{ existe: boolean; nome: string | null }> {
+  const r = await chamarContas({ acao: 'nome_conta_clinica', clinica, cpf });
+  const o = (r.resultado ?? {}) as Consulta;
+  conferirLimite(o);
+  return { existe: o.existe === true, nome: typeof o.nome === 'string' ? o.nome : null };
 }
 
 export type ResultadoDoCadastro = { tipo: 'novo'; contrato: string } | { tipo: 'pedido'; contrato: string };

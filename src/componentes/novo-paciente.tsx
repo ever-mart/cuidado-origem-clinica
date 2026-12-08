@@ -3,11 +3,14 @@
  *  1. CPF da pessoa cuidada → o painel pergunta se ela já usa o Cuidado em Dia;
  *  2a. pessoa nova: nome, nascimento, familiar indicado (CPF e nome) e aviso
  *      prévio (padrão 30) → cadastra e envia o convite ao familiar;
- *  2b. pessoa que já usa o app: não mostra nada dela → envia o pedido ao titular.
+ *  2b. pessoa que já usa o app: só o primeiro nome com asteriscos → envia o
+ *      pedido ao titular.
+ * No CPF do familiar, o painel mostra o primeiro nome se ele já tiver conta.
  */
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
@@ -29,6 +32,9 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
   const [nascimento, setNascimento] = useState('');
   const [familiarCpf, setFamiliarCpf] = useState('');
   const [familiarNome, setFamiliarNome] = useState('');
+  const [contaDoFamiliar, setContaDoFamiliar] = useState<ContaDoFamiliar | null>(null);
+  const [nomeExistente, setNomeExistente] = useState<string | null>(null);
+  const aoConferir = useCallback((r: ContaDoFamiliar) => setContaDoFamiliar(r), []);
   const [aviso, setAviso] = useState('30');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -40,6 +46,8 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
     setNascimento('');
     setFamiliarCpf('');
     setFamiliarNome('');
+    setContaDoFamiliar(null);
+    setNomeExistente(null);
     setAviso('30');
     setErro(null);
     aoFechar();
@@ -61,12 +69,13 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
   const avisoOk = Number.isInteger(avisoDias) && avisoDias >= 7 && avisoDias <= 365;
   const cpfCompleto = cpf.replace(/\D/g, '').length === 11;
   const prontoNovo =
-    nome.trim().length >= 3 && dataDoFormulario(nascimento) !== null && familiarCpf.replace(/\D/g, '').length === 11 && familiarNome.trim().length >= 2 && avisoOk;
+    nome.trim().length >= 3 && dataDoFormulario(nascimento) !== null && familiarCompleto(familiarCpf, familiarNome, contaDoFamiliar) && avisoOk;
 
   const continuar = () =>
     executar(async () => {
       const r = await verificarCpfDoPaciente(clinica, cpf);
       if (r.temContrato) throw new Error('Esta pessoa já tem um contrato com uma clínica (ou um pedido em andamento).');
+      setNomeExistente(r.nome);
       setPasso(r.existe ? 'existente' : 'novo');
     });
 
@@ -124,8 +133,15 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
           </Texto>
           <Titulo nivel={3}>Familiar indicado</Titulo>
           <Texto suave>Quem assume o paciente se o contrato acabar. O contrato só começa quando essa pessoa aceitar o convite no app.</Texto>
-          <Campo rotulo="CPF do familiar" mascara="cpf" placeholder="000.000.000-00" value={familiarCpf} onChangeText={setFamiliarCpf} />
-          <Campo rotulo="Nome do familiar" ajuda="Usado se a pessoa ainda não tiver conta no Cuidado em Dia." value={familiarNome} onChangeText={setFamiliarNome} />
+          <CpfDoFamiliar
+            clinica={clinica}
+            rotuloCpf="CPF do familiar"
+            cpf={familiarCpf}
+            aoMudarCpf={setFamiliarCpf}
+            nome={familiarNome}
+            aoMudarNome={setFamiliarNome}
+            aoConferir={aoConferir}
+          />
           <Titulo nivel={3}>Contrato</Titulo>
           <Campo rotulo="Aviso prévio (dias)" mascara="numero" value={aviso} onChangeText={setAviso} erro={aviso && !avisoOk ? 'De 7 a 365 dias.' : null} />
         </>
@@ -134,8 +150,8 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
           <View style={{ flexDirection: 'row', gap: esp[3] }}>
             <Icone nome="relogio" cor={c.info} />
             <View style={{ flex: 1, gap: esp[1] }}>
-              <Texto peso="forte">Esta pessoa já usa o Cuidado em Dia</Texto>
-              <Texto suave>Por privacidade, o painel não mostra nada dela. O titular da família recebe o pedido no app e decide.</Texto>
+              <Texto peso="forte">Esta pessoa já usa o Cuidado em Dia{nomeExistente ? `: ${nomeExistente}` : ''}</Texto>
+              <Texto suave>Por privacidade, o painel mostra só o primeiro nome. O titular da família recebe o pedido no app e decide.</Texto>
             </View>
           </View>
           <Texto>Se o titular aprovar:</Texto>
