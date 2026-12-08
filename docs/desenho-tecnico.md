@@ -481,6 +481,13 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
   `20261226120000_clinicas_pacientes_e_contratos.sql` (paciente novo sem titular com familiar indicado; pedido ao titular
   para quem já usa o app; Plano Clínica; decisão D9; o administrativo convida a família); painel com Pacientes, Novo
   paciente, Contrato e Família; app com o selo, o pedido de contrato e o convite da clínica. Testes: `docs/testes-etapa-4.md`.
+- **Etapa 5** (08/12/2026), branches `ajuste/clinicas-etapa-5` (banco) e `ajuste/etapa-5` (painel): migração
+  `20261230120000_clinicas_equipe_e_registros.sql` (equipe do paciente montada pelo técnico; profissional entra como
+  Corresponsável e cuidador como Cuidador, com `vinculos.organizacao_id`; quem é da equipe vê os seus pacientes no painel;
+  registros pela função `clinica_registros`, com a retenção do app; o administrativo não vê registros). Painel com as abas
+  Registros, Plano de cuidados (**edição no painel**, decidida em 08/12) e Equipe, usando as regras do app pelo submódulo
+  `vendor/cuidado-em-dia` fixado na tag `v1.6.0` (D2). "Registrar adendo" e "Gerar relatório" ficam para a etapa 7.
+  Testes: `docs/testes-etapa-5.md`.
 
 1. **Banco: organizações, membros, convites e contratos; CPF da pessoa cuidada** (`cpf_hmac`, rotina de preenchimento). App: CPF obrigatório no cadastro e pedido do CPF para quem não tem. Testes em SQL
    no estilo de `supabase/roteiros/` do Cuidado em Dia.
