@@ -171,7 +171,7 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
           <>
             <Botao titulo="Cancelar" variante="secundario" onPress={() => setAdicionando(false)} />
             <Botao
-              titulo={escolhidos.length <= 1 ? 'Adicionar 1 pessoa' : `Adicionar ${escolhidos.length} pessoas`}
+              titulo={escolhidos.length === 0 ? 'Adicionar' : escolhidos.length === 1 ? 'Adicionar 1 pessoa' : `Adicionar ${escolhidos.length} pessoas`}
               ocupado={ocupado}
               desabilitado={escolhidos.length === 0}
               onPress={() => void adicionar()}
@@ -180,7 +180,11 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
         }>
         <Texto suave>Membros ativos da clínica (profissionais e cuidadores) que ainda não estão na equipe deste paciente.</Texto>
         {dados.disponiveis.length === 0 ? (
-          <EstadoVazio icone="pessoas" titulo="Ninguém disponível" texto="Convide profissionais e cuidadores em Equipe (menu) para eles aparecerem aqui." />
+          <EstadoVazio
+            icone="pessoas"
+            titulo="Ninguém disponível"
+            texto="Aqui aparecem só os membros ativos da clínica com a função Profissional ou Cuidador que ainda não estão na equipe deste paciente. O administrativo convida em Equipe (menu), escolhendo a função; a pessoa aceita em Convites recebidos."
+          />
         ) : null}
         {dados.disponiveis.map((x) => {
           const marcado = escolhidos.includes(x.usuarioId);
