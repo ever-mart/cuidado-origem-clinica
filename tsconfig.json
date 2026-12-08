@@ -2,8 +2,15 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": {
+      "@/regras/*": ["./vendor/cuidado-em-dia/src/regras/*"],
+      "@/textos": ["./vendor/cuidado-em-dia/src/textos"],
+      "@/textos/*": ["./vendor/cuidado-em-dia/src/textos/*"],
+      "@/marca/*": ["./vendor/cuidado-em-dia/src/marca/*"],
+      "@/tipos/*": ["./vendor/cuidado-em-dia/src/tipos/*"],
+      "@/*": ["./src/*"]
+    }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "vendor"]
 }

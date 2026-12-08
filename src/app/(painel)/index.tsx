@@ -171,9 +171,10 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
       {!responsavel ? (
         <Cartao>
           <EstadoVazio
-            icone="caixa"
-            titulo="As telas dos pacientes estão chegando"
-            texto="Nas próximas versões do painel você vai acompanhar aqui os pacientes da sua equipe. Por enquanto, os registros continuam no app Cuidado em Dia."
+            icone="paciente"
+            titulo="Seus pacientes"
+            texto="Em Pacientes estão as pessoas de que você é da equipe: registros, plano de cuidados e equipe. Os registros do dia a dia continuam no app Cuidado em Dia."
+            acao={<Botao titulo="Abrir Pacientes" icone="paciente" onPress={() => router.navigate('/pacientes')} />}
           />
         </Cartao>
       ) : (

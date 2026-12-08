@@ -28,6 +28,12 @@ export type Paciente = {
   rotulo: string | null;
   nascimento: string | null;
   familiar: { nome: string; situacao: SituacaoDoFamiliar; expiraEm: string | null } | null;
+  /** Etapa 5: a pessoa logada é da equipe deste paciente pela clínica. */
+  minhaEquipe: boolean;
+  /** Etapa 5: a pessoa logada vê os registros (técnico ou da equipe; o administrativo não). */
+  vejoRegistros: boolean;
+  /** Etapa 5: o papel da pessoa logada na equipe do paciente ('responsavel' = profissional). */
+  meuPapel: 'responsavel' | 'cuidador' | null;
 };
 
 export type MembroDaFamilia = { usuarioId: string; nome: string; papel: string; indicado: boolean };
@@ -78,6 +84,9 @@ function pacienteDe(o: Record<string, unknown>): Paciente {
     nome: txtOuNulo(o.nome),
     rotulo: txtOuNulo(o.rotulo),
     nascimento: txtOuNulo(o.nascimento),
+    minhaEquipe: o.minha_equipe === true,
+    vejoRegistros: o.vejo_registros === true,
+    meuPapel: o.meu_papel === 'responsavel' || o.meu_papel === 'cuidador' ? o.meu_papel : null,
     familiar: f ? { nome: txt(f.nome) || '—', situacao: (txt(f.situacao) || 'aguardando') as SituacaoDoFamiliar, expiraEm: txtOuNulo(f.expira_em) } : null,
   };
 }
