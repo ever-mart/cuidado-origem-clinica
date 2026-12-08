@@ -600,6 +600,10 @@ document.addEventListener('click', (e) => {
   else if (alvo.dataset.linha) abrirGaveta(alvo.dataset.linha, alvo);
   else if (alvo.dataset.aba || alvo.dataset.abaIr) trocarAba(Number(alvo.dataset.aba ?? alvo.dataset.abaIr));
   else if (alvo.dataset.acao === 'novo') abrirNovoPaciente();
+  else if (alvo.dataset.acao === 'adicionar-equipe') abrirAdicionarEquipe();
+  else if (alvo.dataset.acao === 'editar-cuidado') abrirEditarCuidado();
+  else if (alvo.dataset.acao === 'confirmar-equipe') { fecharGaveta(); avisar('Juliana Costa entrou na equipe de Maria Aparecida Souza.'); }
+  else if (alvo.dataset.acao === 'tirar-equipe') avisar('No painel: confirmação antes de tirar. Os registros dela continuam.');
 });
 
 function trocarAba(k) {
@@ -607,10 +611,114 @@ function trocarAba(k) {
   const p = PACIENTES.find((x) => x.id === location.hash.split('/')[1]) ?? PACIENTES[0];
   const alvo = document.getElementById('conteudoAba');
   if (k === 0) alvo.innerHTML = abaResumo(p);
-  else if (k === 1) alvo.innerHTML = `<section class="cartao"><header><h2>Registros</h2><div class="filtros"><button class="filtro ativo">Todos</button><button class="filtro">Doses</button><button class="filtro">Sinais vitais</button><button class="filtro">Ocorrências</button><button class="filtro">Plantões</button></div></header>${linhaDoTempo(5)}<p class="suave">Registros não se apagam: correções entram como adendo, com quem fez e quando.</p></section>`;
+  else if (k === 1) alvo.innerHTML = abaRegistros(p);
+  else if (k === 2) alvo.innerHTML = abaPlano(p);
+  else if (k === 3) alvo.innerHTML = abaEquipe(p);
   else if (k === 4) alvo.innerHTML = abaFamilia(p);
   else if (k === 5) alvo.innerHTML = abaContrato(p);
-  else alvo.innerHTML = `<section class="cartao em-breve"><p>${['', '', 'Plano de cuidados: medicamentos, cuidados e turnos (etapa 5).', 'Equipe do paciente: profissionais e cuidadores da clínica (etapa 5).'][k]}</p></section>`;
+}
+
+/* ============ ETAPA 5: EQUIPE DO PACIENTE, PLANO DE CUIDADOS E REGISTROS ============ */
+const EQUIPE_PACIENTE = [
+  ['Ana Ribeiro', 'Enfermeira · COREN-SP 123456', 'Profissional', 'monta o plano de cuidados'],
+  ['Camila Rocha', 'Cuidadora · CLT', 'Cuidadora', 'turnos de seg. a sex., 07:00–19:00'],
+  ['Rafael Nunes', 'Cuidador · PJ', 'Cuidador', 'turnos de sáb. e dom., 07:00–19:00'],
+];
+const MEMBROS_LIVRES = [['Juliana Costa', 'Fisioterapeuta · CREFITO-3', 'profissional'], ['Bruno Lima', 'Cuidador · PJ', 'cuidador'], ['Paulo Mendes', 'Enfermeiro · COREN-SP', 'profissional']];
+const verde = (t) => `<li><span style="color:var(--cor-sucesso)">${icone('ok')}</span><span>${t}</span></li>`;
+
+function abaEquipe(p) {
+  return `
+    <div class="duas-colunas">
+      <section class="cartao"><header><h2>Equipe do paciente</h2><button class="botao secundario pequeno" data-acao="adicionar-equipe">${icone('mais')}Adicionar</button></header>
+        ${EQUIPE_PACIENTE.map(([n, f, papel, obs], k) => `<div class="pendencia"><span class="avatar" style="background:${CORES_AVATAR[k + 2]}">${iniciais(n)}</span><div class="texto"><b>${n}</b><span class="suave">${f} · ${obs}</span></div>${etiqueta([papel === 'Profissional' ? 'info' : 'neutra', papel])}<button class="botao discreto pequeno" data-acao="tirar-equipe">Tirar</button></div>`).join('')}
+      </section>
+      <div class="coluna">
+        <section class="cartao"><header><h2>Como funciona</h2></header>
+          <ul class="lista-verificacao">
+            ${verde('Quem monta a equipe é o responsável técnico')}
+            ${verde('<b>Profissional</b> entra como Corresponsável: monta e muda o plano de cuidados e registra')}
+            ${verde('<b>Cuidador</b> registra doses, medições, ocorrências e plantões')}
+            ${verde('Todos usam o app Cuidado em Dia no celular, como hoje')}
+            <li><span style="color:var(--cor-texto-suave)">${icone('relogio')}</span>Tirar da equipe não apaga nada do que a pessoa registrou</li>
+          </ul>
+        </section>
+        <section class="cartao"><header><h2>Família</h2></header><p class="suave" style="margin:0">Fernanda Souza (familiar indicada) e Carlos Souza acompanham pelo app, sem mexer nos cuidados.</p></section>
+      </div>
+    </div>`;
+}
+
+function abrirAdicionarEquipe() {
+  gaveta.innerHTML = `
+    <header><div style="flex:1"><h2>Adicionar à equipe</h2><span class="suave">Maria Aparecida Souza</span></div><button class="botao-icone" data-fechar aria-label="Fechar">${icone('x')}</button></header>
+    <div class="corpo">
+      <p class="suave" style="margin:0">Membros ativos da clínica que ainda não estão na equipe deste paciente.</p>
+      ${MEMBROS_LIVRES.map(([n, f, t], k) => `<label class="linha-simples" style="border:1px solid var(--cor-borda);border-radius:var(--raio-m);padding:10px 12px;cursor:pointer"><input type="checkbox" ${k === 0 ? 'checked' : ''}/><span class="avatar" style="background:${CORES_AVATAR[k]}">${iniciais(n)}</span><span style="flex:1"><b>${n}</b><br/><span class="suave">${f}</span></span>${etiqueta([t === 'profissional' ? 'info' : 'neutra', t === 'profissional' ? 'Profissional' : 'Cuidador'])}</label>`).join('')}
+      <p class="suave" style="font-size:12px;margin:0">A pessoa vê o paciente no app na próxima vez que abrir. O papel vem da função dela na clínica.</p>
+    </div>
+    <footer><button class="botao secundario" data-fechar>Cancelar</button><button class="botao primario" data-acao="confirmar-equipe">Adicionar 1 pessoa</button></footer>`;
+  gaveta.classList.add('aberta'); gavetaFundo.classList.add('aberta');
+}
+
+function abaPlano(p) {
+  const meds = [
+    ['Levotiroxina 75 mcg', '1 comprimido · oral · em jejum', '06:00', 'todos os dias'],
+    ['Losartana 50 mg', '1 comprimido · oral', '08:00 · 20:00', 'todos os dias'],
+    ['Sinvastatina 20 mg', '1 comprimido · oral', '20:00', 'todos os dias'],
+    ['Dipirona 500 mg', 'se necessário · alergia registrada', '—', 'suspenso'],
+  ];
+  const outros = [
+    ['Medição', 'Pressão e glicemia', '09:00 · 17:00', 'referência 12x8 · 70–140 mg/dL'],
+    ['Procedimento', 'Mudança de decúbito', 'a cada 2 h', '06:00 às 22:00'],
+    ['Atividade', 'Caminhada assistida', '15:00', 'seg., qua. e sex.'],
+    ['Controle diário', 'Diurese e evacuação', 'quando acontecer', ''],
+  ];
+  const turnos = [['Seg. a sex.', '07:00–19:00', 'Camila Rocha'], ['Sáb. e dom.', '07:00–19:00', 'Rafael Nunes'], ['Todos os dias', '19:00–07:00', 'sem cuidador definido']];
+  return `
+    <div class="duas-colunas">
+      <div class="coluna">
+        <section class="cartao sem-respiro"><header><h2>Medicamentos</h2><button class="botao secundario pequeno" data-acao="editar-cuidado">${icone('mais')}Novo medicamento</button></header>
+          <table class="tabela"><thead><tr><th>Medicamento</th><th>Horários</th><th class="col-opcional">Dias</th></tr></thead><tbody>
+          ${meds.map(([n, d, h, dias]) => `<tr data-acao="editar-cuidado"><td><b>${n}</b><br/><span class="suave">${d}</span></td><td>${h}</td><td class="col-opcional">${dias === 'suspenso' ? etiqueta(['perigo', 'Suspenso']) : dias}</td></tr>`).join('')}
+          </tbody></table></section>
+        <section class="cartao sem-respiro"><header><h2>Outros cuidados</h2><button class="botao secundario pequeno" data-acao="editar-cuidado">${icone('mais')}Novo cuidado</button></header>
+          <table class="tabela"><thead><tr><th>Cuidado</th><th>Quando</th><th class="col-opcional">Detalhe</th></tr></thead><tbody>
+          ${outros.map(([c, n, h, det]) => `<tr data-acao="editar-cuidado"><td><b>${n}</b><br/><span class="suave">${c}</span></td><td>${h}</td><td class="col-opcional suave">${det}</td></tr>`).join('')}
+          </tbody></table></section>
+      </div>
+      <div class="coluna">
+        <section class="cartao"><header><h2>Turnos</h2><button class="botao discreto pequeno">Editar</button></header>
+          ${turnos.map(([d, h, q]) => `<div class="linha-simples"><span style="color:var(--cor-texto-suave)">${icone('plantao')}</span><div style="flex:1"><b>${d} · ${h}</b><br/><span class="suave">${q}</span></div>${q.startsWith('sem') ? etiqueta(['atencao', 'Descoberto']) : ''}</div>`).join('')}
+        </section>
+        <section class="cartao"><header><h2>Quem muda o plano</h2></header>
+          <p class="suave" style="margin:0">Os <b>profissionais</b> da equipe do paciente, aqui ou no app (é o mesmo plano). O técnico e os cuidadores veem. Cada mudança fica no histórico (filtro "Plano" em Registros), com quem fez e quando.</p>
+        </section>
+      </div>
+    </div>`;
+}
+
+function abrirEditarCuidado() {
+  gaveta.innerHTML = `
+    <header><div style="flex:1"><h2>Losartana 50 mg</h2><span class="suave">Medicamento · plano de cuidados</span></div><button class="botao-icone" data-fechar aria-label="Fechar">${icone('x')}</button></header>
+    <div class="corpo">
+      ${campo('Nome', 'ex.: Losartana 50 mg', 'Losartana 50 mg')}
+      <div class="dados"><div>${campo('Quantidade por dose', '1', '1')}</div><div>${campo('Unidade', 'comprimido', 'comprimido')}</div></div>
+      ${campo('Via', 'oral', 'oral')}
+      ${campo('Horários', '08:00, 20:00', '08:00, 20:00')}
+      <b>Dias</b><div class="filtros">${['Todos', 'Dias da semana', 'A cada X dias', 'Se necessário'].map((d, k) => `<button class="filtro ${k === 0 ? 'ativo' : ''}">${d}</button>`).join('')}</div>
+      ${campo('Observações', 'ex.: depois do café', '')}
+      <label class="linha-simples"><input type="checkbox" /> Controlar o estoque (avisa quando chegar ao mínimo)</label>
+      <p class="suave" style="font-size:12px;margin:0">Os campos são os mesmos do app: o que mudar aqui aparece no celular da equipe na próxima sincronização.</p>
+    </div>
+    <footer><button class="botao secundario" style="margin-right:auto">Suspender</button><button class="botao secundario" data-fechar>Cancelar</button><button class="botao primario" data-fechar>Salvar</button></footer>`;
+  gaveta.classList.add('aberta'); gavetaFundo.classList.add('aberta');
+}
+
+function abaRegistros(p) {
+  return `<section class="cartao"><header><h2>Registros</h2><div class="filtros"><button class="filtro ativo">Todos</button><button class="filtro">Doses</button><button class="filtro">Medições</button><button class="filtro">Ocorrências</button><button class="filtro">Plantões</button><button class="filtro">Plano</button></div></header>
+    <div class="barra-ferramentas" style="padding:0 0 12px"><div class="filtros"><button class="filtro ativo">Hoje</button><button class="filtro">7 dias</button><button class="filtro">30 dias</button><button class="filtro">Período…</button></div><div class="campo" style="min-width:200px">${icone('busca')}<input placeholder="Filtrar por pessoa da equipe" /></div></div>
+    ${linhaDoTempo(5)}
+    <p class="suave">Registros não se apagam: correções entram como adendo, com quem fez e quando. O técnico vê os registros de todos os pacientes da clínica; o administrativo não vê registros.</p></section>`;
 }
 
 /* ============ GAVETA ============ */
