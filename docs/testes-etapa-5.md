@@ -20,8 +20,7 @@ tiver, crie no app com CPFs de teste válidos). Paciente: "Dona Teste Clínica" 
 3. **Painel:** `F:\nexxiva\cuidado-origem-clinica` (branch `ajuste/etapa-5`) → `npx expo start --web`.
    Na primeira vez depois de trocar de branch: `git submodule update --init` (traz as regras do app, pasta `vendor`).
 4. **Função `contas`** no desenvolvimento: publicar
-   `F:
-exxivapp-cuidados\.claude\worktrees\clinicas\supabaseunctions\contas\index.ts` (cadastro de membros).
+   `F:\nexxiva\app-cuidados\.claude\worktrees\clinicas\supabase\functions\contas\index.ts` (cadastro de membros).
    O passo 1 aplica também `20261231120000_clinicas_cadastro_de_membros`.
 
 ## Testes
