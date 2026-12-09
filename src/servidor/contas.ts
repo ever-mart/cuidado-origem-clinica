@@ -48,6 +48,18 @@ function mensagem(f: Falha): string {
       return 'Sua sessão terminou. Entre de novo.';
     case 'acao':
       return 'O servidor ainda não tem esta função (falta publicar a versão nova da função "contas").';
+    case 'cpf_existe':
+      return 'Este CPF já tem conta no Cuidado em Dia: envie só o convite.';
+    case 'email_existe':
+      return 'Este e-mail já é usado por outra conta. Use outro e-mail.';
+    case 'email':
+      return 'E-mail inválido.';
+    case 'nome':
+      return 'Digite o nome completo.';
+    case 'senha_curta':
+      return 'A senha precisa ter pelo menos 6 letras ou números.';
+    case 'sem_senha_inicial':
+      return 'Sua senha já foi trocada. Entre de novo com a senha nova.';
     case 'mensagem':
       return f.motivo || 'Não foi possível concluir. Tente de novo.';
     default:
@@ -165,4 +177,65 @@ export async function trocarFamiliarIndicado(contrato: string, cpf: string, nome
 export async function convidarFamiliar(contrato: string, cpf: string, nome: string): Promise<{ temConta: boolean }> {
   const r = await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome, indicado: false });
   return { temConta: (r.resultado as { tem_conta?: boolean } | undefined)?.tem_conta === true };
+}
+
+// ------------------------------------------------ cadastro de membros (migração 20261231120000)
+
+export type PessoaPeloCpf =
+  | { existe: false; conviteAberto: boolean }
+  | { existe: true; membro: true; usuarioId: string; nome: string; email: string | null }
+  | { existe: true; membro: false; nome: string; email: string | null; conviteAberto: boolean };
+
+/** O CPF tem conta? Já é da clínica? (técnico e administrativo; conta no limite de consultas de CPF) */
+export async function pessoaNaClinica(clinica: string, cpf: string): Promise<PessoaPeloCpf> {
+  const r = await chamarContas({ acao: 'pessoa_clinica', clinica, cpf });
+  const o = (r.resultado ?? {}) as Record<string, unknown>;
+  if (o.limite) {
+    throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora(typeof o.liberado_em === 'string' ? o.liberado_em : undefined)}.`);
+  }
+  const s = (v: unknown) => (typeof v === 'string' ? v : null);
+  if (o.existe !== true) return { existe: false, conviteAberto: o.convite_aberto === true };
+  if (o.membro === true) return { existe: true, membro: true, usuarioId: s(o.usuario_id) ?? '', nome: s(o.nome) ?? '', email: s(o.email) };
+  return { existe: true, membro: false, nome: s(o.nome) ?? '', email: s(o.email), conviteAberto: o.convite_aberto === true };
+}
+
+/** Quem ainda não tem conta: o administrativo cadastra (com a senha inicial) e já convida. */
+export async function cadastrarMembro(dados: {
+  clinica: string;
+  cpf: string;
+  nome: string;
+  email: string;
+  celular: string;
+  senha: string;
+  funcoes: FuncaoNaClinica[];
+  vinculo: 'clt' | 'pj';
+  conselho: { sigla: string; uf: string; numero: string } | null;
+}): Promise<void> {
+  await chamarContas({
+    acao: 'cadastrar_membro_clinica',
+    clinica: dados.clinica,
+    cpf: dados.cpf,
+    nome: dados.nome,
+    email: dados.email,
+    telefone: { ddi: '55', numero: dados.celular.replace(/\D/g, ''), whatsapp: true },
+    senha: dados.senha,
+    funcoes: dados.funcoes,
+    vinculo: dados.vinculo,
+    conselho: dados.conselho,
+  });
+}
+
+/** 1º acesso com a senha inicial: a pessoa escolhe a dela (mesma ação do app). */
+export async function trocarSenhaInicial(senha: string): Promise<void> {
+  await chamarContas({ acao: 'trocar_senha_inicial', senha });
+  const { error } = await servidor().auth.refreshSession();
+  if (error) throw new Error('Senha trocada! Saia e entre de novo com a senha nova.');
+}
+
+/** Senha inicial forte (12 letras e números, sem os parecidos como 0/O e 1/l). */
+export function gerarSenhaInicial(): string {
+  const letras = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(11);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => letras[b % letras.length]).join('') + '7';
 }

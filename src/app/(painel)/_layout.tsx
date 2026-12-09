@@ -4,6 +4,7 @@
  */
 import { Redirect, router, Slot } from 'expo-router';
 
+import { TelaSenhaInicial } from '@/componentes/senha-inicial';
 import { ClinicaNoMenu, Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Esqueleto } from '@/componentes/ui/estados';
@@ -28,6 +29,8 @@ export default function LayoutDoPainel() {
     );
   }
   if (!sessao) return <Redirect href="/entrar" />;
+  // 1º acesso com a senha inicial (cadastro feito pela clínica ou pelo Suporte): primeiro, a senha nova.
+  if (sessao.user.app_metadata?.senha_inicial === true) return <TelaSenhaInicial aoSair={() => void sair().then(() => router.replace('/entrar'))} />;
 
   const responsavel = !!clinica && (clinica.tecnico || clinica.administrativo);
   const itens: ItemDoMenu[] = [{ rotulo: 'Início', icone: 'caixa', href: '/' }];

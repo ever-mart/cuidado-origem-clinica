@@ -57,6 +57,7 @@ export function Campo({
         }}>
         {icone ? <Icone nome={icone} cor={c.textoSuave} tamanho={17} /> : null}
         <TextInput
+          accessibilityLabel={rotulo ?? resto.placeholder}
           {...resto}
           value={value}
           onChangeText={(t) => onChangeText?.(mascara ? aplicarMascara(t, mascara) : t)}

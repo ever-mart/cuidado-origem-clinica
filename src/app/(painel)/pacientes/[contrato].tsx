@@ -408,7 +408,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       ) : abaAtual === 'plano' ? (
         <AbaPlano p={p} />
       ) : abaAtual === 'equipe' ? (
-        <AbaEquipe p={p} />
+        <AbaEquipe p={p} clinica={clinica.id} />
       ) : abaAtual === 'familia' ? (
         <AbaFamilia p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       ) : (

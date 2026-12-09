@@ -11,7 +11,9 @@ import { Pressable, View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
+import { cpfValido } from '@/componentes/cpf-do-familiar';
 import { Botao } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
@@ -28,6 +30,7 @@ import {
   type EquipeDoPaciente,
   type PessoaDaEquipe,
 } from '@/servidor/paciente-clinico';
+import { pessoaNaClinica } from '@/servidor/contas';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { nomeDoPaciente } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
@@ -52,7 +55,7 @@ function Linha({ p, acao }: { p: PessoaDaEquipe; acao?: React.ReactNode }) {
   );
 }
 
-export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
+export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: string }) {
   const c = useCores();
   const avisar = useAvisos();
   const [dados, setDados] = useState<EquipeDoPaciente | null>(null);
@@ -61,6 +64,23 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [tirando, setTirando] = useState<PessoaDaEquipe | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Busca na lista de quem pode entrar: pelo nome (na tela) ou pelo CPF (o servidor diz quem é).
+  const [busca, setBusca] = useState('');
+  const [peloCpf, setPeloCpf] = useState<{ cpf: string; usuarioId: string | null; aviso: string | null } | null>(null);
+
+  async function buscarCpf(texto: string) {
+    const d = texto.replace(/\D/g, '');
+    try {
+      const r = await pessoaNaClinica(clinica, d);
+      setPeloCpf(
+        r.existe && r.membro
+          ? { cpf: d, usuarioId: r.usuarioId, aviso: null }
+          : { cpf: d, usuarioId: null, aviso: r.existe ? 'Este CPF não é da clínica. O administrativo adiciona em Equipe (menu).' : 'Nenhuma conta com este CPF.' }
+      );
+    } catch (e) {
+      setPeloCpf({ cpf: d, usuarioId: null, aviso: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   const carregar = useCallback(async () => {
     try {
@@ -106,6 +126,10 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
     });
 
   if (!dados) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={4} />}</Cartao>;
+  const termo = busca.trim().toLowerCase();
+  const visiveis = dados.disponiveis.filter((x) =>
+    peloCpf ? x.usuarioId === peloCpf.usuarioId : !termo || /^[\d.\-\s]+$/.test(termo) || x.nome.toLowerCase().includes(termo)
+  );
   const comecou = p.estado === 'ativo' || p.estado === 'em_aviso';
 
   return (
@@ -166,6 +190,8 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
         aoFechar={() => {
           setAdicionando(false);
           setEscolhidos([]);
+          setBusca('');
+          setPeloCpf(null);
         }}
         rodape={
           <>
@@ -179,6 +205,18 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
           </>
         }>
         <Texto suave>Membros ativos da clínica (profissionais e cuidadores) que ainda não estão na equipe deste paciente.</Texto>
+        <Campo
+          icone="busca"
+          placeholder="Buscar por nome ou CPF"
+          value={busca}
+          onChangeText={(v) => {
+            setBusca(v);
+            const d = v.replace(/\D/g, '');
+            if (d.length === 11 && /^[\d.\-\s]+$/.test(v) && cpfValido(d)) void buscarCpf(d);
+            else setPeloCpf(null);
+          }}
+        />
+        {peloCpf?.aviso ? <Faixa tom="info" texto={peloCpf.aviso} /> : null}
         {dados.disponiveis.length === 0 ? (
           <EstadoVazio
             icone="pessoas"
@@ -186,7 +224,12 @@ export function AbaEquipe({ p }: { p: PacienteDetalhado }) {
             texto="Aqui aparecem só os membros ativos da clínica com a função Profissional ou Cuidador que ainda não estão na equipe deste paciente. O administrativo convida em Equipe (menu), escolhendo a função; a pessoa aceita em Convites recebidos."
           />
         ) : null}
-        {dados.disponiveis.map((x) => {
+        {visiveis.length === 0 && busca.trim() && !peloCpf?.aviso ? (
+          <Texto suave>
+            {peloCpf?.usuarioId && dados.equipe.some((x) => x.usuarioId === peloCpf.usuarioId) ? 'Esta pessoa já está na equipe do paciente.' : 'Ninguém disponível com esta busca.'}
+          </Texto>
+        ) : null}
+        {visiveis.map((x) => {
           const marcado = escolhidos.includes(x.usuarioId);
           return (
             <Pressable
