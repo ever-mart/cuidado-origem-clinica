@@ -39,6 +39,8 @@ export type PessoaDaEquipe = {
   vinculoTrabalho: 'clt' | 'pj' | null;
   /** Celular da conta (só para quem está na equipe). */
   telefone: Telefone | null;
+  /** Desde quando está na equipe do paciente (só na equipe; null nos disponíveis). */
+  desde: string | null;
 };
 export type EquipeDoPaciente = { podeMudar: boolean; equipe: PessoaDaEquipe[]; disponiveis: PessoaDaEquipe[] };
 
@@ -51,6 +53,7 @@ function pessoaDe(o: Record<string, unknown>): PessoaDaEquipe {
     conselho: c ? { sigla: txt(c.sigla), uf: txt(c.uf), numero: txt(c.numero) } : null,
     vinculoTrabalho: o.vinculo_trabalho === 'clt' || o.vinculo_trabalho === 'pj' ? o.vinculo_trabalho : null,
     telefone: lerTelefone(o.telefone),
+    desde: txt(o.desde) || null,
   };
 }
 

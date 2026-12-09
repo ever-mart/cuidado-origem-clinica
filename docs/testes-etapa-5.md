@@ -38,6 +38,15 @@ tiver, crie no app com CPFs de teste válidos). Paciente: "Dona Teste Clínica" 
 9. Aba Equipe do paciente: o celular de cada pessoa; com WhatsApp abre o WhatsApp, sem WhatsApp abre a ligação.
 10. Aba Registros: filtros Medicamentos, Medições, Controles diários, Atividades, Procedimentos, Consultas, Ocorrências, Plantões e Agenda.
 
+### Início do Profissional Responsável (aprovado em 09/12)
+
+Entrar com um profissional que está na equipe de pacientes ativos. No Início: Hoje / 7 dias / 30 dias e os 12 indicadores
+(1 doses no horário — até 30 min do previsto, com a comparação com o período anterior; 2 doses não dadas; 3 medições fora da referência;
+4 ocorrências e as sem atendimento; 5 estoque no mínimo; 6 consultas dos próximos 7 dias; 7 plantões cobertos; 8 pendências abertas;
+9 pacientes que precisam de atenção, clicar abre o paciente; 10 gráfico por dia, passar o mouse mostra o dia; 11 o que falta hoje,
+atrasados primeiro; 12 desde o último acesso). Conferir alguns números com o app (tela Hoje e Relatórios) do mesmo paciente.
+Quem é técnico ou administrativo e também profissional vê os indicadores abaixo da parte da clínica.
+
 ### 0. Cadastro de membros (administrativo) — ajustes de 09/12
 1. Camila → **Equipe** → **Adicionar membro** → CPF de quem **não** tem conta → preencher nome, e-mail, celular, função
    **Profissional (Responsável)**, vínculo, senha inicial → **Cadastrar e convidar** → tela com os dados de acesso →

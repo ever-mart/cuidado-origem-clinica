@@ -5,14 +5,16 @@
  * - Mais de uma clínica: escolher qual usar.
  * - Clínica escolhida: números do dia (cada cartão abre o detalhe), o que
  *   precisa de atenção (cada item com a ação que resolve) e a situação da
- *   validação (abre a página da clínica). As pendências clínicas
- *   (doses atrasadas, ocorrências) entram com as etapas 4 e 5.
+ *   validação (abre a página da clínica).
+ * - Profissional Responsável: os indicadores de todos os pacientes dele
+ *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
+import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -22,7 +24,7 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
-import { Texto } from '@/componentes/ui/texto';
+import { Texto, Titulo } from '@/componentes/ui/texto';
 import {
   dadosDaClinica,
   dataCurta,
@@ -127,13 +129,31 @@ function Validacao({ clinica, dados }: { clinica: MinhaClinica; dados: DadosDaCl
 }
 
 function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
-  const { nome } = useSessao();
+  const { nome, sessao } = useSessao();
   const responsavel = clinica.tecnico || clinica.administrativo;
+  const profissional = clinica.profissional;
+  const eu = sessao?.user.id ?? '';
+  const [pacientesCarregados, setPacientesCarregados] = useState(false);
   const [dados, setDados] = useState<DadosDaClinica | null>(null);
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
   const [membrosAtivos, setMembrosAtivos] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+
+  // O profissional (que não é técnico nem administrativo) só precisa da lista de pacientes.
+  useFocusEffect(
+    useCallback(() => {
+      if (responsavel || !profissional) return;
+      let vivo = true;
+      listarPacientes(clinica.id).then(
+        (ps) => vivo && (setPacientes(ps), setPacientesCarregados(true)),
+        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+      );
+      return () => {
+        vivo = false;
+      };
+    }, [clinica.id, responsavel, profissional])
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -142,6 +162,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
       Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id)]).then(
         ([d, e, ps]) => {
           setPacientes(ps);
+          setPacientesCarregados(true);
           if (!vivo) return;
           setDados(d);
           setConvites(e.convites);
@@ -169,14 +190,18 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
 
       {!responsavel ? (
-        <Cartao>
-          <EstadoVazio
-            icone="paciente"
-            titulo="Seus pacientes"
-            texto="Em Pacientes estão as pessoas de que você é da equipe: registros, plano de cuidados e equipe. Os registros do dia a dia continuam no app Cuidado em Dia."
-            acao={<Botao titulo="Abrir Pacientes" icone="paciente" onPress={() => router.navigate('/pacientes')} />}
-          />
-        </Cartao>
+        profissional ? (
+          pacientesCarregados ? <PainelDoProfissional pacientes={pacientes} eu={eu} /> : <Esqueleto linhas={8} />
+        ) : (
+          <Cartao>
+            <EstadoVazio
+              icone="paciente"
+              titulo="Seus pacientes"
+              texto="Em Pacientes estão as pessoas de que você é da equipe: registros, plano de cuidados e equipe. Os registros do dia a dia continuam no app Cuidado em Dia."
+              acao={<Botao titulo="Abrir Pacientes" icone="paciente" onPress={() => router.navigate('/pacientes')} />}
+            />
+          </Cartao>
+        )
       ) : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
@@ -231,6 +256,12 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               </>
             }
           />
+          {profissional && pacientesCarregados ? (
+            <View style={{ gap: esp[3] }}>
+              <Titulo nivel={2}>Seus pacientes como profissional</Titulo>
+              <PainelDoProfissional pacientes={pacientes} eu={eu} />
+            </View>
+          ) : null}
         </>
       )}
     </Pagina>
