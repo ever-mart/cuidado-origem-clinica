@@ -11,15 +11,17 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { CamposDaFuncao, escolhaDe } from '@/componentes/equipe/cadastro-de-membro';
+import { CamposDaFuncao, DadosDeAcesso, escolhaDe } from '@/componentes/equipe/cadastro-de-membro';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
 import { Esqueleto } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { dadosDoMembro, desligarMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
+import { gerarSenhaInicial, novaSenhaInicialDoMembro } from '@/servidor/contas';
 import { esp } from '@/tema/tokens';
 
 const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
@@ -37,12 +39,14 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
 
 export function FichaDoMembro({
   clinica,
+  nomeDaClinica,
   usuarioId,
   adm,
   aoFechar,
   aoMudar,
 }: {
   clinica: string;
+  nomeDaClinica: string;
   usuarioId: string | null;
   adm: boolean;
   aoFechar: () => void;
@@ -56,6 +60,8 @@ export function FichaDoMembro({
   const [conselho, setConselho] = useState({ sigla: 'COREN', uf: '', numero: '' });
   const [desligando, setDesligando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // Nova senha inicial (acesso bloqueado ou sem o 1º acesso): 'pedir' mostra o campo; 'pronta' mostra os dados de acesso.
+  const [senha, setSenha] = useState<{ etapa: 'pedir' | 'pronta'; valor: string; de: string } | null>(null);
 
   useEffect(() => {
     if (!usuarioId) return;
@@ -115,6 +121,18 @@ export function FichaDoMembro({
       aoFechar();
     });
 
+  const criarSenha = () =>
+    executar(async () => {
+      if (!atual || !senha) return;
+      await novaSenhaInicialDoMembro(clinica, atual.usuarioId, senha.valor);
+      setSenha({ ...senha, etapa: 'pronta' });
+      avisar(`Nova senha inicial criada para ${atual.nome}. O bloqueio saiu.`);
+      await aoMudar();
+    });
+  const senhaAtual = senha && atual && senha.de === atual.usuarioId ? senha : null;
+  const podeReiniciar = adm && ativo && !!atual && !atual.tecnico && !atual.administrativo && (atual.acesso.bloqueado || atual.acesso.senhaInicial);
+  const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+
   const funcoes = atual ? (['tecnico', 'administrativo', 'profissional', 'cuidador'] as const).filter((f) => atual[f]) : [];
 
   return (
@@ -158,6 +176,34 @@ export function FichaDoMembro({
           <Texto suave pequeno>
             Nome, e-mail e celular são da pessoa: ela muda no app Cuidado em Dia (Perfil → Dados cadastrais).
           </Texto>
+          {senhaAtual?.etapa === 'pronta' ? null : atual.acesso.bloqueado ? (
+            <Faixa tom="perigo" texto={`Acesso bloqueado por 5 tentativas de senha erradas. Libera sozinho às ${hora(atual.acesso.liberadoEm)}.`} />
+          ) : atual.acesso.senhaInicial ? (
+            <Faixa tom="info" texto="Ainda não fez o primeiro acesso (a senha inicial não foi trocada)." />
+          ) : null}
+          {podeReiniciar && !senhaAtual ? (
+            <Botao titulo="Criar nova senha inicial" variante="secundario" onPress={() => setSenha({ etapa: 'pedir', valor: gerarSenhaInicial(), de: atual.usuarioId })} />
+          ) : null}
+          {senhaAtual?.etapa === 'pedir' ? (
+            <View style={{ gap: esp[2] }}>
+              <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-end' }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Campo rotulo="Nova senha inicial" value={senhaAtual.valor} onChangeText={(valor) => setSenha({ ...senhaAtual, valor })} autoCapitalize="none" autoCorrect={false} />
+                </View>
+                <Botao titulo="Gerar outra" variante="secundario" pequeno onPress={() => setSenha({ ...senhaAtual, valor: gerarSenhaInicial() })} />
+              </View>
+              <Texto suave pequeno>
+                A senha atual deixa de valer, o bloqueio sai e a pessoa sai dos aparelhos. No próximo acesso, ela escolhe a senha dela.
+              </Texto>
+              <View style={{ flexDirection: 'row', gap: esp[2] }}>
+                <Botao titulo="Cancelar" variante="secundario" pequeno onPress={() => setSenha(null)} />
+                <Botao titulo="Criar a senha" pequeno ocupado={ocupado} onPress={() => void criarSenha()} />
+              </View>
+            </View>
+          ) : null}
+          {senhaAtual?.etapa === 'pronta' ? (
+            <DadosDeAcesso nome={atual.nome} email={atual.email ?? ''} cpf={null} senha={senhaAtual.valor} nomeDaClinica={nomeDaClinica} />
+          ) : null}
           {soResponsavel ? (
             <Faixa tom="info" texto="Responsável técnico e administrativo são definidos pela Nexxiva (contato@nexxiva.com.br)." />
           ) : podeMudar ? (

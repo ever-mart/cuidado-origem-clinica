@@ -240,7 +240,7 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
         aoMudar={carregar}
         aoAbrirMembro={(id) => setAberto(id)}
       />
-      <FichaDoMembro clinica={clinica.id} usuarioId={aberto} adm={adm} aoFechar={() => setAberto(null)} aoMudar={carregar} />
+      <FichaDoMembro clinica={clinica.id} nomeDaClinica={clinica.nome} usuarioId={aberto} adm={adm} aoFechar={() => setAberto(null)} aoMudar={carregar} />
     </Pagina>
   );
 }

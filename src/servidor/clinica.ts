@@ -242,6 +242,8 @@ export type DadosDoMembro = Membro & {
   cpf: string | null;
   celular: string | null;
   pacientes: number;
+  /** Bloqueado por 5 tentativas erradas (até liberadoEm) ou ainda com a senha inicial (sem o 1º acesso). */
+  acesso: { bloqueado: boolean; liberadoEm: string | null; senhaInicial: boolean };
 };
 
 export async function dadosDoMembro(org: string, usuario: string): Promise<DadosDoMembro> {
@@ -263,6 +265,10 @@ export async function dadosDoMembro(org: string, usuario: string): Promise<Dados
     cpf: txtOuNulo(m.cpf),
     celular: numero.length >= 10 ? `(${numero.slice(0, 2)}) ${numero.slice(2, numero.length - 4)}-${numero.slice(-4)}` : numero || null,
     pacientes: Number(m.pacientes) || 0,
+    acesso: (() => {
+      const a = m.acesso && typeof m.acesso === 'object' ? (m.acesso as Record<string, unknown>) : {};
+      return { bloqueado: a.bloqueado === true, liberadoEm: txtOuNulo(a.liberado_em), senhaInicial: a.senha_inicial === true };
+    })(),
   };
 }
 

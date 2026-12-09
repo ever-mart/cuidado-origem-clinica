@@ -225,11 +225,21 @@ export async function cadastrarMembro(dados: {
   });
 }
 
+/** Nova senha inicial para um membro com o acesso bloqueado ou sem o 1º acesso (administrativo). */
+export async function novaSenhaInicialDoMembro(clinica: string, usuario: string, senha: string): Promise<void> {
+  await chamarContas({ acao: 'senha_inicial_membro_clinica', clinica, usuario, senha });
+}
+
 /** 1º acesso com a senha inicial: a pessoa escolhe a dela (mesma ação do app). */
 export async function trocarSenhaInicial(senha: string): Promise<void> {
-  await chamarContas({ acao: 'trocar_senha_inicial', senha });
-  const { error } = await servidor().auth.refreshSession();
-  if (error) throw new Error('Senha trocada! Saia e entre de novo com a senha nova.');
+  const r = await chamarContas({ acao: 'trocar_senha_inicial', senha, aparelho: dadosDoAparelho() });
+  // O servidor já entra com a senha nova e devolve a sessão: a pessoa segue direto.
+  if (r.sessao) {
+    const { error } = await servidor().auth.setSession(r.sessao);
+    if (!error) return;
+  }
+  await servidor().auth.signOut({ scope: 'local' }).catch(() => undefined);
+  throw new Error('Senha trocada! Entre com o CPF e a senha nova.');
 }
 
 /** Senha inicial forte (12 letras e números, sem os parecidos como 0/O e 1/l). */

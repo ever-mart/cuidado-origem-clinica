@@ -86,6 +86,59 @@ export function CamposDaFuncao(props: {
   );
 }
 
+/** Os dados de acesso (link, usuário e senha inicial), com "Enviar por e-mail" e "Copiar". */
+export function DadosDeAcesso({ nome, email, cpf, senha, nomeDaClinica }: { nome: string; email: string; cpf: string | null; senha: string; nomeDaClinica: string }) {
+  const avisar = useAvisos();
+  const link = Platform.OS === 'web' && typeof globalThis.location !== 'undefined' ? `${globalThis.location.origin}/aplicativos/web/clinica/` : 'https://nexxiva.com.br/aplicativos/web/clinica/';
+  const usuario = cpf ?? 'o seu CPF';
+  const texto =
+    `Olá, ${nome.trim().split(' ')[0]}!
+
+Seu acesso ao Cuidado Origem - Clínica (${nomeDaClinica}):
+
+` +
+    `Acesse: ${link}
+Usuário: ${usuario}
+Senha inicial: ${senha}
+
+` +
+    `No primeiro acesso, o painel pede uma senha nova e mostra o convite da clínica, se houver. A mesma senha vale no app Cuidado em Dia.`;
+  const mailto = `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Seu acesso ao Cuidado Origem - ${nomeDaClinica}`)}&body=${encodeURIComponent(texto)}`;
+  return (
+    <>
+      <Cartao gap={esp[2]}>
+        <Texto peso="forte">Dados de acesso</Texto>
+        <Texto>Link: {link}</Texto>
+        <Texto>Usuário: {usuario}</Texto>
+        <Texto>Senha inicial: {senha}</Texto>
+      </Cartao>
+      <Botao
+        titulo="Enviar por e-mail"
+        icone="convite"
+        largo
+        onPress={() => {
+          if (Platform.OS === 'web') globalThis.location.href = mailto;
+        }}
+      />
+      <Botao
+        titulo="Copiar os dados de acesso"
+        variante="secundario"
+        largo
+        onPress={() =>
+          void globalThis.navigator?.clipboard?.writeText(texto).then(
+            () => avisar('Dados de acesso copiados. Cole numa mensagem para a pessoa.'),
+            () => avisar('Não foi possível copiar. Selecione e copie os dados acima.', 'erro')
+          )
+        }
+      />
+      <Texto suave pequeno>
+        &quot;Enviar por e-mail&quot; abre o seu programa de e-mail com a mensagem pronta para {email.trim()}. A senha inicial só aparece agora: depois de fechar, não dá
+        para ver de novo.
+      </Texto>
+    </>
+  );
+}
+
 export const escolhaDe = (m: { profissional: boolean; cuidador: boolean }): Escolha => (m.profissional && m.cuidador ? 'ambos' : m.profissional ? 'profissional' : 'cuidador');
 
 type Passo = 'cpf' | 'convite' | 'novo' | 'pronto';
@@ -168,13 +221,6 @@ export function CadastroDeMembro({
       await aoMudar();
       setPasso('pronto');
     });
-
-  const link = Platform.OS === 'web' && typeof globalThis.location !== 'undefined' ? `${globalThis.location.origin}/aplicativos/web/clinica/` : 'https://nexxiva.com.br/aplicativos/web/clinica/';
-  const textoDeAcesso =
-    `Olá, ${nome.trim().split(' ')[0]}!\n\nVocê foi cadastrado(a) na equipe da ${nomeDaClinica} no Cuidado Origem - Clínica.\n\n` +
-    `Acesse: ${link}\nUsuário (CPF): ${cpf}\nSenha inicial: ${senha}\n\n` +
-    `No primeiro acesso, o painel pede uma senha nova e mostra o convite da clínica para você aceitar. A mesma senha vale no app Cuidado em Dia.`;
-  const mailto = `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Seu acesso ao Cuidado Origem - ${nomeDaClinica}`)}&body=${encodeURIComponent(textoDeAcesso)}`;
 
   const prontoNovo =
     nome.trim().length >= 3 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && celular.replace(/\D/g, '').length >= 10 && senha.length >= 8 && /\d/.test(senha) && /[A-Za-z]/.test(senha);
@@ -270,35 +316,7 @@ export function CadastroDeMembro({
       {passo === 'pronto' ? (
         <>
           <Faixa tom="sucesso" texto={`${nome.trim()} foi cadastrado(a) e convidado(a). Agora envie os dados de acesso.`} />
-          <Cartao gap={esp[2]}>
-            <Texto peso="forte">Dados de acesso</Texto>
-            <Texto>Link: {link}</Texto>
-            <Texto>Usuário (CPF): {cpf}</Texto>
-            <Texto>Senha inicial: {senha}</Texto>
-          </Cartao>
-          <Botao
-            titulo="Enviar por e-mail"
-            icone="convite"
-            largo
-            onPress={() => {
-              if (Platform.OS === 'web') globalThis.location.href = mailto;
-            }}
-          />
-          <Botao
-            titulo="Copiar os dados de acesso"
-            variante="secundario"
-            largo
-            onPress={() =>
-              void globalThis.navigator?.clipboard?.writeText(textoDeAcesso).then(
-                () => avisar('Dados de acesso copiados. Cole numa mensagem para a pessoa.'),
-                () => avisar('Não foi possível copiar. Selecione e copie os dados acima.', 'erro')
-              )
-            }
-          />
-          <Texto suave pequeno>
-            &quot;Enviar por e-mail&quot; abre o seu programa de e-mail com a mensagem pronta para {email.trim()}. A senha inicial só aparece agora: depois de fechar, não dá para ver de novo
-            (se precisar, cadastre outra pelo Suporte Nexxiva).
-          </Texto>
+          <DadosDeAcesso nome={nome} email={email} cpf={cpf} senha={senha} nomeDaClinica={nomeDaClinica} />
         </>
       ) : null}
 
