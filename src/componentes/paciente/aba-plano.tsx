@@ -3,15 +3,18 @@
  *
  * Igual ao menu Cuidados do app: um cartão para cada tipo, na mesma ordem
  * (Medicamentos, Medições, Controles diários, Atividades, Procedimentos,
- * Consultas), e os Turnos. Cada cartão tem a lista e o botão de novo; clicar
- * num item abre o formulário dele (os mesmos campos do app). Medicamentos com
+ * Consultas), e os Turnos. Os cartões abrem e fecham em sanfona (um aberto
+ * por vez; Medicamentos começa aberto): fechado, mostra quantos itens tem e o
+ * alerta de estoque; aberto, a lista. No topo, "Novo cuidado" escolhe o tipo
+ * sem precisar rolar a página. Clicar num item abre o formulário dele (os
+ * mesmos campos do app). Medicamentos com
  * controle de estoque mostram quanto resta (a mesma conta do app).
  * Quem muda são os profissionais da equipe do paciente (Corresponsáveis),
  * aqui ou no app. O técnico e os cuidadores só veem.
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { EditorDeCuidado, EditorDeTurno, type Edicao } from '@/componentes/paciente/editor-plano';
 import { Faixa } from '@/componentes/ui/avisos';
@@ -22,7 +25,7 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { DuasColunas } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
-import { Texto } from '@/componentes/ui/texto';
+import { Texto, Titulo } from '@/componentes/ui/texto';
 import { descreverRecorrencia, lerRecorrencia } from '@/regras/agenda/recorrencia';
 import { lerDadosControle } from '@/regras/cuidados/controles';
 import { descreverEstoque } from '@/regras/cuidados/estoque';
@@ -93,6 +96,8 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
   const [plano, setPlano] = useState<PlanoCompleto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
+  const [aberto, setAberto] = useState<CategoriaCuidado | null>('medicamento');
+  const [escolhendo, setEscolhendo] = useState(false);
   const podeEditar = p.meuPapel === 'responsavel' && (p.estado === 'ativo' || p.estado === 'em_aviso');
 
   const carregar = useCallback(async () => {
@@ -112,6 +117,12 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
 
   if (!plano) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Cartao>;
 
+  const novo = (e: Edicao) => {
+    setEscolhendo(false);
+    if (e.tipo === 'cuidado') setAberto(e.categoria);
+    setEdicao(e);
+  };
+
   const aoSalvar = async () => {
     setEdicao(null);
     await carregar();
@@ -121,20 +132,35 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
     const tl = t.cuidados.lista[categoria];
     const lista = plano!.cuidados.filter((x) => x.categoria === categoria).sort((a, b) => Number(b.ativo) - Number(a.ativo));
     const ehMedicamento = categoria === 'medicamento';
+    const estaAberto = aberto === categoria;
+    const noMinimo = ehMedicamento ? lista.filter((x) => x.ativo && plano!.estoque.get(x.registroId)?.noMinimo).length : 0;
+    const ativos = lista.filter((x) => x.ativo).length;
+    const contagem = lista.length === 0 ? 'nenhum' : ativos === lista.length ? `${lista.length}` : `${ativos} ativos de ${lista.length}`;
     return (
-      <Cartao
-        key={categoria}
-        titulo={tl.titulo}
-        semRespiro
-        gap={0}
-        acao={podeEditar ? <Botao titulo={tl.novo} icone="mais" variante="secundario" pequeno onPress={() => setEdicao({ tipo: 'cuidado', categoria })} /> : null}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: esp[5], paddingBottom: esp[3] }}>
-          <Icone nome={icone} cor={c.textoSuave} tamanho={16} />
-          <Texto suave pequeno>
-            {t.cuidados.menu[categoria].descricao}
-          </Texto>
+      <Cartao key={categoria} semRespiro gap={0}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingHorizontal: esp[5], paddingVertical: esp[4] }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: estaAberto }}
+            accessibilityLabel={`${tl.titulo}, ${contagem}${estaAberto ? ', aberto' : ', fechado'}`}
+            onPress={() => setAberto(estaAberto ? null : categoria)}
+            style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+            <Icone nome={estaAberto ? 'acima' : 'abaixo'} cor={c.textoSuave} tamanho={20} />
+            <Icone nome={icone} cor={c.destaque} tamanho={18} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
+                <Titulo nivel={2}>{tl.titulo}</Titulo>
+                <Etiqueta texto={contagem} tom="neutra" icone={null} />
+                {noMinimo > 0 ? <Etiqueta texto={noMinimo === 1 ? '1 no estoque mínimo' : `${noMinimo} no estoque mínimo`} tom="atencao" /> : null}
+              </View>
+              <Texto suave pequeno linhas={estaAberto ? undefined : 1}>
+                {t.cuidados.menu[categoria].descricao}
+              </Texto>
+            </View>
+          </Pressable>
+          {podeEditar ? <Botao titulo={tl.novo} icone="mais" variante="secundario" pequeno onPress={() => novo({ tipo: 'cuidado', categoria })} /> : null}
         </View>
-        {lista.length === 0 ? (
+        {!estaAberto ? null : lista.length === 0 ? (
           <View style={{ paddingHorizontal: esp[5], paddingBottom: esp[4] }}>
             <Texto suave>{tl.vazio}</Texto>
           </View>
@@ -196,7 +222,34 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
   return (
     <>
       <DuasColunas
-        principal={<>{CATEGORIAS.map((x) => cartaoDa(x.categoria, x.icone))}</>}
+        principal={
+          <>
+            {podeEditar ? (
+              <Cartao
+                titulo="Plano de cuidados"
+                acao={<Botao titulo="Novo cuidado" icone="mais" onPress={() => setEscolhendo((v) => !v)} />}>
+                {escolhendo ? (
+                  <View style={{ gap: esp[2] }}>
+                    <Texto suave pequeno>
+                      Que tipo de cuidado?
+                    </Texto>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+                      {CATEGORIAS.map((x) => (
+                        <Botao key={x.categoria} titulo={t.cuidados.lista[x.categoria].novo} variante="secundario" pequeno onPress={() => novo({ tipo: 'cuidado', categoria: x.categoria })} />
+                      ))}
+                      <Botao titulo="Novo turno" variante="secundario" pequeno onPress={() => novo({ tipo: 'turno' })} />
+                    </View>
+                  </View>
+                ) : (
+                  <Texto suave pequeno>
+                    Clique num tipo para ver a lista. &quot;Novo cuidado&quot; cadastra sem precisar rolar a página.
+                  </Texto>
+                )}
+              </Cartao>
+            ) : null}
+            {CATEGORIAS.map((x) => cartaoDa(x.categoria, x.icone))}
+          </>
+        }
         lateral={
           <>
             <Cartao
@@ -223,7 +276,7 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
             <Cartao titulo="Quem muda o plano">
               <Texto suave>
                 Os profissionais da equipe do paciente, aqui ou no app (é o mesmo plano). O técnico e os cuidadores veem. Cada mudança fica nos Registros (filtro
-                &quot;Plano&quot;) e no histórico de cada item.
+                &quot;Agenda&quot;) e no histórico de cada item.
               </Texto>
               {!podeEditar ? <Faixa tom="info" texto="Você vê o plano. Para mudar, é preciso ser profissional da equipe deste paciente." /> : null}
             </Cartao>

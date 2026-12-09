@@ -10,7 +10,7 @@ import { View } from 'react-native';
 import { EditorMedicamento, EditorMedicao, EditorOutro } from '@/componentes/paciente/plano/formularios';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
-import { Campo } from '@/componentes/ui/campo';
+import { Campo, completarHora } from '@/componentes/ui/campo';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
@@ -63,7 +63,7 @@ export function EditorDeTurno({
   const [excluindo, setExcluindo] = useState(false);
 
   async function salvar(opcoes: { ativo: boolean; excluido?: boolean }) {
-    const dados = { horaInicio: inicio.trim(), duracaoHoras: lerQuantidade(duracao) ?? -1, qtdCuidadores: Number(quantos), diasSemana: dias };
+    const dados = { horaInicio: completarHora(inicio), duracaoHoras: lerQuantidade(duracao) ?? -1, qtdCuidadores: Number(quantos), diasSemana: dias };
     const erros = validarTurno(dados);
     setProblemas(erros);
     if (erros.length || !paciente.pessoa) return;
@@ -94,7 +94,7 @@ export function EditorDeTurno({
       }>
       <View style={{ flexDirection: 'row', gap: esp[3] }}>
         <View style={{ flex: 1 }}>
-          <Campo rotulo="Começa às" placeholder="HH:MM" value={inicio} onChangeText={setInicio} />
+          <Campo rotulo="Começa às" mascara="hora" value={inicio} onChangeText={setInicio} />
         </View>
         <View style={{ flex: 1 }}>
           <Campo rotulo="Duração (horas)" value={duracao} onChangeText={setDuracao} />

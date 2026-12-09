@@ -2,9 +2,13 @@
  * gaveta.tsx — painel lateral sobre a tela (detalhes e formulários curtos),
  * sem sair da lista. Fecha pelo X, pelo fundo escurecido ou pela tecla Esc.
  * No celular ocupa a largura toda.
+ *
+ * Abre num Modal: na web ele vai direto para o corpo da página, então a gaveta
+ * ocupa sempre a tela inteira, mesmo com a página rolada (dentro do conteúdo,
+ * o "position: fixed" ficava preso à área rolada e a gaveta aparecia cortada).
  */
-import { useEffect, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import type { ReactNode } from 'react';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { BotaoIcone } from '@/componentes/ui/botao';
 import { Texto, Titulo } from '@/componentes/ui/texto';
@@ -16,19 +20,12 @@ export function Gaveta(props: { aberta: boolean; titulo: string; subtitulo?: str
   const { width } = useWindowDimensions();
   const { aberta, aoFechar } = props;
 
-  useEffect(() => {
-    if (!aberta || typeof document === 'undefined') return;
-    const aoTeclar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') aoFechar();
-    };
-    document.addEventListener('keydown', aoTeclar);
-    return () => document.removeEventListener('keydown', aoTeclar);
-  }, [aberta, aoFechar]);
 
   if (!aberta) return null;
   const largura = width < quebra.celular ? width : Math.min(460, width);
   return (
-    <View style={{ position: 'fixed' as 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 40, flexDirection: 'row' } as object}>
+    <Modal visible transparent animationType="none" onRequestClose={aoFechar}>
+    <View style={{ flex: 1, height: '100%', flexDirection: 'row' } as object}>
       <Pressable accessibilityLabel="Fechar" onPress={aoFechar} style={{ flex: 1, backgroundColor: c.veu }} />
       <View
         role="dialog"
@@ -45,7 +42,7 @@ export function Gaveta(props: { aberta: boolean; titulo: string; subtitulo?: str
           </View>
           <BotaoIcone icone="fechar" rotulo="Fechar" onPress={aoFechar} />
         </View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: esp[5], gap: esp[4] }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1, overflowX: 'hidden' } as object} contentContainerStyle={{ padding: esp[5], gap: esp[4] }} keyboardShouldPersistTaps="handled">
           {props.children}
         </ScrollView>
         {props.rodape ? (
@@ -55,5 +52,6 @@ export function Gaveta(props: { aberta: boolean; titulo: string; subtitulo?: str
         ) : null}
       </View>
     </View>
+    </Modal>
   );
 }

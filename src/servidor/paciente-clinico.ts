@@ -18,8 +18,10 @@ import {
 } from '@/regras/cuidados/estoque';
 import { descricaoDoEvento } from '@/regras/eventos/descricao';
 import type { TipoEvento } from '@/regras/eventos/tipos';
+import type { CategoriaCuidado } from '@/regras/cuidados/tipos';
 import * as Crypto from 'expo-crypto';
 
+import { lerTelefone, type Telefone } from '@/componentes/ui/telefone';
 import { chamar, mensagemDoErro, servidor } from '@/servidor/cliente';
 
 const txt = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -35,6 +37,8 @@ export type PessoaDaEquipe = {
   papel: 'responsavel' | 'cuidador';
   conselho: Conselho;
   vinculoTrabalho: 'clt' | 'pj' | null;
+  /** Celular da conta (só para quem está na equipe). */
+  telefone: Telefone | null;
 };
 export type EquipeDoPaciente = { podeMudar: boolean; equipe: PessoaDaEquipe[]; disponiveis: PessoaDaEquipe[] };
 
@@ -46,6 +50,7 @@ function pessoaDe(o: Record<string, unknown>): PessoaDaEquipe {
     papel: o.papel === 'responsavel' ? 'responsavel' : 'cuidador',
     conselho: c ? { sigla: txt(c.sigla), uf: txt(c.uf), numero: txt(c.numero) } : null,
     vinculoTrabalho: o.vinculo_trabalho === 'clt' || o.vinculo_trabalho === 'pj' ? o.vinculo_trabalho : null,
+    telefone: lerTelefone(o.telefone),
   };
 }
 
@@ -128,15 +133,43 @@ export async function registrosDoPaciente(contrato: string, filtro: { desde?: Da
   return objetos(lista).map(registroDe);
 }
 
-/** Grupos de filtro da aba Registros (os tipos de evento do app). */
-export const GRUPOS_DE_REGISTRO: { valor: string; rotulo: string; tipos: TipoEvento[] }[] = [
+/**
+ * Grupos de filtro da aba Registros, com os nomes do menu Cuidados do app.
+ * Atividades, procedimentos e consultas são o mesmo tipo de evento
+ * ("cuidado_realizado"), assim como o "não foi possível executar" de todos os
+ * cuidados: a categoria vem do registro (ou do cuidado no plano).
+ */
+export type GrupoDeRegistro = { valor: string; rotulo: string; tipos: TipoEvento[]; categoria?: CategoriaCuidado };
+const FEITO_OU_NAO: TipoEvento[] = ['cuidado_realizado', 'dose_nao_administrada'];
+export const GRUPOS_DE_REGISTRO: GrupoDeRegistro[] = [
   { valor: 'todos', rotulo: 'Todos', tipos: [] },
-  { valor: 'doses', rotulo: 'Doses', tipos: ['medicamento_administrado', 'dose_nao_administrada'] },
-  { valor: 'medicoes', rotulo: 'Medições', tipos: ['medicao_registrada', 'controle_registrado', 'cuidado_realizado'] },
+  { valor: 'medicamentos', rotulo: 'Medicamentos', tipos: ['medicamento_administrado', 'dose_nao_administrada'], categoria: 'medicamento' },
+  { valor: 'medicoes', rotulo: 'Medições', tipos: ['medicao_registrada', 'dose_nao_administrada'], categoria: 'medicao' },
+  { valor: 'controles', rotulo: 'Controles diários', tipos: ['controle_registrado'], categoria: 'controle_diario' },
+  { valor: 'atividades', rotulo: 'Atividades', tipos: FEITO_OU_NAO, categoria: 'atividade' },
+  { valor: 'procedimentos', rotulo: 'Procedimentos', tipos: FEITO_OU_NAO, categoria: 'procedimento' },
+  { valor: 'consultas', rotulo: 'Consultas', tipos: FEITO_OU_NAO, categoria: 'consulta' },
   { valor: 'ocorrencias', rotulo: 'Ocorrências', tipos: ['ocorrencia_registrada', 'ocorrencia_atendida', 'pendencia_criada', 'pendencia_resolvida'] },
   { valor: 'plantoes', rotulo: 'Plantões', tipos: ['plantao_iniciado', 'plantao_encerrando', 'plantao_retomado', 'plantao_encerrado'] },
-  { valor: 'plano', rotulo: 'Plano', tipos: ['cuidado_salvo', 'turno_salvo', 'ajustes_salvos'] },
+  { valor: 'agenda', rotulo: 'Agenda', tipos: ['cuidado_salvo', 'turno_salvo', 'ajustes_salvos'] },
 ];
+
+/** Os registros do paciente de um grupo do filtro (com a categoria certa de cada cuidado). */
+export async function registrosDoGrupo(contrato: string, grupo: GrupoDeRegistro, desde: Date | null): Promise<Registro[]> {
+  const lista = await registrosDoPaciente(contrato, { desde, tipos: grupo.tipos });
+  if (!grupo.categoria) return lista;
+  const precisaDoPlano = lista.some((r) => typeof r.payload.categoria !== 'string' && (r.tipo === 'dose_nao_administrada' || r.tipo === 'cuidado_realizado'));
+  const categorias = new Map<string, CategoriaCuidado>();
+  if (precisaDoPlano) {
+    const plano = montarPlano(await registrosDoPaciente(contrato, { tipos: ['cuidado_salvo'] }));
+    for (const c of plano.cuidados) categorias.set(c.registroId, c.categoria);
+  }
+  const fixos: Partial<Record<TipoEvento, CategoriaCuidado>> = { medicamento_administrado: 'medicamento', medicao_registrada: 'medicao', controle_registrado: 'controle_diario' };
+  return lista.filter((r) => {
+    const cat = fixos[r.tipo] ?? (typeof r.payload.categoria === 'string' ? r.payload.categoria : categorias.get(String(r.payload.cuidado_id ?? '')));
+    return cat === grupo.categoria;
+  });
+}
 
 // ---------------------------------------------------------------- plano de cuidados
 

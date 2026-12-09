@@ -21,9 +21,22 @@ tiver, crie no app com CPFs de teste válidos). Paciente: "Dona Teste Clínica" 
    Na primeira vez depois de trocar de branch: `git submodule update --init` (traz as regras do app, pasta `vendor`).
 4. **Função `contas`** no desenvolvimento: publicar
    `F:\nexxiva\app-cuidados\.claude\worktrees\clinicas\supabase\functions\contas\index.ts` (cadastro de membros).
-   O passo 1 aplica também `20261231120000_clinicas_cadastro_de_membros`.
+   O passo 1 aplica também `20261231120000_clinicas_cadastro_de_membros`, `20270101120000_clinicas_senha_do_membro`
+   e `20270102120000_clinicas_contatos_e_celular` (médicos, contatos de suporte e celular da equipe).
 
 ## Testes
+
+### Ajustes anotados de 09/12 (itens 1 a 10)
+
+1. Equipe → Adicionar membro → CPF novo → Profissional: digitar o Conselho e o Nº do registro. A gaveta não desliza nem corta os textos.
+2. Plano de cuidados → Novo procedimento: "Quando acontece" com as etapas 1, 2 e 3 fechadas e vermelhas; abrir uma fecha a outra; preenchida fica verde. Um cuidado já salvo abre com as etapas verdes.
+3. Adicionar horário: digitar 2200 → 22:00; digitar 8 e sair do campo → 08:00. Vale também no "Começa às" do Turno.
+4. Rolar a página até Consultas → Nova consulta: a gaveta ocupa a tela toda. No topo, "Novo cuidado" mostra os tipos (inclusive Novo turno).
+5. Os cartões de tipo abrem e fecham (um por vez; Medicamentos começa aberto). Fechado mostra quantos itens tem e o alerta de estoque mínimo.
+6. e 8. Aba **Contatos** do paciente: Médicos e Contatos de suporte. O profissional da equipe cadastra, edita e remove; o técnico, o administrativo e o cuidador só veem. Conferir no app (Pessoas → Médicos / Contatos de suporte) depois de sincronizar.
+7. Nova consulta → Médico: escolher o médico traz telefone e endereço (dá para mudar). Conferir no app que a consulta mostra o médico.
+9. Aba Equipe do paciente: o celular de cada pessoa; com WhatsApp abre o WhatsApp, sem WhatsApp abre a ligação.
+10. Aba Registros: filtros Medicamentos, Medições, Controles diários, Atividades, Procedimentos, Consultas, Ocorrências, Plantões e Agenda.
 
 ### 0. Cadastro de membros (administrativo) — ajustes de 09/12
 1. Camila → **Equipe** → **Adicionar membro** → CPF de quem **não** tem conta → preencher nome, e-mail, celular, função

@@ -20,6 +20,7 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Icone } from '@/componentes/ui/icone';
 import { DuasColunas } from '@/componentes/ui/pagina';
+import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
 import {
   adicionarAEquipe,
@@ -48,6 +49,7 @@ function Linha({ p, acao }: { p: PessoaDaEquipe; acao?: React.ReactNode }) {
           {p.papel === 'responsavel' ? 'Monta o plano de cuidados e registra' : 'Registra doses, medições, ocorrências e plantões'}
           {detalhe ? ` · ${detalhe}` : ''}
         </Texto>
+        {p.telefone ? <LinkTelefone telefone={p.telefone} /> : null}
       </View>
       <Etiqueta texto={NOME_DO_PAPEL[p.papel]} tom={p.papel === 'responsavel' ? 'info' : 'neutra'} icone={null} />
       {acao}

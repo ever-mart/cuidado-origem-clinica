@@ -66,18 +66,20 @@ export function CamposDaFuncao(props: {
       <Texto peso="forte">Vínculo de trabalho</Texto>
       <Filtros opcoes={[{ rotulo: 'CLT', valor: 'clt' as const }, { rotulo: 'PJ', valor: 'pj' as const }]} valor={props.vinculo} aoEscolher={props.aoVinculo} />
       {profissional ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
-          <View style={{ flex: 1, minWidth: 120 }}>
+        <View style={{ gap: esp[3], minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', gap: esp[3], minWidth: 0 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Campo rotulo="Conselho" value={props.sigla} onChangeText={(v) => props.aoConselho({ sigla: v.toUpperCase(), uf: props.uf, numero: props.numero })} ajuda="Ex.: COREN, CRM" />
           </View>
-          <View style={{ width: 80 }}>
+          <View style={{ width: 80, minWidth: 0 }}>
             <Campo
               rotulo="UF"
               value={props.uf}
               onChangeText={(v) => props.aoConselho({ sigla: props.sigla, uf: v.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 2), numero: props.numero })}
             />
           </View>
-          <View style={{ flex: 1, minWidth: 140 }}>
+          </View>
+          <View style={{ minWidth: 0 }}>
             <Campo rotulo="Nº do registro" value={props.numero} onChangeText={(v) => props.aoConselho({ sigla: props.sigla, uf: props.uf, numero: v })} ajuda="Opcional" />
           </View>
         </View>

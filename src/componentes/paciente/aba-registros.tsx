@@ -19,7 +19,7 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { Texto } from '@/componentes/ui/texto';
 import { NOMES_TIPOS_EVENTO } from '@/regras/eventos/tipos';
-import { GRUPOS_DE_REGISTRO, registrosDoPaciente, type Registro } from '@/servidor/paciente-clinico';
+import { GRUPOS_DE_REGISTRO, registrosDoGrupo, type Registro } from '@/servidor/paciente-clinico';
 import { useCores } from '@/tema/tema';
 import { corDoTom, esp, type Tom } from '@/tema/tokens';
 
@@ -66,8 +66,7 @@ export function AbaRegistros({ contrato }: { contrato: string }) {
   const carregar = useCallback(async () => {
     setLista(null);
     try {
-      const tipos = GRUPOS_DE_REGISTRO.find((g) => g.valor === grupo)?.tipos ?? [];
-      setLista(await registrosDoPaciente(contrato, { desde: desdeDo(periodo), tipos }));
+      setLista(await registrosDoGrupo(contrato, GRUPOS_DE_REGISTRO.find((g) => g.valor === grupo) ?? GRUPOS_DE_REGISTRO[0], desdeDo(periodo)));
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));

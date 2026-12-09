@@ -8,13 +8,15 @@
  *  - Medição: tipo (traz unidade e faixa sugerida), nome, referências
  *    (sistólica e diastólica na pressão), instruções e quando acontece;
  *  - Atividade e Procedimento: título, quando acontece e instruções;
- *  - Consulta: título, dia e hora, telefone, endereço e instruções;
+ *  - Consulta: título, dia e hora, médico (do cadastro de médicos do
+ *    paciente: traz endereço e telefone, que continuam editáveis), telefone,
+ *    endereço e instruções;
  *  - Controle diário: tipo, a partir de quando, até quando, faixa em mL
  *    (diurese e líquidos) e instruções.
  * Gravam a "fotografia" do cuidado (evento cuidado_salvo), como o app.
  */
 import * as Crypto from 'expo-crypto';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
@@ -40,7 +42,10 @@ import {
 import { MODELOS_DE_MEDICAO, modeloDe, tipoDaMedicao, type Faixa as FaixaRef, type TipoMedicao } from '@/regras/cuidados/medicoes';
 import { NOMES_CATEGORIAS, type CategoriaCuidado } from '@/regras/cuidados/tipos';
 import { validarMedicamento, validarMedicao } from '@/regras/cuidados/validacao';
+import { mascararTelefone } from '@/regras/campos/mascaras';
+import { enderecoPreenchido } from '@/regras/cadastros/pessoas';
 import { t } from '@/textos';
+import { contatosDoPaciente, type MedicoDoPaciente } from '@/servidor/contatos-paciente';
 import { gravarNoPlano, type CuidadoDoPlano, type VersaoDoPlano } from '@/servidor/paciente-clinico';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { esp } from '@/tema/tokens';
@@ -380,8 +385,16 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
   const [instrucoes, setInstrucoes] = useState(texto(d0.instrucoes));
   const [ativo, setAtivo] = useState(cuidado?.ativo ?? true);
   const [quando, setQuando] = useState<Quando>(quandoInicial(d0, { novo: !cuidado, obrigatoria: ehConsulta, frequencia: ehConsulta ? 'pontual' : 'dia' }));
-  // Consulta
-  const [telefone, setTelefone] = useState(texto(tel0?.numero));
+  // Consulta (o médico vem do cadastro de médicos do paciente, aba Contatos)
+  const [telefone, setTelefone] = useState(mascararTelefone(texto(tel0?.numero)));
+  const [medicoId, setMedicoId] = useState<string | null>(typeof d0.medicoId === 'string' ? d0.medicoId : null);
+  const [medicos, setMedicos] = useState<MedicoDoPaciente[]>([]);
+  useEffect(() => {
+    if (!ehConsulta) return;
+    contatosDoPaciente(paciente.contrato)
+      .then((r) => setMedicos(r.medicos))
+      .catch(() => setMedicos([]));
+  }, [ehConsulta, paciente.contrato]);
   const [endereco, setEndereco] = useState({
     cep: texto(end0?.cep),
     rua: texto(end0?.rua),
@@ -399,6 +412,15 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
   const [faixa, setFaixa] = useState({ min: numeroComoTexto(controle0?.referenciaMinima), max: numeroComoTexto(controle0?.referenciaMaxima) });
   const numerico = tipoControle !== null && CONTROLES_NUMERICOS.includes(tipoControle);
   const controleComNome = ehControle && tipoControle === 'outro';
+
+  /** Como no app: o médico traz o endereço e o telefone (o da clínica, senão o dele); trocar não deixa os do anterior. */
+  function escolherMedico(m: MedicoDoPaciente | null) {
+    setMedicoId(m?.id ?? null);
+    const e = m && enderecoPreenchido(m.dados.endereco) ? m.dados.endereco : null;
+    setEndereco({ cep: e?.cep ?? '', rua: e?.rua ?? '', numero: e?.numero ?? '', complemento: e?.complemento ?? '', bairro: e?.bairro ?? '', cidade: e?.cidade ?? '', uf: e?.uf ?? '' });
+    const tel = m ? (m.dados.telefoneClinica.numero ? m.dados.telefoneClinica : m.dados.telefone) : null;
+    setTelefone(tel?.numero ? mascararTelefone(tel.numero, tel.ddi) : '');
+  }
 
   function montar() {
     const dados: Record<string, unknown> = { ...d0 };
@@ -429,6 +451,8 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
         const temEndereco = Object.values(endereco).some((v) => v.trim());
         dados.endereco = temEndereco ? { ...endereco, cep: endereco.cep.replace(/\D/g, ''), uf: endereco.uf.toUpperCase().slice(0, 2) } : null;
         dados.telefone = telefone.replace(/\D/g, '') ? { ddi: '55', numero: telefone.replace(/\D/g, ''), whatsapp: false } : null;
+        if (medicoId) dados.medicoId = medicoId;
+        else delete dados.medicoId;
       }
     }
     const nome = ehControle && tipoControle && !controleComNome ? t.controles.nomes[tipoControle] : titulo.trim();
@@ -488,7 +512,17 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
 
       {ehConsulta ? (
         <Bloco>
-          <Campo rotulo={to.telefone} placeholder="(11) 3333-4444" value={telefone} onChangeText={(v) => setTelefone(v.replace(/[^\d() -]/g, '').slice(0, 16))} keyboardType="phone-pad" />
+          <Texto peso="forte">{to.medico}</Texto>
+          <Chips>
+            <Chip texto={to.semMedico} selecionado={medicoId === null} aoTocar={() => escolherMedico(null)} />
+            {medicos.map((m) => (
+              <Chip key={m.id} texto={m.dados.especialidade ? `${m.dados.nome} (${m.dados.especialidade})` : m.dados.nome} selecionado={medicoId === m.id} aoTocar={() => escolherMedico(m)} />
+            ))}
+          </Chips>
+          <Texto suave pequeno>
+            {medicos.length === 0 ? 'Nenhum médico cadastrado. Cadastre na aba Contatos do paciente.' : to.medicoAjuda}
+          </Texto>
+          <Campo rotulo={to.telefone} placeholder="(11) 3333-4444" value={telefone} onChangeText={(v) => setTelefone(mascararTelefone(v))} keyboardType="phone-pad" />
           <Titulo nivel={3}>{to.endereco}</Titulo>
           <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
             <View style={{ width: 130 }}>
@@ -517,11 +551,6 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
               <Campo rotulo="UF" value={endereco.uf} onChangeText={(uf) => setEndereco({ ...endereco, uf: uf.toUpperCase().slice(0, 2) })} />
             </View>
           </View>
-          {typeof d0.medicoId === 'string' ? (
-            <Texto suave pequeno>
-              Médico escolhido no app (cadastro de médicos da pessoa). Para trocar o médico, use o app.
-            </Texto>
-          ) : null}
         </Bloco>
       ) : null}
 

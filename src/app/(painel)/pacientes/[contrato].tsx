@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
+import { AbaContatos } from '@/componentes/paciente/aba-contatos';
 import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
 import { AbaPlano } from '@/componentes/paciente/aba-plano';
 import { AbaRegistros } from '@/componentes/paciente/aba-registros';
@@ -42,7 +43,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe';
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe' | 'contatos';
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -374,7 +375,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   // Família só para o técnico e o administrativo.
   const abas: { rotulo: string; valor: Aba }[] = [
     ...(p.vejoRegistros ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Plano de cuidados', valor: 'plano' as const }] : []),
-    ...(comecou ? [{ rotulo: 'Equipe', valor: 'equipe' as const }] : []),
+    ...(comecou ? [{ rotulo: 'Equipe', valor: 'equipe' as const }, { rotulo: 'Contatos', valor: 'contatos' as const }] : []),
     ...(clinica.tecnico || adm ? [{ rotulo: 'Família', valor: 'familia' as const }] : []),
     { rotulo: 'Contrato', valor: 'contrato' as const },
   ];
@@ -409,6 +410,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         <AbaPlano p={p} />
       ) : abaAtual === 'equipe' ? (
         <AbaEquipe p={p} clinica={clinica.id} />
+      ) : abaAtual === 'contatos' ? (
+        <AbaContatos p={p} />
       ) : abaAtual === 'familia' ? (
         <AbaFamilia p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       ) : (
