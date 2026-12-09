@@ -5,11 +5,14 @@
  * submódulo vendor/cuidado-em-dia). Filtros por tipo, período e pessoa da
  * equipe. O técnico vê os registros de todos os pacientes; quem é da equipe vê
  * os do paciente; o administrativo não vê (D3). Registros não se apagam:
- * correções entram como adendo (no app).
+ * correções entram como adendo (no app). Clicar num registro abre os detalhes,
+ * só de leitura (detalhe-do-registro.tsx).
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+
+import { DetalheDoRegistro } from '@/componentes/paciente/detalhe-do-registro';
 
 import { Faixa } from '@/componentes/ui/avisos';
 import { Cartao } from '@/componentes/ui/cartao';
@@ -62,6 +65,7 @@ export function AbaRegistros({ contrato }: { contrato: string }) {
   const [pessoa, setPessoa] = useState('');
   const [lista, setLista] = useState<Registro[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<Registro | null>(null);
 
   const carregar = useCallback(async () => {
     setLista(null);
@@ -102,7 +106,12 @@ export function AbaRegistros({ contrato }: { contrato: string }) {
           const a = aparencia(r.tipo);
           const cor = corDoTom(c, a.tom).cor;
           return (
-            <View key={r.id} style={{ flexDirection: 'row', gap: esp[3] }}>
+            <Pressable
+              key={r.id}
+              accessibilityRole="button"
+              accessibilityHint="Abre os detalhes do registro"
+              onPress={() => setAberto(r)}
+              style={(e: { hovered?: boolean }) => ({ flexDirection: 'row', gap: esp[3], borderRadius: 8, backgroundColor: e.hovered ? c.superficie2 : 'transparent' })}>
               <View style={{ alignItems: 'center', width: 22 }}>
                 <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: cor, alignItems: 'center', justifyContent: 'center', backgroundColor: c.superficie }}>
                   <Icone nome={a.icone} cor={cor} tamanho={12} />
@@ -120,13 +129,17 @@ export function AbaRegistros({ contrato }: { contrato: string }) {
                   {corrigidos.has(r.id) ? ' · tem adendo' : ''}
                 </Texto>
               </View>
-            </View>
+              <View style={{ paddingTop: 2 }}>
+                <Icone nome="seta" cor={c.textoSuave} tamanho={16} />
+              </View>
+            </Pressable>
           );
         })}
       </View>
       {lista && lista.length >= 1000 ? <Texto suave pequeno>Mostrando os 1.000 mais recentes. Escolha um período menor.</Texto> : null}
+      {aberto ? <DetalheDoRegistro registro={aberto} todos={lista ?? []} aoFechar={() => setAberto(null)} aoAbrir={setAberto} /> : null}
       <Texto suave pequeno>
-        Registros não se apagam: correções entram como adendo, com quem fez e quando. O técnico vê os registros de todos os pacientes da clínica; o administrativo
+        Clique num registro para ver os detalhes. Registros não se apagam: correções entram como adendo, com quem fez e quando. O técnico vê os registros de todos os pacientes da clínica; o administrativo
         não vê registros.
       </Texto>
     </Cartao>

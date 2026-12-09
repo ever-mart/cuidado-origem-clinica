@@ -228,7 +228,9 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
   const [erro, setErro] = useState<string | null>(null);
   const [acesso] = useState(() => ultimoAcesso(eu));
   const meus = useMemo(
-    () => pacientes.filter((p) => p.minhaEquipe && p.meuPapel === 'responsavel' && (p.estado === 'ativo' || p.estado === 'em_aviso')),
+    // A lista de pacientes não traz o papel; quem é profissional na clínica entra na equipe como
+    // Responsável (Corresponsável), então basta estar na equipe (este painel só aparece para profissionais).
+    () => pacientes.filter((p) => p.minhaEquipe && p.meuPapel !== 'cuidador' && (p.estado === 'ativo' || p.estado === 'em_aviso')),
     [pacientes]
   );
   const chave = meus.map((p) => p.contrato).join(',');
