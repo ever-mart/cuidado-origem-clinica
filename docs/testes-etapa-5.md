@@ -19,13 +19,27 @@ tiver, crie no app com CPFs de teste válidos). Paciente: "Dona Teste Clínica" 
    "TODOS OS TESTES DA EQUIPE DO PACIENTE PASSARAM".
 3. **Painel:** `F:\nexxiva\cuidado-origem-clinica` (branch `ajuste/etapa-5`) → `npx expo start --web`.
    Na primeira vez depois de trocar de branch: `git submodule update --init` (traz as regras do app, pasta `vendor`).
-4. **Equipe da clínica:** como Camila (administrativa) → Equipe → convidar a conta do **profissional** (função
-   Profissional) e a do **cuidador** (função Cuidador); cada um aceita no painel (Convites recebidos).
+4. **Função `contas`** no desenvolvimento: publicar
+   `F:
+exxivapp-cuidados\.claude\worktrees\clinicas\supabaseunctions\contas\index.ts` (cadastro de membros).
+   O passo 1 aplica também `20261231120000_clinicas_cadastro_de_membros`.
 
 ## Testes
 
+### 0. Cadastro de membros (administrativo) — ajustes de 09/12
+1. Camila → **Equipe** → **Adicionar membro** → CPF de quem **não** tem conta → preencher nome, e-mail, celular, função
+   **Profissional (Responsável)**, vínculo, senha inicial → **Cadastrar e convidar** → tela com os dados de acesso →
+   **Enviar por e-mail** (abre o seu e-mail com a mensagem pronta) ou **Copiar**.
+2. Num navegador anônimo: entrar no painel com esse CPF e a senha inicial → aparece **"Crie a sua senha"** (obrigatório) →
+   depois, o convite da clínica no Início → **Aceitar**. A mesma senha nova vale no app.
+3. Repetir com o CPF de alguém que **já tem** conta (ex.: Jorge): aparece "Já tem conta: Jorge ****" e o e-mail mascarado →
+   escolher **Cuidador** → **Enviar o convite**; a pessoa aceita no painel com a senha dela.
+4. **Equipe**: filtro por função (Cuidador, Profissional, Responsável técnico, Administrativo) e a lista separada por função.
+   Clicar numa pessoa → ficha com e-mail, celular, CPF mascarado e nº de pacientes → trocar **Profissional** para
+   **Cuidador** → **Salvar**: na equipe do paciente ela passa a aparecer como Cuidador (no app, deixa de mudar cuidados).
+
 ### A. Equipe do paciente (técnico)
-1. Ricardo → Pacientes → Dona Teste Clínica → aba **Equipe** → **Adicionar** → marcar o profissional e o cuidador →
+1. Ricardo → Pacientes → Dona Teste Clínica → aba **Equipe** → **Adicionar** → (dá para **buscar por nome ou CPF**) → marcar o profissional e o cuidador →
    "2 pessoas entraram na equipe". Na lista: profissional com a etiqueta **Profissional**, cuidador com **Cuidador**.
 2. Camila (administrativa) abre o mesmo paciente: vê a Equipe, mas **sem** "Adicionar" nem "Tirar"; e **não** vê as abas
    Registros e Plano de cuidados.
