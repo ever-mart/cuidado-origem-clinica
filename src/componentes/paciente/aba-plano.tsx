@@ -1,9 +1,13 @@
 /**
  * aba-plano.tsx — página do paciente → Plano de cuidados (etapa 5).
  *
- * Medicamentos, outros cuidados e turnos, na versão que vale (mesmas regras do
- * app). Quem muda são os profissionais da equipe do paciente (Corresponsáveis):
- * aqui ou no app, é o mesmo plano. O técnico e os cuidadores só veem.
+ * Igual ao menu Cuidados do app: um cartão para cada tipo, na mesma ordem
+ * (Medicamentos, Medições, Controles diários, Atividades, Procedimentos,
+ * Consultas), e os Turnos. Cada cartão tem a lista e o botão de novo; clicar
+ * num item abre o formulário dele (os mesmos campos do app). Medicamentos com
+ * controle de estoque mostram quanto resta (a mesma conta do app).
+ * Quem muda são os profissionais da equipe do paciente (Corresponsáveis),
+ * aqui ou no app. O técnico e os cuidadores só veem.
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -13,25 +17,43 @@ import { EditorDeCuidado, EditorDeTurno, type Edicao } from '@/componentes/pacie
 import { Faixa } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
-import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Esqueleto } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
-import { Icone } from '@/componentes/ui/icone';
+import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { DuasColunas } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { descreverRecorrencia, lerRecorrencia } from '@/regras/agenda/recorrencia';
-import { NOMES_CATEGORIAS } from '@/regras/cuidados/tipos';
+import { lerDadosControle } from '@/regras/cuidados/controles';
+import { descreverEstoque } from '@/regras/cuidados/estoque';
+import type { CategoriaCuidado } from '@/regras/cuidados/tipos';
 import { NOMES_DIAS, normalizarDias, type DiaSemana } from '@/regras/turnos/horario';
-import { planoDoPaciente, type CuidadoDoPlano, type PlanoDeCuidados, type TurnoDoPlano } from '@/servidor/paciente-clinico';
+import { t } from '@/textos';
+import { planoDoPaciente, type CuidadoDoPlano, type PlanoCompleto, type TurnoDoPlano } from '@/servidor/paciente-clinico';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
+/** A ordem do menu Cuidados do app. */
+const CATEGORIAS: { categoria: CategoriaCuidado; icone: NomeDoIcone }[] = [
+  { categoria: 'medicamento', icone: 'remedio' },
+  { categoria: 'medicao', icone: 'paciente' },
+  { categoria: 'controle_diario', icone: 'arquivo' },
+  { categoria: 'atividade', icone: 'pessoas' },
+  { categoria: 'procedimento', icone: 'ok' },
+  { categoria: 'consulta', icone: 'relogio' },
+];
+
 const SIGLA: Record<DiaSemana, string> = { 0: 'dom.', 1: 'seg.', 2: 'ter.', 3: 'qua.', 4: 'qui.', 5: 'sex.', 6: 'sáb.' };
+const dataBr = (iso: string | null) => (iso ? iso.split('-').reverse().join('/') : '');
 
 function quandoDoCuidado(c: CuidadoDoPlano): string {
+  if (c.categoria === 'controle_diario') {
+    const d = lerDadosControle(c.dados);
+    return d ? `quando acontecer · desde ${dataBr(d.inicio)}${d.fim ? ` até ${dataBr(d.fim)}` : ''}` : 'quando acontecer';
+  }
   const r = lerRecorrencia(c.dados);
-  if (!r) return c.categoria === 'controle_diario' ? 'quando acontecer' : 'se necessário';
+  if (!r) return t.resumo.semHorario;
   try {
     return descreverRecorrencia(r, NOMES_DIAS);
   } catch {
@@ -45,17 +67,17 @@ function detalheDoCuidado(c: CuidadoDoPlano): string {
   if (c.categoria === 'medicao') {
     const min = typeof d.referenciaMinima === 'number' ? d.referenciaMinima : null;
     const max = typeof d.referenciaMaxima === 'number' ? d.referenciaMaxima : null;
-    const ref = min !== null || max !== null ? `referência ${min ?? '—'} a ${max ?? '—'}` : '';
+    const ref = min !== null && max !== null ? t.resumo.referenciaEntre(min, max) : min !== null ? t.resumo.referenciaMinima(min) : max !== null ? t.resumo.referenciaMaxima(max) : t.resumo.semReferencia;
     return [typeof d.unidade === 'string' ? d.unidade : '', ref].filter(Boolean).join(' · ');
   }
   return typeof d.instrucoes === 'string' ? d.instrucoes : '';
 }
 
-export function horarioDoTurno(t: TurnoDoPlano): string {
-  const [h, m] = t.horaInicio.split(':').map(Number);
-  const fim = (h * 60 + m + Math.round(t.duracaoHoras * 60)) % (24 * 60);
+export function horarioDoTurno(tr: TurnoDoPlano): string {
+  const [h, m] = tr.horaInicio.split(':').map(Number);
+  const fim = (h * 60 + m + Math.round(tr.duracaoHoras * 60)) % (24 * 60);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${t.horaInicio}–${p(Math.floor(fim / 60))}:${p(fim % 60)}`;
+  return `${tr.horaInicio}–${p(Math.floor(fim / 60))}:${p(fim % 60)}`;
 }
 
 export function diasDoTurno(dias: DiaSemana[]): string {
@@ -68,7 +90,7 @@ export function diasDoTurno(dias: DiaSemana[]): string {
 
 export function AbaPlano({ p }: { p: PacienteDetalhado }) {
   const c = useCores();
-  const [plano, setPlano] = useState<PlanoDeCuidados | null>(null);
+  const [plano, setPlano] = useState<PlanoCompleto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const podeEditar = p.meuPapel === 'responsavel' && (p.estado === 'ativo' || p.estado === 'em_aviso');
@@ -90,63 +112,91 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
 
   if (!plano) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Cartao>;
 
-  const ativos = (x: CuidadoDoPlano) => x.ativo;
-  const medicamentos = plano.cuidados.filter((x) => x.categoria === 'medicamento');
-  const outros = plano.cuidados.filter((x) => x.categoria !== 'medicamento');
-  const abrir = (x: CuidadoDoPlano) => podeEditar && setEdicao({ tipo: 'cuidado', cuidado: x });
+  const aoSalvar = async () => {
+    setEdicao(null);
+    await carregar();
+  };
 
-  const tabela = (lista: CuidadoDoPlano[], primeira: string) => (
-    <Tabela
-      colunas={[
-        {
-          titulo: primeira,
-          peso: 2,
-          celula: (x: CuidadoDoPlano) => (
-            <View>
-              <Texto peso="forte" linhas={1}>
-                {x.titulo}
-              </Texto>
-              <Texto suave pequeno linhas={2}>
-                {x.categoria === 'medicamento' ? detalheDoCuidado(x) : NOMES_CATEGORIAS[x.categoria]}
-              </Texto>
-            </View>
-          ),
-        },
-        { titulo: 'Quando', peso: 2, celula: (x: CuidadoDoPlano) => <Texto linhas={2}>{quandoDoCuidado(x)}</Texto> },
-        {
-          titulo: 'Situação',
-          peso: 1,
-          prioridade: 2,
-          celula: (x: CuidadoDoPlano) => (ativos(x) ? <Texto suave>{x.categoria === 'medicamento' ? 'em uso' : 'ativo'}</Texto> : <Etiqueta texto="Suspenso" tom="perigo" icone={null} />),
-        },
-      ]}
-      linhas={[...lista].sort((a, b) => Number(b.ativo) - Number(a.ativo))}
-      chave={(x) => x.registroId}
-      aoEscolher={podeEditar ? abrir : undefined}
-    />
-  );
+  function cartaoDa(categoria: CategoriaCuidado, icone: NomeDoIcone) {
+    const tl = t.cuidados.lista[categoria];
+    const lista = plano!.cuidados.filter((x) => x.categoria === categoria).sort((a, b) => Number(b.ativo) - Number(a.ativo));
+    const ehMedicamento = categoria === 'medicamento';
+    return (
+      <Cartao
+        key={categoria}
+        titulo={tl.titulo}
+        semRespiro
+        gap={0}
+        acao={podeEditar ? <Botao titulo={tl.novo} icone="mais" variante="secundario" pequeno onPress={() => setEdicao({ tipo: 'cuidado', categoria })} /> : null}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: esp[5], paddingBottom: esp[3] }}>
+          <Icone nome={icone} cor={c.textoSuave} tamanho={16} />
+          <Texto suave pequeno>
+            {t.cuidados.menu[categoria].descricao}
+          </Texto>
+        </View>
+        {lista.length === 0 ? (
+          <View style={{ paddingHorizontal: esp[5], paddingBottom: esp[4] }}>
+            <Texto suave>{tl.vazio}</Texto>
+          </View>
+        ) : (
+          <Tabela
+            colunas={[
+              {
+                titulo: 'Nome',
+                peso: 2,
+                celula: (x: CuidadoDoPlano) => (
+                  <View>
+                    <Texto peso="forte" linhas={1}>
+                      {x.titulo}
+                    </Texto>
+                    {detalheDoCuidado(x) ? (
+                      <Texto suave pequeno linhas={2}>
+                        {detalheDoCuidado(x)}
+                      </Texto>
+                    ) : null}
+                  </View>
+                ),
+              },
+              { titulo: 'Quando', peso: 2, celula: (x: CuidadoDoPlano) => <Texto linhas={2}>{quandoDoCuidado(x)}</Texto> },
+              ...(ehMedicamento
+                ? [
+                    {
+                      titulo: 'Estoque',
+                      peso: 1.2,
+                      prioridade: 2 as const,
+                      celula: (x: CuidadoDoPlano) => {
+                        const s = plano!.estoque.get(x.registroId);
+                        if (!s) return <Texto suave>—</Texto>;
+                        return (
+                          <View style={{ gap: 2 }}>
+                            <Texto>{descreverEstoque(s)}</Texto>
+                            {s.noMinimo ? <Etiqueta texto="No mínimo" tom="atencao" icone={null} /> : null}
+                          </View>
+                        );
+                      },
+                    },
+                  ]
+                : []),
+              {
+                titulo: 'Situação',
+                peso: 1,
+                prioridade: 2 as const,
+                celula: (x: CuidadoDoPlano) => (x.ativo ? <Texto suave>ativo</Texto> : <Etiqueta texto="Desativado" tom="neutra" icone={null} />),
+              },
+            ]}
+            linhas={lista}
+            chave={(x) => x.registroId}
+            aoEscolher={podeEditar ? (x) => setEdicao({ tipo: 'cuidado', categoria, cuidado: x }) : undefined}
+          />
+        )}
+      </Cartao>
+    );
+  }
 
   return (
     <>
       <DuasColunas
-        principal={
-          <>
-            <Cartao
-              titulo="Medicamentos"
-              semRespiro
-              gap={0}
-              acao={podeEditar ? <Botao titulo="Novo medicamento" icone="mais" variante="secundario" pequeno onPress={() => setEdicao({ tipo: 'cuidado', categoria: 'medicamento' })} /> : null}>
-              {medicamentos.length ? tabela(medicamentos, 'Medicamento') : <EstadoVazio icone="remedio" titulo="Nenhum medicamento cadastrado" />}
-            </Cartao>
-            <Cartao
-              titulo="Outros cuidados"
-              semRespiro
-              gap={0}
-              acao={podeEditar ? <Botao titulo="Novo cuidado" icone="mais" variante="secundario" pequeno onPress={() => setEdicao({ tipo: 'cuidado', categoria: 'medicao' })} /> : null}>
-              {outros.length ? tabela(outros, 'Cuidado') : <EstadoVazio icone="paciente" titulo="Nenhum outro cuidado cadastrado" />}
-            </Cartao>
-          </>
-        }
+        principal={<>{CATEGORIAS.map((x) => cartaoDa(x.categoria, x.icone))}</>}
         lateral={
           <>
             <Cartao
@@ -154,28 +204,28 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
               gap={esp[3]}
               acao={podeEditar ? <Botao titulo="Novo turno" icone="mais" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno' })} /> : null}>
               {plano.turnos.length === 0 ? <Texto suave>Nenhum turno cadastrado.</Texto> : null}
-              {plano.turnos.map((t) => (
-                <View key={t.registroId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+              {plano.turnos.map((tr) => (
+                <View key={tr.registroId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
                   <Icone nome="relogio" cor={c.textoSuave} />
                   <View style={{ flex: 1 }}>
                     <Texto peso="forte">
-                      {diasDoTurno(t.diasSemana)} · {horarioDoTurno(t)}
+                      {diasDoTurno(tr.diasSemana)} · {horarioDoTurno(tr)}
                     </Texto>
                     <Texto suave pequeno>
-                      {t.qtdCuidadores === 1 ? '1 cuidador' : `${t.qtdCuidadores} cuidadores`}
-                      {t.ativo ? '' : ' · desligado'}
+                      {tr.qtdCuidadores === 1 ? '1 cuidador' : `${tr.qtdCuidadores} cuidadores`}
+                      {tr.ativo ? '' : ' · desligado'}
                     </Texto>
                   </View>
-                  {podeEditar ? <Botao titulo="Editar" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno', turno: t })} /> : null}
+                  {podeEditar ? <Botao titulo="Editar" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno', turno: tr })} /> : null}
                 </View>
               ))}
             </Cartao>
             <Cartao titulo="Quem muda o plano">
               <Texto suave>
                 Os profissionais da equipe do paciente, aqui ou no app (é o mesmo plano). O técnico e os cuidadores veem. Cada mudança fica nos Registros (filtro
-                &quot;Plano&quot;), com quem fez e quando.
+                &quot;Plano&quot;) e no histórico de cada item.
               </Texto>
-              {!podeEditar && p.meuPapel !== 'responsavel' ? <Faixa tom="info" texto="Você vê o plano. Para mudar, é preciso ser profissional da equipe deste paciente." /> : null}
+              {!podeEditar ? <Faixa tom="info" texto="Você vê o plano. Para mudar, é preciso ser profissional da equipe deste paciente." /> : null}
             </Cartao>
           </>
         }
@@ -184,24 +234,13 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
         <EditorDeCuidado
           paciente={p}
           edicao={edicao}
+          historico={edicao.cuidado ? (plano.historico.get(edicao.cuidado.registroId) ?? []) : []}
+          estoque={edicao.cuidado ? (plano.estoque.get(edicao.cuidado.registroId) ?? null) : null}
           aoFechar={() => setEdicao(null)}
-          aoSalvar={async () => {
-            setEdicao(null);
-            await carregar();
-          }}
+          aoSalvar={aoSalvar}
         />
       ) : null}
-      {edicao?.tipo === 'turno' ? (
-        <EditorDeTurno
-          paciente={p}
-          turno={edicao.turno ?? null}
-          aoFechar={() => setEdicao(null)}
-          aoSalvar={async () => {
-            setEdicao(null);
-            await carregar();
-          }}
-        />
-      ) : null}
+      {edicao?.tipo === 'turno' ? <EditorDeTurno paciente={p} turno={edicao.turno ?? null} aoFechar={() => setEdicao(null)} aoSalvar={aoSalvar} /> : null}
     </>
   );
 }

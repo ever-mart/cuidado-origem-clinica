@@ -9,6 +9,13 @@
  */
 import { escolherVersaoVigente } from '@/regras/cadastros/versao';
 import { lerFotografiaCuidado, lerFotografiaTurno, type FotografiaCuidado, type FotografiaTurno } from '@/regras/cadastros/fotografia';
+import {
+  ESTOQUE_MINIMO_PADRAO,
+  lerControleDeEstoque,
+  situacaoDoEstoque,
+  type ControleDoMedicamento,
+  type SituacaoDoEstoque,
+} from '@/regras/cuidados/estoque';
 import { descricaoDoEvento } from '@/regras/eventos/descricao';
 import type { TipoEvento } from '@/regras/eventos/tipos';
 import * as Crypto from 'expo-crypto';
@@ -170,8 +177,55 @@ export function montarPlano(eventos: Registro[]): PlanoDeCuidados {
   };
 }
 
-export async function planoDoPaciente(contrato: string): Promise<PlanoDeCuidados> {
-  return montarPlano(await registrosDoPaciente(contrato, { tipos: ['cuidado_salvo', 'turno_salvo'] }));
+/** As versões salvas de um cuidado ou turno, da mais nova para a mais antiga (histórico de alterações). */
+export type VersaoDoPlano = { autor: string; em: string; descricao: string };
+
+/** O plano, o histórico de cada item, o estoque dos medicamentos e o mínimo das Configurações do app. */
+export type PlanoCompleto = PlanoDeCuidados & {
+  historico: Map<string, VersaoDoPlano[]>;
+  estoque: Map<string, SituacaoDoEstoque>;
+  estoqueMinimo: number;
+};
+
+/**
+ * Quanto do estoque foi gasto desde a contagem (mesma regra do app): cada dose dada
+ * (sem correção) desconta "estoque_consumido", ou a "quantidade" dada, ou a dose cadastrada.
+ */
+function consumidoDesde(doses: Registro[], registroId: string, controle: ControleDoMedicamento): number {
+  const corrigidos = new Set(doses.map((d) => d.referencia).filter(Boolean));
+  let total = 0;
+  for (const d of doses) {
+    if (d.tipo !== 'medicamento_administrado' || d.payload.cuidado_id !== registroId || d.ocorridoEm < controle.contagem.em || corrigidos.has(d.id)) continue;
+    const v = typeof d.payload.estoque_consumido === 'number' ? d.payload.estoque_consumido : typeof d.payload.quantidade === 'number' ? d.payload.quantidade : controle.consumoPorDose;
+    total += v;
+  }
+  return total;
+}
+
+export async function planoDoPaciente(contrato: string): Promise<PlanoCompleto> {
+  const cadastros = await registrosDoPaciente(contrato, { tipos: ['cuidado_salvo', 'turno_salvo', 'ajustes_salvos'] });
+  const plano = montarPlano(cadastros);
+
+  const historico = new Map<string, VersaoDoPlano[]>();
+  for (const r of cadastros) {
+    const id = typeof r.payload.registro_id === 'string' ? r.payload.registro_id : null;
+    if (!id) continue;
+    historico.set(id, [...(historico.get(id) ?? []), { autor: r.autor, em: r.ocorridoEm, descricao: r.descricao }]);
+  }
+
+  const ajuste = cadastros.find((r) => r.tipo === 'ajustes_salvos' && typeof r.payload.estoque_minimo === 'number');
+  const estoqueMinimo = ajuste ? (ajuste.payload.estoque_minimo as number) : ESTOQUE_MINIMO_PADRAO;
+
+  const controles = plano.cuidados
+    .map((c) => ({ c, controle: c.categoria === 'medicamento' ? lerControleDeEstoque(c.dados) : null }))
+    .filter((x): x is { c: CuidadoDoPlano; controle: ControleDoMedicamento } => x.controle !== null);
+  const estoque = new Map<string, SituacaoDoEstoque>();
+  if (controles.length) {
+    const desde = controles.reduce((m, x) => (x.controle.contagem.em < m ? x.controle.contagem.em : m), controles[0].controle.contagem.em);
+    const doses = await registrosDoPaciente(contrato, { desde: new Date(desde), tipos: ['medicamento_administrado'] });
+    for (const { c, controle } of controles) estoque.set(c.registroId, situacaoDoEstoque(controle, consumidoDesde(doses, c.registroId, controle), estoqueMinimo));
+  }
+  return { ...plano, historico, estoque, estoqueMinimo };
 }
 
 // ---------------------------------------------------------------- gravar no plano
