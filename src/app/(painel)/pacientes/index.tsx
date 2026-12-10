@@ -24,6 +24,7 @@ import { Texto } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
 import {
   conviteNaoAceito,
+  encerradoPorRescisao,
   idade,
   listarPacientes,
   nomeDoPaciente,
@@ -36,11 +37,13 @@ import {
 import { ComClinica } from '@/sessao/guarda';
 import { esp } from '@/tema/tokens';
 
-type Filtro = 'todos' | 'ativos' | 'aguardando' | 'nao_aceitos' | 'aviso';
-const FILTROS: Filtro[] = ['todos', 'ativos', 'aguardando', 'nao_aceitos', 'aviso'];
+type Filtro = 'todos' | 'ativos' | 'aguardando' | 'nao_aceitos' | 'aviso' | 'encerrados';
+const FILTROS: Filtro[] = ['todos', 'ativos', 'aguardando', 'nao_aceitos', 'aviso', 'encerrados'];
 
+// "Todos" não inclui os encerrados pela rescisão (ficam no filtro próprio, só leitura).
 const passa = (p: Paciente, f: Filtro) =>
-  f === 'todos' ||
+  (f === 'todos' && !encerradoPorRescisao(p)) ||
+  (f === 'encerrados' && encerradoPorRescisao(p)) ||
   (f === 'ativos' && p.estado === 'ativo') ||
   (f === 'aviso' && p.estado === 'em_aviso') ||
   (f === 'aguardando' && p.estado.startsWith('aguardando') && !conviteNaoAceito(p)) ||
@@ -57,7 +60,13 @@ function NomeComAvatar({ p }: { p: Paciente }) {
           {nomeDoPaciente(p)}
         </Texto>
         <Texto suave pequeno>
-          {p.nome ? (idade(p.nascimento) ?? '—') : pedidoRecusado(p) ? 'Pedido recusado pelo titular' : 'Pedido ao titular'}
+          {encerradoPorRescisao(p)
+            ? `Contrato encerrado em ${dataCurta(p.fimEm)}`
+            : p.nome
+              ? (idade(p.nascimento) ?? '—')
+              : pedidoRecusado(p)
+                ? 'Pedido recusado pelo titular'
+                : 'Pedido ao titular'}
         </Texto>
       </View>
     </View>
@@ -111,6 +120,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
               { rotulo: 'Aguardando', valor: 'aguardando' as const, contagem: conta('aguardando') },
               { rotulo: 'Não aceitos', valor: 'nao_aceitos' as const, contagem: conta('nao_aceitos') },
               { rotulo: 'Aviso prévio', valor: 'aviso' as const, contagem: conta('aviso') },
+              { rotulo: 'Encerrados', valor: 'encerrados' as const, contagem: conta('encerrados') },
             ]}
             valor={filtro}
             aoEscolher={setFiltro}

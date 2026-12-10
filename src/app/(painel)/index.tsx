@@ -67,6 +67,10 @@ function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, c
       itens.push({ tom: 'atencao', icone: 'paciente', titulo: `${nomeDoPaciente(p)}: o familiar indicado não aceitou`, detalhe: `${p.familiar.nome} · ${p.familiar.situacao === 'recusado' ? 'recusou o convite' : 'o convite venceu'}. Convide de novo ou indique outra pessoa.`, acao: clinica.administrativo ? { titulo: 'Abrir', ir: irPaciente(p) } : undefined });
     else if (p.estado === 'aguardando_familiar')
       itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: aguardando o familiar indicado`, detalhe: `O contrato começa quando ${p.familiar?.nome ?? 'o familiar'} aceitar o convite no app.`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
+    else if (p.estado === 'em_aviso' && p.rescisao?.lado === 'familia')
+      itens.push({ tom: 'atencao', icone: 'alerta', titulo: `${nomeDoPaciente(p)}: a família pediu a rescisão`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias). A equipe continua cuidando até lá.`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
+    else if (p.estado === 'em_aviso')
+      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: em aviso prévio`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias).${p.rescisao?.caminho ? '' : ' O familiar indicado ainda não escolheu como continuar.'}`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
     else if (p.estado === 'aguardando_titular')
       itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: aguardando o titular`, detalhe: 'O pedido de contrato está no app do titular da família.', acao: { titulo: 'Abrir', ir: irPaciente(p) } });
   }

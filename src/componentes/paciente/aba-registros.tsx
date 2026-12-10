@@ -26,7 +26,7 @@ import { GRUPOS_DE_REGISTRO, registrosDoGrupo, type Registro } from '@/servidor/
 import { useCores } from '@/tema/tema';
 import { corDoTom, esp, type Tom } from '@/tema/tokens';
 
-type Periodo = 'hoje' | '7' | '30' | '90';
+type Periodo = 'hoje' | '7' | '30' | '90' | 'tudo';
 const PERIODOS: { rotulo: string; valor: Periodo }[] = [
   { rotulo: 'Hoje', valor: 'hoje' },
   { rotulo: '7 dias', valor: '7' },
@@ -34,7 +34,8 @@ const PERIODOS: { rotulo: string; valor: Periodo }[] = [
   { rotulo: '90 dias', valor: '90' },
 ];
 
-function desdeDo(p: Periodo): Date {
+function desdeDo(p: Periodo): Date | null {
+  if (p === 'tudo') return null;
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   if (p !== 'hoje') d.setDate(d.getDate() - (Number(p) - 1));
@@ -58,10 +59,11 @@ const quando = (iso: string) => {
   return d.toDateString() === hoje.toDateString() ? `hoje, ${hora}` : `${d.toLocaleDateString('pt-BR')}, ${hora}`;
 };
 
-export function AbaRegistros({ contrato }: { contrato: string }) {
+/** `encerrado`: contrato terminado pela rescisão — o servidor devolve só o período do contrato. */
+export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerrado?: boolean }) {
   const c = useCores();
   const [grupo, setGrupo] = useState('todos');
-  const [periodo, setPeriodo] = useState<Periodo>('7');
+  const [periodo, setPeriodo] = useState<Periodo>(encerrado ? 'tudo' : '7');
   const [pessoa, setPessoa] = useState('');
   const [lista, setLista] = useState<Registro[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -91,7 +93,13 @@ export function AbaRegistros({ contrato }: { contrato: string }) {
     <Cartao titulo="Registros" gap={esp[4]}>
       <Filtros opcoes={GRUPOS_DE_REGISTRO.map((g) => ({ rotulo: g.rotulo, valor: g.valor }))} valor={grupo} aoEscolher={setGrupo} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3], alignItems: 'center', justifyContent: 'space-between' }}>
-        <Filtros opcoes={PERIODOS} valor={periodo} aoEscolher={setPeriodo} />
+        {encerrado ? (
+          <Texto suave pequeno>
+            Todo o período do contrato
+          </Texto>
+        ) : (
+          <Filtros opcoes={PERIODOS} valor={periodo} aoEscolher={setPeriodo} />
+        )}
         <View style={{ minWidth: 220, flexGrow: 1, maxWidth: 320 }}>
           <Campo icone="busca" placeholder="Filtrar por pessoa da equipe" value={pessoa} onChangeText={setPessoa} />
         </View>
