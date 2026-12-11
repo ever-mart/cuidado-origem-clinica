@@ -3,7 +3,7 @@
  *
  * O banco manda um aviso pelo canal ao vivo do Supabase (Realtime, broadcast)
  * a cada registro novo, num canal por contrato: "clinica-registros:<contrato>"
- * (migração 20270103120000_clinicas_painel_ao_vivo.sql do Cuidado em Dia). O
+ * (migração 20270105120000_clinicas_painel_ao_vivo.sql do Cuidado em Dia). O
  * aviso leva só o id do contrato; o painel então busca a novidade pelas funções
  * de sempre. Quem pode ouvir cada canal é o banco que decide (técnico ou equipe
  * do paciente — a mesma regra de ver os registros).

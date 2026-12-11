@@ -438,7 +438,7 @@ O que o banco precisa garantir:
 1. **Aviso na hora a cada registro novo.** Ao gravar uma linha em `eventos`, o banco avisa os
    navegadores abertos, por um canal por contrato (`clinica-registros:<contrato>`), em poucos
    segundos. Hoje: Supabase Realtime, modo *broadcast*, enviado por um gatilho no banco
-   (`eventos_avisar_painel_da_clinica`, migração `20270103120000_clinicas_painel_ao_vivo.sql` do
+   (`eventos_avisar_painel_da_clinica`, migração `20270105120000_clinicas_painel_ao_vivo.sql` do
    Cuidado em Dia). O app usa o mesmo canal ao vivo, em outro modo (*postgres_changes* na tabela
    `eventos`, migração `20261118120000_tempo_real.sql`).
 2. **Permissão no próprio canal.** Só ouve o canal de um contrato quem pode ver os registros desse
