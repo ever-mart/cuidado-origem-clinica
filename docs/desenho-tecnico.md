@@ -597,5 +597,5 @@ create table public.organizacao_dominios (
 
 ### Pendências
 
-- D9: domínio próprio entra em qual faixa de preço?
-- D10: quem configura o DNS (a clínica, com guia passo a passo, ou a Nexxiva, com acesso dado pela clínica)?
+- D10: domínio próprio entra em qual faixa de preço?
+- D11: quem configura o DNS (a clínica, com guia passo a passo, ou a Nexxiva, com acesso dado pela clínica)?
