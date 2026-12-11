@@ -9,7 +9,9 @@
 import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 
-const CHAVE = 'cuidado-origem-clinica.aparelho';
+import { chaveDoNavegador } from '@/servidor/ambiente';
+
+const CHAVE = chaveDoNavegador('cuidado-origem-clinica.aparelho');
 
 export type DadosDoAparelho = { codigo: string; tipo: 'painel'; modelo: string; versao: string };
 

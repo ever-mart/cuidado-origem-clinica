@@ -12,16 +12,15 @@ O painel não usa SQLite no navegador: **não** precisa dos cabeçalhos COEP/COO
 
 ## 1. Gerar o pacote (a cada versão nova)
 
-1. Conferir `F:\nexxiva\cuidado-origem-clinica\.env`: para a produção,
-   `EXPO_PUBLIC_SUPABASE_URL=https://dukqjhbfwezdzpfstudg.supabase.co` e a chave pública da produção
-   (ver `F:\nexxiva\cuidado-origem-clinica\.env.example`).
-2. No **PowerShell** (o `tar` do Git Bash não serve):
-   ```
-   cd F:\nexxiva\cuidado-origem-clinica
-   npx expo export --platform web --clear
-   node scripts\empacotar-web.mjs "G:\Meu Drive\Nexxiva\cuidado-origem-clinica-web.zip"
-   ```
-3. Antes de enviar, conferir no pacote que o endereço é o da produção (o Claude faz essa conferência).
+No **PowerShell** (o `tar` do Git Bash não serve):
+```
+cd F:\nexxiva\cuidado-origem-clinica
+node scripts\gerar-web.mjs producao
+```
+O script lê `F:\nexxiva\cuidado-origem-clinica\.env.production`, exporta, confere que o pacote tem o banco da
+produção (e não o de testes) e grava `G:\Meu Drive\Nexxiva\cuidado-origem-clinica-web.zip`.
+
+O ambiente de testes (`/aplicativos/dev/clinica`) está em [`publicar-web-dev.md`](publicar-web-dev.md).
 
 ## 2. Amplify do painel (primeira vez)
 

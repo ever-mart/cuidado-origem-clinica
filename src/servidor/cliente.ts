@@ -7,11 +7,12 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { chaveDoNavegador } from '@/servidor/ambiente';
+
+export { EM_DESENVOLVIMENTO } from '@/servidor/ambiente';
+
 const URL_SERVIDOR = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const CHAVE_PUBLICA = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
-
-/** O banco de desenvolvimento (mostra a faixa "Desenvolvimento" no topo). */
-export const EM_DESENVOLVIMENTO = URL_SERVIDOR.includes('gcgqozvtnazefrzmwpvo');
 
 let cliente: SupabaseClient | null = null;
 
@@ -20,7 +21,7 @@ export function servidor(): SupabaseClient {
     throw new Error('Servidor não configurado (arquivo .env, ver .env.example).');
   }
   cliente ??= createClient(URL_SERVIDOR, CHAVE_PUBLICA, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'cuidado-origem-clinica' },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: chaveDoNavegador('cuidado-origem-clinica') },
   });
   return cliente;
 }

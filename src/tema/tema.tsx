@@ -8,12 +8,13 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { chaveDoNavegador } from '@/servidor/ambiente';
 import { PALETAS, type Cores, type NomeDaPaleta } from '@/tema/tokens';
 
 export type PreferenciaDeTema = 'sistema' | 'claro' | 'escuro';
 
-const CHAVE_APARENCIA = 'cuidado-origem-clinica.tema';
-const CHAVE_PALETA = 'cuidado-origem-clinica.paleta';
+const CHAVE_APARENCIA = chaveDoNavegador('cuidado-origem-clinica.tema');
+const CHAVE_PALETA = chaveDoNavegador('cuidado-origem-clinica.paleta');
 
 type Estado = {
   cores: Cores;

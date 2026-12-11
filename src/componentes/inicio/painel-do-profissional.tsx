@@ -24,6 +24,7 @@ import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { DuasColunas } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { NOMES_CATEGORIAS } from '@/regras/cuidados/tipos';
+import { chaveDoNavegador } from '@/servidor/ambiente';
 import {
   calcularIndicadores,
   carregarPacientesDoProfissional,
@@ -67,7 +68,7 @@ function diaEHora(d: Date): string {
 
 // ---------------------------------------------------------------- último acesso
 
-const CHAVE_ACESSO = 'cuidado-origem-clinica:ultimo-acesso-inicio';
+const CHAVE_ACESSO = chaveDoNavegador('cuidado-origem-clinica:ultimo-acesso-inicio');
 
 /**
  * O "último acesso" vale para toda a visita: na primeira abertura do Início

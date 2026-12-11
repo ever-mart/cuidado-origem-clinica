@@ -10,11 +10,12 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { chaveDoNavegador } from '@/servidor/ambiente';
 import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
 import { minhasClinicas, sessaoAindaVale, type MinhaClinica } from '@/servidor/clinica';
 
-const CHAVE_CLINICA = 'cuidado-origem-clinica.clinica';
+const CHAVE_CLINICA = chaveDoNavegador('cuidado-origem-clinica.clinica');
 
 type Estado = {
   /** undefined = ainda carregando. */
