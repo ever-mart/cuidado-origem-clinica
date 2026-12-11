@@ -543,3 +543,59 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
    - Já existe: o painel não mostra nenhum dado da pessoa. Cria um **pedido de contrato** que o
      titular (ou, sem titular, os Responsáveis) aprova no app. Aprovado, segue o fluxo da seção 6.1.
    - As buscas por CPF da clínica entram no limite de buscas, como `buscas_cpf` já faz para contas.
+
+---
+
+## 14. Domínio próprio da clínica (proposta, 11/12/2026)
+
+A clínica pode acessar o painel pelo domínio dela (por exemplo, `painel.clinicax.com.br`) sem
+cópia da aplicação: o mesmo site atende todos os domínios, e o painel reconhece a clínica pelo
+endereço.
+
+### Hospedagem
+
+| Fase | Como | Limite |
+|---|---|---|
+| Piloto e primeiras clínicas | Domínio personalizado no próprio app do Amplify; a clínica cria um CNAME | 5 domínios por app (cota ajustável com pedido à AWS) |
+| Escala | CloudFront SaaS Manager: uma distribuição multi-tenant na frente do mesmo painel; cada clínica é um tenant com o domínio dela e certificado ACM emitido, validado e renovado automaticamente | Pensado para muitos domínios |
+
+- Recomendar **subdomínio** (`painel.` ou `cuidado.`), que funciona com CNAME simples em qualquer
+  provedor de DNS; o domínio principal da clínica continua no site institucional dela.
+
+### Banco (migração no `cuidado-em-dia`)
+
+```sql
+create table public.organizacao_dominios (
+  dominio         text primary key check (dominio ~ '^[a-z0-9.-]+\.[a-z]{2,}$'),
+  organizacao_id  uuid not null references public.organizacoes (id) on delete cascade,
+  situacao        text not null default 'pendente' check (situacao in ('pendente', 'ativo', 'erro')),
+  criado_em       timestamptz not null default now()
+);
+```
+
+- Cadastro e situação pelo Nexxiva Console (`console_dominio_clinica`).
+- Função pública `clinica_do_dominio(p_dominio)` devolve só o nome e o logo da clínica, para a tela
+  de entrada (nada além disso antes do login).
+
+### Painel
+
+- Na abertura, lê o endereço (`window.location.hostname`): domínio de clínica → tela de entrada com
+  nome e logo da clínica, e a sessão fica presa a ela (quem trabalha em duas clínicas usa o endereço
+  de cada uma ou o endereço geral da Nexxiva).
+- Endereço geral (`nexxiva.com.br/aplicativos/web/clinica`) continua funcionando para todos.
+
+### Liberação de endereços
+
+- A função `contas` só aceita origens autorizadas (CORS): passa a aceitar também os domínios
+  `ativo` de `organizacao_dominios`.
+- Supabase Auth: incluir cada domínio na lista de URLs de redirecionamento, se o painel usar links
+  por e-mail.
+
+### Produto
+
+- Domínio próprio como recurso das faixas maiores do plano da clínica (a decidir junto com os preços).
+
+### Pendências
+
+- D9: domínio próprio entra em qual faixa de preço?
+- D10: quem configura o DNS (a clínica, com guia passo a passo, ou a Nexxiva, com acesso dado pela clínica)?
