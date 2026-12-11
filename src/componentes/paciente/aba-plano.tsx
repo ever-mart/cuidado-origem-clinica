@@ -32,6 +32,7 @@ import { descreverEstoque } from '@/regras/cuidados/estoque';
 import type { CategoriaCuidado } from '@/regras/cuidados/tipos';
 import { NOMES_DIAS, normalizarDias, type DiaSemana } from '@/regras/turnos/horario';
 import { t } from '@/textos';
+import { useAoVivo } from '@/servidor/ao-vivo';
 import { planoDoPaciente, type CuidadoDoPlano, type PlanoCompleto, type TurnoDoPlano } from '@/servidor/paciente-clinico';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
@@ -114,6 +115,10 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
       void carregar();
     }, [carregar])
   );
+  // Ao vivo: o plano muda quando alguém salva um cuidado ou turno no app. Não recarrega com o editor aberto.
+  useAoVivo([p.contrato], () => {
+    if (!edicao) void carregar();
+  });
 
   if (!plano) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Cartao>;
 

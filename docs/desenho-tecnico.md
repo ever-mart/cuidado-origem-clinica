@@ -399,6 +399,7 @@ própria de guarda, a definir com apoio jurídico (D8).
 
 - Pessoas, equipe e contratos: funções RPC novas (`painel_resumo`, `painel_pessoa`, `painel_equipe`).
 - Registros: leitura de `eventos` pela mesma política do app (o profissional tem vínculo).
+- Atualização ao vivo, sem recarregar a página: ver 8.5.
 - A **projeção dos eventos** (agenda do dia, doses atrasadas, plano de cuidados vigente) é feita
   com as regras puras do app (`src/regras/` do Cuidado em Dia, que não importam Expo nem React Native),
   usadas por uma versão fixada (ver D2). Assim o painel calcula "medicação atrasada" exatamente como
@@ -425,6 +426,33 @@ própria de guarda, a definir com apoio jurídico (D8).
   (`cuidado_salvo`, `turno_salvo`) pela função `enviar_eventos` que já existe, com o mesmo formato
   de `payload` do app. O formato vem das regras compartilhadas (D2), para não divergir.
 - Todo o resto (convites, equipe, contratos) por funções RPC novas.
+
+### 8.5 Atualização ao vivo (pré-requisito do banco)
+
+O painel se atualiza sozinho quando o cuidador registra algo no app, sem recarregar a página
+(pedido de 11/12/2026). Isso é um **pré-requisito do banco de dados**: se um dia o Supabase for
+trocado, o banco novo (ou um serviço junto dele) precisa oferecer o mesmo recurso.
+
+O que o banco precisa garantir:
+
+1. **Aviso na hora a cada registro novo.** Ao gravar uma linha em `eventos`, o banco avisa os
+   navegadores abertos, por um canal por contrato (`clinica-registros:<contrato>`), em poucos
+   segundos. Hoje: Supabase Realtime, modo *broadcast*, enviado por um gatilho no banco
+   (`eventos_avisar_painel_da_clinica`, migração `20270103120000_clinicas_painel_ao_vivo.sql` do
+   Cuidado em Dia). O app usa o mesmo canal ao vivo, em outro modo (*postgres_changes* na tabela
+   `eventos`, migração `20261118120000_tempo_real.sql`).
+2. **Permissão no próprio canal.** Só ouve o canal de um contrato quem pode ver os registros desse
+   paciente no painel (técnico ou equipe do paciente; o administrativo não, D3), com o navegador não
+   desconectado. A regra fica no banco (`clinica_posso_ouvir_registros`, política em
+   `realtime.messages`), nunca só no navegador.
+3. **Aviso sem dado de saúde.** O aviso leva só o id do contrato. O navegador busca a novidade pelas
+   funções de sempre (`clinica_registros` etc.), que conferem a permissão de novo.
+4. **O registro nunca falha por causa do aviso.** Se o aviso não sair, o registro é gravado do mesmo
+   jeito.
+
+No painel (`src/servidor/ao-vivo.ts`): as telas Registros e Plano do paciente e o painel do
+profissional ouvem os canais dos seus contratos enquanto estão abertas. Para nada se perder se a
+conexão cair, a tela também busca de novo ao voltar para a aba do navegador e ao reconectar o canal.
 
 ---
 

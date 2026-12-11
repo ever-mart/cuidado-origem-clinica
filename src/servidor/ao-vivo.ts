@@ -1,0 +1,82 @@
+/**
+ * ao-vivo.ts — o painel se atualiza sozinho quando o cuidador registra algo no app.
+ *
+ * O banco manda um aviso pelo canal ao vivo do Supabase (Realtime, broadcast)
+ * a cada registro novo, num canal por contrato: "clinica-registros:<contrato>"
+ * (migração 20270103120000_clinicas_painel_ao_vivo.sql do Cuidado em Dia). O
+ * aviso leva só o id do contrato; o painel então busca a novidade pelas funções
+ * de sempre. Quem pode ouvir cada canal é o banco que decide (técnico ou equipe
+ * do paciente — a mesma regra de ver os registros).
+ *
+ * Segurança extra, para nada se perder se a conexão cair: ao voltar para a aba
+ * do navegador e ao reconectar o canal, a tela também busca de novo.
+ */
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+
+import { servidor } from '@/servidor/cliente';
+
+/** O app manda os registros em lote: espera um pouco e busca uma vez só. */
+const ESPERA_MS = 1500;
+
+/**
+ * Chama `aoMudar` quando chega registro novo de algum dos contratos (enquanto a
+ * tela está aberta), quando a aba do navegador volta a ficar visível e quando o
+ * canal reconecta. A lista vazia não abre canal nenhum.
+ */
+export function useAoVivo(contratos: string[], aoMudar: () => void) {
+  const ultimo = useRef(aoMudar);
+  useEffect(() => {
+    ultimo.current = aoMudar;
+  }, [aoMudar]);
+  const chave = [...new Set(contratos.filter(Boolean))].sort().join(',');
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!chave) return;
+      let ativo = true;
+      let espera: ReturnType<typeof setTimeout> | null = null;
+      const avisar = () => {
+        if (espera) clearTimeout(espera);
+        espera = setTimeout(() => ativo && ultimo.current(), ESPERA_MS);
+      };
+
+      const canais: RealtimeChannel[] = [];
+      const cliente = servidor();
+      void (async () => {
+        try {
+          await cliente.realtime.setAuth();
+        } catch {
+          // Sem o token o canal privado recusa; a busca ao voltar à aba continua valendo.
+        }
+        if (!ativo) return;
+        for (const contrato of chave.split(',')) {
+          let jaConectou = false;
+          const canal = cliente
+            .channel(`clinica-registros:${contrato}`, { config: { private: true } })
+            .on('broadcast', { event: 'registro' }, avisar)
+            .subscribe((estado) => {
+              if (estado !== 'SUBSCRIBED') return;
+              // Reconectou depois de cair: pode ter perdido avisos.
+              if (jaConectou) avisar();
+              jaConectou = true;
+            });
+          canais.push(canal);
+        }
+      })();
+
+      const aoVoltar = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') avisar();
+      };
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', aoVoltar);
+
+      return () => {
+        ativo = false;
+        if (espera) clearTimeout(espera);
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', aoVoltar);
+        for (const canal of canais) void cliente.removeChannel(canal);
+      };
+    }, [chave])
+  );
+}

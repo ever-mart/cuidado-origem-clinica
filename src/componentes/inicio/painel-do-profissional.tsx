@@ -11,7 +11,7 @@
  *  12 Desde o seu último acesso.
  */
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { Faixa } from '@/componentes/ui/avisos';
@@ -24,6 +24,7 @@ import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { DuasColunas } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { NOMES_CATEGORIAS } from '@/regras/cuidados/tipos';
+import { useAoVivo } from '@/servidor/ao-vivo';
 import { chaveDoNavegador } from '@/servidor/ambiente';
 import {
   calcularIndicadores,
@@ -236,18 +237,29 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
   );
   const chave = meus.map((p) => p.contrato).join(',');
 
+  // Cada busca ganha um número; só a mais recente vale (a tela pode ter mudado no meio).
+  const busca = useRef(0);
+  const carregar = useCallback(() => {
+    const n = ++busca.current;
+    carregarPacientesDoProfissional(meus, eu).then(
+      (d) => n === busca.current && (setDados(d), setErro(null)),
+      (e: unknown) => n === busca.current && setErro(e instanceof Error ? e.message : String(e))
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave, eu]);
+
   useFocusEffect(
     useCallback(() => {
-      let vivo = true;
-      carregarPacientesDoProfissional(meus, eu).then(
-        (d) => vivo && (setDados(d), setErro(null)),
-        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
-      );
+      carregar();
       return () => {
-        vivo = false;
+        busca.current++;
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chave, eu])
+    }, [carregar])
+  );
+  // Ao vivo: registro novo de qualquer um dos meus pacientes atualiza os indicadores.
+  useAoVivo(
+    meus.map((p) => p.contrato),
+    carregar
   );
 
   const ind = useMemo(() => (dados ? calcularIndicadores(dados, periodo, new Date(), eu, acesso) : null), [dados, periodo, eu, acesso]);

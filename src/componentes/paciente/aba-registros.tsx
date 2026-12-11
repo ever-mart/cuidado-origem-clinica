@@ -6,7 +6,8 @@
  * equipe. O técnico vê os registros de todos os pacientes; quem é da equipe vê
  * os do paciente; o administrativo não vê (D3). Registros não se apagam:
  * correções entram como adendo (no app). Clicar num registro abre os detalhes,
- * só de leitura (detalhe-do-registro.tsx).
+ * só de leitura (detalhe-do-registro.tsx). A lista se atualiza sozinha quando
+ * chega registro novo (ao-vivo.ts).
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -22,6 +23,7 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { Texto } from '@/componentes/ui/texto';
 import { NOMES_TIPOS_EVENTO } from '@/regras/eventos/tipos';
+import { useAoVivo } from '@/servidor/ao-vivo';
 import { GRUPOS_DE_REGISTRO, registrosDoGrupo, type Registro } from '@/servidor/paciente-clinico';
 import { useCores } from '@/tema/tema';
 import { corDoTom, esp, type Tom } from '@/tema/tokens';
@@ -69,8 +71,9 @@ export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerr
   const [erro, setErro] = useState<string | null>(null);
   const [aberto, setAberto] = useState<Registro | null>(null);
 
-  const carregar = useCallback(async () => {
-    setLista(null);
+  /** `silencioso`: atualização ao vivo — mantém a lista na tela enquanto busca. */
+  const carregar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setLista(null);
     try {
       setLista(await registrosDoGrupo(contrato, GRUPOS_DE_REGISTRO.find((g) => g.valor === grupo) ?? GRUPOS_DE_REGISTRO[0], desdeDo(periodo)));
       setErro(null);
@@ -84,6 +87,7 @@ export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerr
       void carregar();
     }, [carregar])
   );
+  useAoVivo([contrato], () => void carregar(true));
 
   const termo = pessoa.trim().toLowerCase();
   const visiveis = (lista ?? []).filter((r) => !termo || r.autor.toLowerCase().includes(termo));
