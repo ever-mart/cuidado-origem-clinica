@@ -1,0 +1,33 @@
+# Build do Amplify LIGADO AO GITHUB — só o ambiente de testes
+# (nexxiva.com.br/aplicativos/dev/clinica, app do Amplify "cuidado-origem-clinica-dev",
+# branch "desenvolvimento"). A produção continua com envio manual do .zip e não usa este arquivo.
+#
+# Variáveis no Amplify (Hosting → Environment variables):
+#   EXPO_PUBLIC_SUPABASE_URL              https://gcgqozvtnazefrzmwpvo.supabase.co
+#   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY  chave pública do Supabase de desenvolvimento
+#   GITHUB_TOKEN_CUIDADO_EM_DIA           token do GitHub só de leitura do repositório
+#                                         ever-mart/cuidado-em-dia (o submódulo vendor/ é privado)
+#
+# O ambiente "desenvolvimento" está fixo aqui de propósito: o script confere que o pacote tem
+# o banco de testes e para se encontrar o da produção.
+# Passo a passo: docs/publicar-web-dev.md
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm install 22
+        - nvm use 22
+        - node -v
+        - git -c url."https://x-access-token:${GITHUB_TOKEN_CUIDADO_EM_DIA}@github.com/".insteadOf="https://github.com/" submodule update --init --depth 1 vendor/cuidado-em-dia
+        - npm ci
+    build:
+      commands:
+        - node scripts/gerar-web.mjs desenvolvimento --pasta
+  artifacts:
+    baseDirectory: .pacote-web
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*

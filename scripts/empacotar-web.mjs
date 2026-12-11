@@ -28,7 +28,9 @@ const { ambienteAtual } = createRequire(import.meta.url)('./ambientes.cjs');
 const ambiente = ambienteAtual();
 const base = ambiente.base.replace(/^\/+|\/+$/g, '');
 const dist = join(raiz, 'dist');
-const saida = resolve(process.argv[2] ?? join(raiz, '..', ambiente.zip));
+// --pasta: só monta .pacote-web/ (build do Amplify ligado ao GitHub), sem .zip.
+const soPasta = process.argv[2] === '--pasta';
+const saida = resolve(soPasta ? '.' : (process.argv[2] ?? join(raiz, '..', ambiente.zip)));
 
 if (!existsSync(join(dist, 'index.html'))) {
   console.error('Falta a pasta dist. Rode antes: npx expo export --platform web');
@@ -40,6 +42,11 @@ rmSync(pacote, { recursive: true, force: true });
 const destino = base ? join(pacote, ...base.split('/')) : pacote;
 mkdirSync(destino, { recursive: true });
 cpSync(dist, destino, { recursive: true });
+
+if (soPasta) {
+  console.log(`Pronto: ${pacote} (conteúdo em /${base}/)`);
+  process.exit(0);
+}
 
 rmSync(saida, { force: true });
 const primeiraPasta = base ? base.split('/')[0] : '.';

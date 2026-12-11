@@ -26,29 +26,39 @@ const require = createRequire(import.meta.url);
 const { AMBIENTES } = require('./ambientes.cjs');
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const nome = process.argv[2];
+const argumentos = process.argv.slice(2);
+// --pasta: em vez do .zip, deixa o pacote em .pacote-web/ (é o que o build do Amplify publica).
+const soPasta = argumentos.includes('--pasta');
+const [nome, saidaPedida] = argumentos.filter((a) => a !== '--pasta');
 if (!AMBIENTES[nome]) {
-  console.error(`Uso: node scripts/gerar-web.mjs <${Object.keys(AMBIENTES).join('|')}> [saida.zip]`);
+  console.error(`Uso: node scripts/gerar-web.mjs <${Object.keys(AMBIENTES).join('|')}> [saida.zip | --pasta]`);
   process.exit(1);
 }
 const ambiente = AMBIENTES[nome];
 const pastaPadrao = 'G:\\Meu Drive\\Nexxiva';
-const saida = process.argv[3] ?? (existsSync(pastaPadrao) ? join(pastaPadrao, ambiente.zip) : join(raiz, '..', ambiente.zip));
+const saida = saidaPedida ?? (existsSync(pastaPadrao) ? join(pastaPadrao, ambiente.zip) : join(raiz, '..', ambiente.zip));
 
-// 1. .env do ambiente
+// 1. .env do ambiente. Sem o arquivo (build do Amplify), usa as variáveis do
+//    próprio processo (Amplify → Hosting → Environment variables).
 const arquivoEnv = join(raiz, ambiente.arquivoEnv);
-if (!existsSync(arquivoEnv)) {
+const valores = {};
+let origemDosValores = ambiente.arquivoEnv;
+if (existsSync(arquivoEnv)) {
+  for (const linha of readFileSync(arquivoEnv, 'utf8').split(/\r?\n/)) {
+    const m = linha.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m) valores[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+} else if (process.env.EXPO_PUBLIC_SUPABASE_URL) {
+  origemDosValores = 'variáveis de ambiente';
+  valores.EXPO_PUBLIC_SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  valores.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+} else {
   console.error(`Falta ${ambiente.arquivoEnv} (modelo em .env.example).`);
   process.exit(1);
 }
-const valores = {};
-for (const linha of readFileSync(arquivoEnv, 'utf8').split(/\r?\n/)) {
-  const m = linha.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-  if (m) valores[m[1]] = m[2].replace(/^["']|["']$/g, '');
-}
 const url = valores.EXPO_PUBLIC_SUPABASE_URL ?? '';
 if (!url.includes(ambiente.projetoSupabase) || !valores.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
-  console.error(`${ambiente.arquivoEnv} não aponta para o Supabase ${ambiente.projetoSupabase} ou está sem a chave pública.`);
+  console.error(`${origemDosValores}: não aponta para o Supabase ${ambiente.projetoSupabase} ou está sem a chave pública.`);
   process.exit(1);
 }
 
@@ -86,7 +96,7 @@ if (problemas.length) {
 console.log(`Conferido: Supabase ${ambiente.projetoSupabase} e endereço ${ambiente.base}/.`);
 
 // 4. Empacotar
-execFileSync(process.execPath, [join(raiz, 'scripts', 'empacotar-web.mjs'), saida], {
+execFileSync(process.execPath, [join(raiz, 'scripts', 'empacotar-web.mjs'), soPasta ? '--pasta' : saida], {
   cwd: raiz,
   env: { ...process.env, CLINICA_AMBIENTE: nome },
   stdio: 'inherit',
