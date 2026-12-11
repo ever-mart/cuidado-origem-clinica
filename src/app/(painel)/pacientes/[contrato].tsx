@@ -1,7 +1,7 @@
 /**
  * pacientes/[contrato].tsx — página do paciente.
  *
- * Abas: Registros e Plano de cuidados (etapa 5: técnico e equipe do paciente;
+ * Abas: Registros, Plano de cuidados e Chat (o mesmo Chat do app) (etapa 5: técnico e equipe do paciente;
  * o administrativo não vê registros), Equipe (o técnico monta), Família (só o
  * administrativo vê a família e convida) e Contrato (situação, andamento e ações
  * do administrativo).
@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
+import { AbaChat } from '@/componentes/paciente/aba-chat';
 import { AbaContatos } from '@/componentes/paciente/aba-contatos';
 import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
 import { AbaPlano } from '@/componentes/paciente/aba-plano';
@@ -46,7 +47,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe' | 'contatos';
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe' | 'contatos' | 'chat';
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -395,9 +396,14 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const encerrado = encerradoPorRescisao(p);
   // Etapa 6: depois do fim, só Registros (do período, só leitura) e Contrato.
   const abas: { rotulo: string; valor: Aba }[] = encerrado
-    ? [...(p.vejoRegistros ? [{ rotulo: 'Registros', valor: 'registros' as const }] : []), { rotulo: 'Contrato', valor: 'contrato' as const }]
+    ? [
+        ...(p.vejoRegistros ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Chat', valor: 'chat' as const }] : []),
+        { rotulo: 'Contrato', valor: 'contrato' as const },
+      ]
     : [
-    ...(p.vejoRegistros ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Plano de cuidados', valor: 'plano' as const }] : []),
+    ...(p.vejoRegistros
+      ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Plano de cuidados', valor: 'plano' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
+      : []),
     ...(comecou ? [{ rotulo: 'Equipe', valor: 'equipe' as const }, { rotulo: 'Contatos', valor: 'contatos' as const }] : []),
     ...(clinica.tecnico || adm ? [{ rotulo: 'Família', valor: 'familia' as const }] : []),
     { rotulo: 'Contrato', valor: 'contrato' as const },
@@ -439,6 +445,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         <AbaPlano p={p} />
       ) : abaAtual === 'equipe' ? (
         <AbaEquipe p={p} clinica={clinica.id} />
+      ) : abaAtual === 'chat' ? (
+        <AbaChat contrato={p.contrato} />
       ) : abaAtual === 'contatos' ? (
         <AbaContatos p={p} />
       ) : abaAtual === 'familia' ? (

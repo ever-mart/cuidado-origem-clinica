@@ -2,13 +2,14 @@
  * (painel)/_layout.tsx — telas com login, dentro da Moldura (menu lateral e
  * barra superior). O menu mostra só o que a função da pessoa pode usar.
  */
-import { Redirect, router, Slot } from 'expo-router';
+import { Redirect, router, Slot, type Href } from 'expo-router';
 
 import { TelaSenhaInicial } from '@/componentes/senha-inicial';
 import { ClinicaNoMenu, Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Esqueleto } from '@/componentes/ui/estados';
 import { NOMES_FUNCAO, NOMES_SITUACAO, type MinhaClinica } from '@/servidor/clinica';
+import { useMensagensNaoLidas } from '@/servidor/chats';
 import { useSessao } from '@/sessao/sessao';
 
 function funcoesDe(m: MinhaClinica | null): string {
@@ -21,6 +22,8 @@ function funcoesDe(m: MinhaClinica | null): string {
 
 export default function LayoutDoPainel() {
   const { sessao, nome, clinica, sair } = useSessao();
+  // Mensagens não lidas (equipe + Suporte), só para o técnico e o administrativo.
+  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo) ? clinica.id : null);
   if (sessao === undefined) {
     return (
       <Pagina estreita>
@@ -37,6 +40,7 @@ export default function LayoutDoPainel() {
   // Etapa 5: profissionais e cuidadores veem os pacientes de que são da equipe.
   if (clinica) itens.push({ rotulo: 'Pacientes', icone: 'paciente', href: '/pacientes' });
   if (responsavel) {
+    itens.push({ rotulo: 'Mensagens', icone: 'convite', href: '/mensagens' as Href, contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
     itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
   }
