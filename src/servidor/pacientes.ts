@@ -28,6 +28,35 @@ export type Paciente = {
   rotulo: string | null;
   nascimento: string | null;
   familiar: { nome: string; situacao: SituacaoDoFamiliar; expiraEm: string | null } | null;
+  /** Etapa 5: a pessoa logada é da equipe deste paciente pela clínica. */
+  minhaEquipe: boolean;
+  /** Etapa 5: a pessoa logada vê os registros (técnico ou da equipe; o administrativo não). */
+  vejoRegistros: boolean;
+  /** Etapa 5: o papel da pessoa logada na equipe do paciente ('responsavel' = profissional). */
+  meuPapel: 'responsavel' | 'cuidador' | null;
+  /** Etapa 6: o andamento da rescisão (null = nunca pedida). */
+  rescisao: Rescisao | null;
+};
+
+export type CaminhoDaFamilia = 'plano_proprio' | 'gratuito' | 'nova_clinica';
+export const NOMES_CAMINHO: Record<CaminhoDaFamilia, string> = {
+  plano_proprio: 'Plano próprio (30 dias de cortesia, se não tiver assinatura)',
+  gratuito: 'Gratuito',
+  nova_clinica: 'Outra clínica (a nova clínica envia o pedido de contrato)',
+};
+export type Rescisao = {
+  pedidoEm: string;
+  lado: 'clinica' | 'familia';
+  por: string | null;
+  motivo: string | null;
+  observacao: string | null;
+  caminho: CaminhoDaFamilia | null;
+  confirmadoEm: string | null;
+  confirmadoPor: string | null;
+  familiares: number;
+  lembrete7Em: string | null;
+  lembrete1Em: string | null;
+  podeDesistir: boolean;
 };
 
 export type MembroDaFamilia = { usuarioId: string; nome: string; papel: string; indicado: boolean };
@@ -78,8 +107,45 @@ function pacienteDe(o: Record<string, unknown>): Paciente {
     nome: txtOuNulo(o.nome),
     rotulo: txtOuNulo(o.rotulo),
     nascimento: txtOuNulo(o.nascimento),
+    minhaEquipe: o.minha_equipe === true,
+    vejoRegistros: o.vejo_registros === true,
+    meuPapel: o.meu_papel === 'responsavel' || o.meu_papel === 'cuidador' ? o.meu_papel : null,
     familiar: f ? { nome: txt(f.nome) || '—', situacao: (txt(f.situacao) || 'aguardando') as SituacaoDoFamiliar, expiraEm: txtOuNulo(f.expira_em) } : null,
+    rescisao: rescisaoDe(o.rescisao),
   };
+}
+
+function rescisaoDe(v: unknown): Rescisao | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const caminho = txt(r.caminho);
+  return {
+    pedidoEm: txt(r.pedido_em),
+    lado: r.lado === 'familia' ? 'familia' : 'clinica',
+    por: txtOuNulo(r.por),
+    motivo: txtOuNulo(r.motivo),
+    observacao: txtOuNulo(r.observacao),
+    caminho: caminho === 'plano_proprio' || caminho === 'gratuito' || caminho === 'nova_clinica' ? caminho : null,
+    confirmadoEm: txtOuNulo(r.confirmado_em),
+    confirmadoPor: txtOuNulo(r.confirmado_por),
+    familiares: Number(r.familiares) || 0,
+    lembrete7Em: txtOuNulo(r.lembrete_7_em),
+    lembrete1Em: txtOuNulo(r.lembrete_1_em),
+    podeDesistir: r.pode_desistir === true,
+  };
+}
+
+/** Contrato que terminou pela rescisão (a clínica lê só o período dele). */
+export const encerradoPorRescisao = (p: Paciente) => p.estado === 'encerrado' && p.motivoFim === 'rescisao';
+
+/** Etapa 6: o administrativo pede a rescisão; devolve quando o contrato termina. */
+export async function pedirRescisao(contrato: string, motivo: string, observacao: string): Promise<string> {
+  return String(await chamar('pedir_rescisao', { p_contrato: contrato, p_motivo: motivo, p_observacao: observacao || null }));
+}
+
+/** Só quem pediu desiste, enquanto o aviso prévio corre. */
+export async function desistirRescisao(contrato: string): Promise<void> {
+  await chamar('desistir_rescisao', { p_contrato: contrato });
 }
 
 export async function listarPacientes(org: string): Promise<Paciente[]> {
@@ -121,7 +187,7 @@ export const conviteNaoAceito = (p: Paciente) =>
 
 /** Etiqueta da situação do contrato. */
 export function rotuloDoEstado(p: Paciente): string {
-  return pedidoRecusado(p) ? 'Recusado pelo titular' : NOMES_ESTADO[p.estado];
+  return pedidoRecusado(p) ? 'Recusado pelo titular' : encerradoPorRescisao(p) ? 'Contrato encerrado' : NOMES_ESTADO[p.estado];
 }
 export function tomDoEstado(p: Paciente): Tom {
   return pedidoRecusado(p) ? 'perigo' : TOM_DO_ESTADO[p.estado];

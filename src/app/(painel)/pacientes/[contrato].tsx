@@ -1,16 +1,22 @@
 /**
  * pacientes/[contrato].tsx — página do paciente.
  *
- * Abas da etapa 4: Contrato (situação, andamento e ações do administrativo:
- * reenviar ou trocar o convite do familiar indicado, cancelar antes de começar)
- * e Família (só o administrativo: quem é da família e convidar familiar, que só
- * acompanha). Plano de cuidados, Registros e Equipe chegam na etapa 5.
+ * Abas: Registros, Plano de cuidados e Chat (o mesmo Chat do app) (etapa 5: técnico e equipe do paciente;
+ * o administrativo não vê registros), Equipe (o técnico monta), Família (só o
+ * administrativo vê a família e convida) e Contrato (situação, andamento e ações
+ * do administrativo).
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
+import { AbaChat } from '@/componentes/paciente/aba-chat';
+import { AbaContatos } from '@/componentes/paciente/aba-contatos';
+import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
+import { AbaPlano } from '@/componentes/paciente/aba-plano';
+import { AbaRegistros } from '@/componentes/paciente/aba-registros';
+import { AcoesDaRescisao, AndamentoDaRescisao, diasAteOFim } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Abas } from '@/componentes/ui/abas';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -25,8 +31,10 @@ import type { MinhaClinica } from '@/servidor/clinica';
 import { convidarFamiliar, trocarFamiliarIndicado } from '@/servidor/contas';
 import {
   cancelarContrato,
+  encerradoPorRescisao,
   idade,
   nomeDoPaciente,
+  NOMES_CAMINHO,
   NOMES_SITUACAO_FAMILIAR,
   pedidoRecusado,
   reenviarConviteDoFamiliar,
@@ -39,7 +47,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe';
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe' | 'contatos' | 'chat';
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -122,8 +130,10 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
         : p.estado === 'ativo'
           ? `Desde ${data(p.inicioEm)}. A família está no Plano Clínica, fornecido pela clínica, e acompanha tudo pelo app.`
           : p.estado === 'em_aviso'
-            ? `Em aviso prévio: termina em ${data(p.encerraEm)}.`
-            : 'Contrato encerrado.';
+            ? `Em aviso prévio: termina em ${data(p.encerraEm)}. Até lá a equipe continua cuidando normalmente.`
+            : encerradoPorRescisao(p)
+              ? `Contrato encerrado em ${data(p.fimEm)}. A clínica vê só os registros do período do contrato (${data(p.inicioEm)} a ${data(p.fimEm)}), sem registrar nem mudar nada.`
+              : 'Contrato encerrado.';
 
   const passos: [string, string, 'feito' | 'agora' | 'depois'][] = [
     ['Cadastro e contrato criados', data(p.criadoEm), 'feito'],
@@ -133,7 +143,7 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
       aguardando || recusado ? 'agora' : 'feito',
     ],
     ['Contrato ativo · Plano Clínica', p.inicioEm ? data(p.inicioEm) : '—', p.inicioEm ? 'feito' : 'depois'],
-    ['Equipe do paciente montada pelo técnico', 'etapa 5', 'depois'],
+    ['Equipe do paciente montada pelo técnico', 'aba Equipe', p.inicioEm ? 'feito' : 'depois'],
   ];
 
   return (
@@ -141,15 +151,31 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
       principal={
         <>
           <Cartao titulo="Contrato" acao={<Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />}>
+            {p.estado === 'em_aviso' ? (
+              <Faixa tom="atencao" texto={`Termina em ${data(p.encerraEm)}: faltam ${diasAteOFim(p.encerraEm)} dias.`} />
+            ) : null}
             <Texto>{texto}</Texto>
             {familiarComProblema ? <Faixa tom="atencao" texto="O familiar indicado não aceitou a tempo. Reenvie o convite ou indique outra pessoa." /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
               <Dado rotulo="Aviso prévio" valor={`${p.avisoPrevioDias} dias`} />
               <Dado rotulo="Familiar indicado" valor={p.familiar?.nome ?? (p.estado === 'aguardando_titular' ? 'o titular, se aprovar' : '—')} />
               <Dado rotulo="Início" valor={data(p.inicioEm)} />
-              <Dado rotulo="Plano da família" valor={p.estado === 'ativo' || p.estado === 'em_aviso' ? 'Plano Clínica' : 'o atual dela'} />
+              <Dado
+                rotulo={encerradoPorRescisao(p) ? 'Depois do fim' : 'Plano da família'}
+                valor={
+                  p.estado === 'ativo' || p.estado === 'em_aviso'
+                    ? 'Plano Clínica'
+                    : encerradoPorRescisao(p)
+                      ? p.rescisao?.caminho
+                        ? NOMES_CAMINHO[p.rescisao.caminho]
+                        : 'ninguém escolheu (Gratuito, só leitura até confirmar)'
+                      : 'o atual dela'
+                }
+              />
             </View>
           </Cartao>
+          {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? <AndamentoDaRescisao p={p} /> : null}
+          {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? null : (
           <Cartao titulo="Andamento" gap={esp[2]}>
             {passos.map(([t, s, estado]) => (
               <View key={t} style={{ flexDirection: 'row', gap: esp[3], paddingVertical: esp[1] }}>
@@ -173,6 +199,7 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
               </View>
             ))}
           </Cartao>
+          )}
         </>
       }
       lateral={
@@ -248,13 +275,10 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
             </>
           ) : recusado ? (
             <Texto suave>O pedido foi recusado pelo titular. Ele sai desta lista 90 dias depois da recusa.</Texto>
+          ) : encerradoPorRescisao(p) ? (
+            <Texto suave>O contrato terminou. A família continua no app; a clínica guarda só a leitura do período do contrato.</Texto>
           ) : (
-            <>
-              <Botao titulo="Pedir rescisão (etapa 6)" variante="secundario" largo desabilitado onPress={() => undefined} />
-              <Texto suave pequeno>
-                A rescisão, com o aviso prévio e a passagem para a família, chega na etapa 6.
-              </Texto>
-            </>
+            <AcoesDaRescisao p={p} aoMudar={aoMudar} />
           )}
         </Cartao>
       }
@@ -341,10 +365,10 @@ function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinic
 }
 
 function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
-  const { contrato } = useLocalSearchParams<{ contrato: string }>();
+  const { contrato, aba: abaPedida } = useLocalSearchParams<{ contrato: string; aba?: string }>();
   const [p, setP] = useState<PacienteDetalhado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>('contrato');
+  const [aba, setAba] = useState<Aba | null>(null);
 
   const carregar = useCallback(async () => {
     if (!contrato) return;
@@ -366,6 +390,27 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
     return <Pagina>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Pagina>;
   }
   const adm = clinica.administrativo;
+  const comecou = p.estado === 'ativo' || p.estado === 'em_aviso';
+  // Etapa 5: Registros e Plano para quem vê registros (técnico e equipe; o administrativo não, D3);
+  // Família só para o técnico e o administrativo.
+  const encerrado = encerradoPorRescisao(p);
+  // Etapa 6: depois do fim, só Registros (do período, só leitura) e Contrato.
+  const abas: { rotulo: string; valor: Aba }[] = encerrado
+    ? [
+        ...(p.vejoRegistros ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Chat', valor: 'chat' as const }] : []),
+        { rotulo: 'Contrato', valor: 'contrato' as const },
+      ]
+    : [
+    ...(p.vejoRegistros
+      ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Plano de cuidados', valor: 'plano' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
+      : []),
+    ...(comecou ? [{ rotulo: 'Equipe', valor: 'equipe' as const }, { rotulo: 'Contatos', valor: 'contatos' as const }] : []),
+    ...(clinica.tecnico || adm ? [{ rotulo: 'Família', valor: 'familia' as const }] : []),
+    { rotulo: 'Contrato', valor: 'contrato' as const },
+  ];
+  // A aba pode vir no endereço (?aba=plano), por exemplo de um link do Início.
+  const escolhida = aba ?? (abaPedida as Aba | undefined);
+  const abaAtual: Aba = escolhida && abas.some((x) => x.valor === escolhida) ? escolhida : abas[0].valor;
   return (
     <Pagina>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
@@ -387,35 +432,27 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         </View>
       </View>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
-      <Abas<Aba>
-        abas={[
-          { rotulo: 'Contrato', valor: 'contrato' },
-          { rotulo: 'Família', valor: 'familia' },
-          { rotulo: 'Plano de cuidados', valor: 'plano', emBreve: 'etapa 5' },
-          { rotulo: 'Registros', valor: 'registros', emBreve: 'etapa 5' },
-          { rotulo: 'Equipe', valor: 'equipe', emBreve: 'etapa 5' },
-        ]}
-        valor={aba}
-        aoEscolher={setAba}
-      />
-      {aba === 'contrato' ? (
-        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
-      ) : aba === 'familia' ? (
+      {encerrado ? (
+        <Faixa
+          tom="info"
+          texto={`Contrato encerrado em ${data(p.fimEm)}. Você vê só os registros do período do contrato (${data(p.inicioEm)} a ${data(p.fimEm)}), sem poder registrar nem mudar nada.`}
+        />
+      ) : null}
+      <Abas<Aba> abas={abas} valor={abaAtual} aoEscolher={setAba} />
+      {abaAtual === 'registros' ? (
+        <AbaRegistros contrato={p.contrato} encerrado={encerrado} />
+      ) : abaAtual === 'plano' ? (
+        <AbaPlano p={p} />
+      ) : abaAtual === 'equipe' ? (
+        <AbaEquipe p={p} clinica={clinica.id} />
+      ) : abaAtual === 'chat' ? (
+        <AbaChat contrato={p.contrato} />
+      ) : abaAtual === 'contatos' ? (
+        <AbaContatos p={p} />
+      ) : abaAtual === 'familia' ? (
         <AbaFamilia p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       ) : (
-        <Cartao>
-          <EstadoVazio
-            icone="relogio"
-            titulo="Chega na etapa 5"
-            texto={
-              aba === 'plano'
-                ? 'Medicamentos, cuidados e turnos, montados pelos profissionais da clínica.'
-                : aba === 'registros'
-                  ? 'Linha do tempo dos registros do dia a dia (doses, sinais vitais, ocorrências, plantões).'
-                  : 'Profissionais e cuidadores da clínica que atendem este paciente, montados pelo técnico.'
-            }
-          />
-        </Cartao>
+        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       )}
     </Pagina>
   );

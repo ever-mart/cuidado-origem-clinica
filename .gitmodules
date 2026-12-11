@@ -1,0 +1,3 @@
+[submodule "vendor/cuidado-em-dia"]
+	path = vendor/cuidado-em-dia
+	url = https://github.com/ever-mart/cuidado-em-dia.git

@@ -1,0 +1,328 @@
+/**
+ * cadastro-de-membro.tsx — Equipe → "Adicionar membro" (pedido de 09/12/2026).
+ *
+ * Começa pelo CPF:
+ *  - já é da clínica → mostra quem é e abre o cadastro dela;
+ *  - já tem conta no Cuidado em Dia → mostra o primeiro nome e o e-mail
+ *    mascarados (os dados pessoais são da pessoa) → função → envia o convite;
+ *  - não tem conta → o administrativo preenche os dados e a senha inicial →
+ *    a conta é criada e o convite enviado → tela com os dados de acesso para
+ *    mandar por e-mail (link, CPF e senha inicial). A pessoa entra no painel,
+ *    troca a senha (obrigatório) e aceita o convite.
+ */
+import { useState } from 'react';
+import { Platform, View } from 'react-native';
+
+import { cpfValido } from '@/componentes/cpf-do-familiar';
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { Botao } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
+import { Cartao } from '@/componentes/ui/cartao';
+import { Filtros } from '@/componentes/ui/filtros';
+import { Gaveta } from '@/componentes/ui/gaveta';
+import { Icone } from '@/componentes/ui/icone';
+import { Texto, Titulo } from '@/componentes/ui/texto';
+import {
+  cadastrarMembro,
+  convidarParaClinica,
+  gerarSenhaInicial,
+  pessoaNaClinica,
+  type FuncaoNaClinica,
+  type PessoaPeloCpf,
+} from '@/servidor/contas';
+import { useCores } from '@/tema/tema';
+import { esp } from '@/tema/tokens';
+
+type Escolha = 'cuidador' | 'profissional' | 'ambos';
+const FUNCOES: Record<Escolha, FuncaoNaClinica[]> = { profissional: ['profissional'], cuidador: ['cuidador'], ambos: ['profissional', 'cuidador'] };
+
+/** Função, vínculo e conselho (iguais no convite, no cadastro novo e na ficha do membro). */
+export function CamposDaFuncao(props: {
+  escolha: Escolha;
+  aoEscolher: (e: Escolha) => void;
+  vinculo: 'clt' | 'pj';
+  aoVinculo: (v: 'clt' | 'pj') => void;
+  sigla: string;
+  uf: string;
+  numero: string;
+  aoConselho: (c: { sigla: string; uf: string; numero: string }) => void;
+}) {
+  const profissional = props.escolha !== 'cuidador';
+  return (
+    <View style={{ gap: esp[3] }}>
+      <Titulo nivel={3}>Função na clínica</Titulo>
+      <Filtros
+        opcoes={[
+          { rotulo: 'Cuidador', valor: 'cuidador' as const },
+          { rotulo: 'Profissional (Responsável)', valor: 'profissional' as const },
+          { rotulo: 'As duas', valor: 'ambos' as const },
+        ]}
+        valor={props.escolha}
+        aoEscolher={props.aoEscolher}
+      />
+      <Texto suave pequeno>
+        Profissional entra na equipe do paciente como Responsável (Corresponsável no app): monta o plano de cuidados e registra. Cuidador registra os cuidados e os plantões.
+      </Texto>
+      <Texto peso="forte">Vínculo de trabalho</Texto>
+      <Filtros opcoes={[{ rotulo: 'CLT', valor: 'clt' as const }, { rotulo: 'PJ', valor: 'pj' as const }]} valor={props.vinculo} aoEscolher={props.aoVinculo} />
+      {profissional ? (
+        <View style={{ gap: esp[3], minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', gap: esp[3], minWidth: 0 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Campo rotulo="Conselho" value={props.sigla} onChangeText={(v) => props.aoConselho({ sigla: v.toUpperCase(), uf: props.uf, numero: props.numero })} ajuda="Ex.: COREN, CRM" />
+          </View>
+          <View style={{ width: 80, minWidth: 0 }}>
+            <Campo
+              rotulo="UF"
+              value={props.uf}
+              onChangeText={(v) => props.aoConselho({ sigla: props.sigla, uf: v.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 2), numero: props.numero })}
+            />
+          </View>
+          </View>
+          <View style={{ minWidth: 0 }}>
+            <Campo rotulo="Nº do registro" value={props.numero} onChangeText={(v) => props.aoConselho({ sigla: props.sigla, uf: props.uf, numero: v })} ajuda="Opcional" />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Os dados de acesso (link, usuário e senha inicial), com "Enviar por e-mail" e "Copiar". */
+export function DadosDeAcesso({ nome, email, cpf, senha, nomeDaClinica }: { nome: string; email: string; cpf: string | null; senha: string; nomeDaClinica: string }) {
+  const avisar = useAvisos();
+  const link = Platform.OS === 'web' && typeof globalThis.location !== 'undefined' ? `${globalThis.location.origin}/aplicativos/web/clinica/` : 'https://nexxiva.com.br/aplicativos/web/clinica/';
+  const usuario = cpf ?? 'o seu CPF';
+  const texto =
+    `Olá, ${nome.trim().split(' ')[0]}!
+
+Seu acesso ao Cuidado Origem - Clínica (${nomeDaClinica}):
+
+` +
+    `Acesse: ${link}
+Usuário: ${usuario}
+Senha inicial: ${senha}
+
+` +
+    `No primeiro acesso, o painel pede uma senha nova e mostra o convite da clínica, se houver. A mesma senha vale no app Cuidado em Dia.`;
+  const mailto = `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Seu acesso ao Cuidado Origem - ${nomeDaClinica}`)}&body=${encodeURIComponent(texto)}`;
+  return (
+    <>
+      <Cartao gap={esp[2]}>
+        <Texto peso="forte">Dados de acesso</Texto>
+        <Texto>Link: {link}</Texto>
+        <Texto>Usuário: {usuario}</Texto>
+        <Texto>Senha inicial: {senha}</Texto>
+      </Cartao>
+      <Botao
+        titulo="Enviar por e-mail"
+        icone="convite"
+        largo
+        onPress={() => {
+          if (Platform.OS === 'web') globalThis.location.href = mailto;
+        }}
+      />
+      <Botao
+        titulo="Copiar os dados de acesso"
+        variante="secundario"
+        largo
+        onPress={() =>
+          void globalThis.navigator?.clipboard?.writeText(texto).then(
+            () => avisar('Dados de acesso copiados. Cole numa mensagem para a pessoa.'),
+            () => avisar('Não foi possível copiar. Selecione e copie os dados acima.', 'erro')
+          )
+        }
+      />
+      <Texto suave pequeno>
+        &quot;Enviar por e-mail&quot; abre o seu programa de e-mail com a mensagem pronta para {email.trim()}. A senha inicial só aparece agora: depois de fechar, não dá
+        para ver de novo.
+      </Texto>
+    </>
+  );
+}
+
+export const escolhaDe = (m: { profissional: boolean; cuidador: boolean }): Escolha => (m.profissional && m.cuidador ? 'ambos' : m.profissional ? 'profissional' : 'cuidador');
+
+type Passo = 'cpf' | 'convite' | 'novo' | 'pronto';
+
+export function CadastroDeMembro({
+  clinica,
+  nomeDaClinica,
+  aberta,
+  aoFechar,
+  aoMudar,
+  aoAbrirMembro,
+}: {
+  clinica: string;
+  nomeDaClinica: string;
+  aberta: boolean;
+  aoFechar: () => void;
+  aoMudar: () => Promise<void>;
+  aoAbrirMembro: (usuarioId: string) => void;
+}) {
+  const c = useCores();
+  const avisar = useAvisos();
+  const [passo, setPasso] = useState<Passo>('cpf');
+  const [cpf, setCpf] = useState('');
+  const [pessoa, setPessoa] = useState<PessoaPeloCpf | null>(null);
+  const [nome, setNome] = useState('');
+  const [email, setEmail] = useState('');
+  const [celular, setCelular] = useState('');
+  const [senha, setSenha] = useState(gerarSenhaInicial);
+  const [escolha, setEscolha] = useState<Escolha>('cuidador');
+  const [vinculo, setVinculo] = useState<'clt' | 'pj'>('clt');
+  const [conselho, setConselho] = useState({ sigla: 'COREN', uf: '', numero: '' });
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  function fechar() {
+    setPasso('cpf');
+    setCpf('');
+    setPessoa(null);
+    setNome('');
+    setEmail('');
+    setCelular('');
+    setSenha(gerarSenhaInicial());
+    setEscolha('cuidador');
+    setErro(null);
+    aoFechar();
+  }
+
+  async function executar(f: () => Promise<void>) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await f();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const conselhoFinal = escolha !== 'cuidador' && conselho.numero.trim() ? { sigla: conselho.sigla.trim(), uf: conselho.uf.trim(), numero: conselho.numero.trim() } : null;
+
+  const consultar = () =>
+    executar(async () => {
+      const r = await pessoaNaClinica(clinica, cpf);
+      setPessoa(r);
+      setPasso(r.existe ? (r.membro ? 'cpf' : 'convite') : 'novo');
+    });
+
+  const convidar = () =>
+    executar(async () => {
+      await convidarParaClinica({ clinica, cpf, nome: '', funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
+      avisar('Convite enviado. A pessoa aceita no painel (Convites recebidos), com o login que ela já tem.');
+      await aoMudar();
+      fechar();
+    });
+
+  const cadastrar = () =>
+    executar(async () => {
+      await cadastrarMembro({ clinica, cpf, nome: nome.trim(), email: email.trim(), celular, senha, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
+      await aoMudar();
+      setPasso('pronto');
+    });
+
+  const prontoNovo =
+    nome.trim().length >= 3 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && celular.replace(/\D/g, '').length >= 10 && senha.length >= 8 && /\d/.test(senha) && /[A-Za-z]/.test(senha);
+
+  const rodape =
+    passo === 'pronto' ? (
+      <Botao titulo="Concluir" onPress={fechar} />
+    ) : passo === 'cpf' ? (
+      <>
+        <Botao titulo="Cancelar" variante="secundario" onPress={fechar} />
+        <Botao titulo="Continuar" ocupado={ocupado} desabilitado={!cpfValido(cpf)} onPress={() => void consultar()} />
+      </>
+    ) : (
+      <>
+        <Botao titulo="Voltar" variante="secundario" onPress={() => setPasso('cpf')} />
+        {passo === 'convite' ? (
+          <Botao titulo="Enviar o convite" icone="convite" ocupado={ocupado} onPress={() => void convidar()} />
+        ) : (
+          <Botao titulo="Cadastrar e convidar" icone="convite" ocupado={ocupado} desabilitado={!prontoNovo} onPress={() => void cadastrar()} />
+        )}
+      </>
+    );
+
+  return (
+    <Gaveta aberta={aberta} titulo="Adicionar membro" subtitulo={passo === 'cpf' ? 'Comece pelo CPF' : passo === 'pronto' ? 'Cadastro feito' : `CPF ${cpf}`} aoFechar={fechar} rodape={rodape}>
+      {passo === 'cpf' ? (
+        <>
+          <Texto suave>Digite o CPF da pessoa. O painel confere se ela já tem conta no Cuidado em Dia.</Texto>
+          <Campo
+            rotulo="CPF"
+            mascara="cpf"
+            placeholder="000.000.000-00"
+            value={cpf}
+            onChangeText={(v) => {
+              setCpf(v);
+              setPessoa(null);
+            }}
+            erro={cpf.replace(/\D/g, '').length === 11 && !cpfValido(cpf) ? 'CPF inválido. Confira os números.' : null}
+            onSubmitEditing={() => cpfValido(cpf) && void consultar()}
+          />
+          {pessoa?.existe && pessoa.membro ? (
+            <Faixa tom="info" texto={`${pessoa.nome} já faz parte da clínica.`}>
+              <Botao
+                titulo="Abrir o cadastro"
+                variante="secundario"
+                pequeno
+                onPress={() => {
+                  const id = pessoa.usuarioId;
+                  fechar();
+                  aoAbrirMembro(id);
+                }}
+              />
+            </Faixa>
+          ) : null}
+        </>
+      ) : null}
+
+      {passo === 'convite' && pessoa?.existe && !pessoa.membro ? (
+        <>
+          <Cartao gap={esp[2]}>
+            <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'center' }}>
+              <Icone nome="ok" cor={c.sucesso} />
+              <Texto peso="forte">Já tem conta no Cuidado em Dia: {pessoa.nome}</Texto>
+            </View>
+            {pessoa.email ? <Texto suave>E-mail: {pessoa.email}</Texto> : null}
+            <Texto suave pequeno>
+              Os dados pessoais (nome, e-mail, celular) são da pessoa: só ela muda, no app. A senha continua a dela.
+            </Texto>
+          </Cartao>
+          {pessoa.conviteAberto ? <Faixa tom="atencao" texto="Já há um convite em aberto para este CPF. Enviar de novo troca o anterior." /> : null}
+          <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+        </>
+      ) : null}
+
+      {passo === 'novo' ? (
+        <>
+          <Faixa tom="info" texto="Este CPF ainda não tem conta. Preencha os dados: a conta é criada com a senha inicial e o convite já vai junto." />
+          <Titulo nivel={3}>Dados da pessoa</Titulo>
+          <Campo rotulo="Nome completo" value={nome} onChangeText={setNome} autoComplete="name" />
+          <Campo rotulo="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" ajuda="Para onde vão os dados de acesso e os códigos de segurança." />
+          <Campo rotulo="Celular com DDD" value={celular} onChangeText={(v) => setCelular(v.replace(/[^\d() -]/g, '').slice(0, 16))} keyboardType="phone-pad" placeholder="(11) 91234-5678" />
+          <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+          <Titulo nivel={3}>Senha inicial</Titulo>
+          <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}>
+              <Campo rotulo="Senha inicial" value={senha} onChangeText={setSenha} autoCapitalize="none" autoCorrect={false} ajuda="8 ou mais, com letras e números. A pessoa troca no 1º acesso." />
+            </View>
+            <Botao titulo="Gerar outra" variante="secundario" pequeno onPress={() => setSenha(gerarSenhaInicial())} />
+          </View>
+        </>
+      ) : null}
+
+      {passo === 'pronto' ? (
+        <>
+          <Faixa tom="sucesso" texto={`${nome.trim()} foi cadastrado(a) e convidado(a). Agora envie os dados de acesso.`} />
+          <DadosDeAcesso nome={nome} email={email} cpf={cpf} senha={senha} nomeDaClinica={nomeDaClinica} />
+        </>
+      ) : null}
+
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+    </Gaveta>
+  );
+}

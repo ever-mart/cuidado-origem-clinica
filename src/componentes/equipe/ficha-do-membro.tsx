@@ -1,0 +1,234 @@
+/**
+ * ficha-do-membro.tsx — Equipe → clicar numa pessoa: o cadastro dela na
+ * clínica (pedido de 09/12/2026).
+ *
+ * Técnico e administrativo veem nome, e-mail, CPF mascarado, celular e em
+ * quantos pacientes ela está. Só o administrativo troca a função (profissional
+ * e/ou cuidador), o vínculo e o conselho, e desliga. Os dados pessoais são da
+ * pessoa: ela muda no app (Dados cadastrais). Técnico e administrativo são
+ * definidos pela Nexxiva.
+ */
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+
+import { CamposDaFuncao, DadosDeAcesso, escolhaDe } from '@/componentes/equipe/cadastro-de-membro';
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { Avatar } from '@/componentes/ui/avatar';
+import { Botao } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
+import { Esqueleto } from '@/componentes/ui/estados';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
+import { Gaveta } from '@/componentes/ui/gaveta';
+import { Texto, Titulo } from '@/componentes/ui/texto';
+import { dadosDoMembro, desligarMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
+import { gerarSenhaInicial, novaSenhaInicialDoMembro } from '@/servidor/contas';
+import { esp } from '@/tema/tokens';
+
+const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+
+function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
+  return (
+    <View style={{ minWidth: 150, flex: 1, gap: 2 }}>
+      <Texto suave pequeno>
+        {rotulo}
+      </Texto>
+      <Texto peso="medio">{valor}</Texto>
+    </View>
+  );
+}
+
+export function FichaDoMembro({
+  clinica,
+  nomeDaClinica,
+  usuarioId,
+  adm,
+  aoFechar,
+  aoMudar,
+}: {
+  clinica: string;
+  nomeDaClinica: string;
+  usuarioId: string | null;
+  adm: boolean;
+  aoFechar: () => void;
+  aoMudar: () => Promise<void>;
+}) {
+  const avisar = useAvisos();
+  const [m, setM] = useState<DadosDoMembro | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [escolha, setEscolha] = useState<'cuidador' | 'profissional' | 'ambos'>('cuidador');
+  const [vinculo, setVinculo] = useState<'clt' | 'pj'>('clt');
+  const [conselho, setConselho] = useState({ sigla: 'COREN', uf: '', numero: '' });
+  const [desligando, setDesligando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  // Nova senha inicial (acesso bloqueado ou sem o 1º acesso): 'pedir' mostra o campo; 'pronta' mostra os dados de acesso.
+  const [senha, setSenha] = useState<{ etapa: 'pedir' | 'pronta'; valor: string; de: string } | null>(null);
+
+  useEffect(() => {
+    if (!usuarioId) return;
+    let vivo = true;
+    dadosDoMembro(clinica, usuarioId).then(
+      (d) => {
+        if (!vivo) return;
+        setM(d);
+        setErro(null);
+        setEscolha(escolhaDe(d));
+        setVinculo(d.vinculoTrabalho ?? 'clt');
+        setConselho({ sigla: d.conselho?.sigla || 'COREN', uf: d.conselho?.uf ?? '', numero: d.conselho?.numero ?? '' });
+      },
+      (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [clinica, usuarioId]);
+
+  const atual = m && m.usuarioId === usuarioId ? m : null;
+  const ativo = !!atual && !atual.desligadoEm;
+  const soResponsavel = !!atual && (atual.tecnico || atual.administrativo) && !atual.profissional && !atual.cuidador;
+  const podeMudar = adm && ativo;
+
+  async function executar(f: () => Promise<void>) {
+    setOcupado(true);
+    try {
+      await f();
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : String(e), 'erro');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const salvar = () =>
+    executar(async () => {
+      if (!atual) return;
+      await mudarMembro(clinica, atual.usuarioId, {
+        profissional: escolha !== 'cuidador',
+        cuidador: escolha !== 'profissional',
+        vinculo,
+        conselho: escolha !== 'cuidador' && conselho.numero.trim() ? { sigla: conselho.sigla.trim(), uf: conselho.uf.trim(), numero: conselho.numero.trim() } : null,
+      });
+      avisar(`Cadastro de ${atual.nome} atualizado. As equipes dos pacientes já seguem a função nova.`);
+      await aoMudar();
+      aoFechar();
+    });
+
+  const desligar = () =>
+    executar(async () => {
+      if (!atual) return;
+      await desligarMembro(clinica, atual.usuarioId);
+      avisar(`${atual.nome} foi desligado da clínica.`);
+      await aoMudar();
+      aoFechar();
+    });
+
+  const criarSenha = () =>
+    executar(async () => {
+      if (!atual || !senha) return;
+      await novaSenhaInicialDoMembro(clinica, atual.usuarioId, senha.valor);
+      setSenha({ ...senha, etapa: 'pronta' });
+      avisar(`Nova senha inicial criada para ${atual.nome}. O bloqueio saiu.`);
+      await aoMudar();
+    });
+  const senhaAtual = senha && atual && senha.de === atual.usuarioId ? senha : null;
+  const podeReiniciar = adm && ativo && !!atual && !atual.tecnico && !atual.administrativo && (atual.acesso.bloqueado || atual.acesso.senhaInicial);
+  const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+
+  const funcoes = atual ? (['tecnico', 'administrativo', 'profissional', 'cuidador'] as const).filter((f) => atual[f]) : [];
+
+  return (
+    <Gaveta
+      aberta={usuarioId !== null}
+      titulo={atual?.nome ?? 'Cadastro'}
+      subtitulo={atual ? (atual.desligadoEm ? `Desligado em ${data(atual.desligadoEm)}` : `Na clínica desde ${data(atual.entrouEm)}`) : undefined}
+      aoFechar={aoFechar}
+      rodape={
+        podeMudar && !soResponsavel ? (
+          <>
+            {!atual?.tecnico && !atual?.administrativo && !desligando ? <Botao titulo="Desligar" icone="desligar" variante="secundario" onPress={() => setDesligando(true)} /> : null}
+            <Botao titulo="Cancelar" variante="secundario" onPress={aoFechar} />
+            <Botao titulo="Salvar" ocupado={ocupado} onPress={() => void salvar()} />
+          </>
+        ) : (
+          <Botao titulo="Fechar" variante="secundario" onPress={aoFechar} />
+        )
+      }>
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+      {!atual && !erro ? <Esqueleto linhas={6} /> : null}
+      {atual ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+            <Avatar nome={atual.nome} chave={atual.usuarioId} tamanho={48} />
+            <View style={{ flex: 1, gap: esp[1] }}>
+              <Titulo nivel={2}>{atual.nome}</Titulo>
+              <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+                {funcoes.map((f) => (
+                  <Etiqueta key={f} texto={f === 'profissional' ? 'Profissional (Responsável)' : NOMES_FUNCAO[f]} tom={f === 'tecnico' || f === 'administrativo' ? 'info' : 'neutra'} icone={null} />
+                ))}
+              </View>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+            <Dado rotulo="E-mail" valor={atual.email ?? '—'} />
+            <Dado rotulo="Celular" valor={atual.celular ?? '—'} />
+            <Dado rotulo="CPF" valor={atual.cpf ?? '—'} />
+            <Dado rotulo="Pacientes em que está na equipe" valor={String(atual.pacientes)} />
+          </View>
+          <Texto suave pequeno>
+            Nome, e-mail e celular são da pessoa: ela muda no app Cuidado em Dia (Perfil → Dados cadastrais).
+          </Texto>
+          {senhaAtual?.etapa === 'pronta' ? null : atual.acesso.bloqueado ? (
+            <Faixa tom="perigo" texto={`Acesso bloqueado por 5 tentativas de senha erradas. Libera sozinho às ${hora(atual.acesso.liberadoEm)}.`} />
+          ) : atual.acesso.senhaInicial ? (
+            <Faixa tom="info" texto="Ainda não fez o primeiro acesso (a senha inicial não foi trocada)." />
+          ) : null}
+          {podeReiniciar && !senhaAtual ? (
+            <Botao titulo="Criar nova senha inicial" variante="secundario" onPress={() => setSenha({ etapa: 'pedir', valor: gerarSenhaInicial(), de: atual.usuarioId })} />
+          ) : null}
+          {senhaAtual?.etapa === 'pedir' ? (
+            <View style={{ gap: esp[2] }}>
+              <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-end' }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Campo rotulo="Nova senha inicial" value={senhaAtual.valor} onChangeText={(valor) => setSenha({ ...senhaAtual, valor })} autoCapitalize="none" autoCorrect={false} />
+                </View>
+                <Botao titulo="Gerar outra" variante="secundario" pequeno onPress={() => setSenha({ ...senhaAtual, valor: gerarSenhaInicial() })} />
+              </View>
+              <Texto suave pequeno>
+                A senha atual deixa de valer, o bloqueio sai e a pessoa sai dos aparelhos. No próximo acesso, ela escolhe a senha dela.
+              </Texto>
+              <View style={{ flexDirection: 'row', gap: esp[2] }}>
+                <Botao titulo="Cancelar" variante="secundario" pequeno onPress={() => setSenha(null)} />
+                <Botao titulo="Criar a senha" pequeno ocupado={ocupado} onPress={() => void criarSenha()} />
+              </View>
+            </View>
+          ) : null}
+          {senhaAtual?.etapa === 'pronta' ? (
+            <DadosDeAcesso nome={atual.nome} email={atual.email ?? ''} cpf={null} senha={senhaAtual.valor} nomeDaClinica={nomeDaClinica} />
+          ) : null}
+          {soResponsavel ? (
+            <Faixa tom="info" texto="Responsável técnico e administrativo são definidos pela Nexxiva (contato@nexxiva.com.br)." />
+          ) : podeMudar ? (
+            <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+          ) : (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+              <Dado rotulo="Vínculo de trabalho" valor={atual.vinculoTrabalho?.toUpperCase() ?? '—'} />
+              <Dado rotulo="Conselho" valor={atual.conselho?.numero ? `${atual.conselho.sigla}-${atual.conselho.uf} ${atual.conselho.numero}` : '—'} />
+            </View>
+          )}
+          {podeMudar && (atual.tecnico || atual.administrativo) && !soResponsavel ? (
+            <Texto suave pequeno>
+              As funções de responsável técnico e administrativo não mudam aqui (só pela Nexxiva).
+            </Texto>
+          ) : null}
+          {desligando ? (
+            <Faixa tom="atencao" texto={`${atual.nome} sai das equipes de todos os pacientes da clínica. A conta e os registros feitos continuam.`}>
+              <View style={{ flexDirection: 'row', gap: esp[2] }}>
+                <Botao titulo="Voltar" variante="secundario" pequeno onPress={() => setDesligando(false)} />
+                <Botao titulo="Desligar" variante="perigo" pequeno ocupado={ocupado} onPress={() => void desligar()} />
+              </View>
+            </Faixa>
+          ) : null}
+        </>
+      ) : null}
+    </Gaveta>
+  );
+}

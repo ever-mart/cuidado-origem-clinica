@@ -1,5 +1,5 @@
 /**
- * campo.tsx — campo de texto com rótulo, máscara (CPF, CNPJ, data) e erro.
+ * campo.tsx — campo de texto com rótulo, máscara (CPF, CNPJ, data, hora) e erro.
  */
 import { useState } from 'react';
 import { Text, TextInput, View, type TextInputProps } from 'react-native';
@@ -8,7 +8,26 @@ import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { useCores } from '@/tema/tema';
 import { esp, fonte, raio, tamanho } from '@/tema/tokens';
 
-export type Mascara = 'cpf' | 'cnpj' | 'data' | 'numero';
+export type Mascara = 'cpf' | 'cnpj' | 'data' | 'numero' | 'hora';
+
+/**
+ * Máscara progressiva de hora: "22" → "22", "220" → "22:0", "2200" → "22:00".
+ * Começando por 3 a 9 já é a hora de um dígito: "830" → "08:30".
+ */
+function mascaraHora(d: string): string {
+  const h = (/^[3-9]/.test(d) ? `0${d}` : d).slice(0, 4);
+  return h.length <= 2 ? h : `${h.slice(0, 2)}:${h.slice(2)}`;
+}
+
+/** Completa a hora ao sair do campo: "8" → "08:00", "14" → "14:00", "22:3" → "22:30". */
+export function completarHora(texto: string): string {
+  const d = mascaraHora(texto.replace(/\D/g, '')).replace(/\D/g, '');
+  if (d.length === 0) return '';
+  if (d.length === 1) return `0${d}:00`;
+  if (d.length === 2) return `${d}:00`;
+  if (d.length === 3) return `${d.slice(0, 2)}:${d.slice(2)}0`;
+  return `${d.slice(0, 2)}:${d.slice(2)}`;
+}
 
 export function aplicarMascara(texto: string, mascara: Mascara): string {
   const d = texto.replace(/\D/g, '');
@@ -22,6 +41,8 @@ export function aplicarMascara(texto: string, mascara: Mascara): string {
         .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
         .replace(/\.(\d{3})(\d)/, '.$1/$2')
         .replace(/(\d{4})(\d)/, '$1-$2');
+    case 'hora':
+      return mascaraHora(d);
     case 'data':
       return d.slice(0, 8).replace(/^(\d{2})(\d)/, '$1/$2').replace(/^(\d{2})\/(\d{2})(\d)/, '$1/$2/$3');
     default:
@@ -42,7 +63,7 @@ export function Campo({
   const c = useCores();
   const [foco, setFoco] = useState(false);
   return (
-    <View style={{ gap: esp[1] + 2, flexGrow: 1 }}>
+    <View style={{ gap: esp[1] + 2, flexGrow: 1, minWidth: 0 }}>
       {rotulo ? <Text style={{ fontFamily: fonte.textoForte, fontSize: 13, color: c.texto }}>{rotulo}</Text> : null}
       <View
         style={{
@@ -54,23 +75,31 @@ export function Campo({
           borderRadius: raio.m,
           backgroundColor: resto.editable === false ? c.superficie2 : c.superficie,
           paddingHorizontal: esp[3],
+          minWidth: 0,
         }}>
         {icone ? <Icone nome={icone} cor={c.textoSuave} tamanho={17} /> : null}
         <TextInput
+          accessibilityLabel={rotulo ?? resto.placeholder}
+          placeholder={resto.placeholder ?? (mascara === 'hora' ? 'HH:MM' : undefined)}
           {...resto}
           value={value}
           onChangeText={(t) => onChangeText?.(mascara ? aplicarMascara(t, mascara) : t)}
           keyboardType={resto.keyboardType ?? (mascara ? 'number-pad' : undefined)}
+          maxLength={resto.maxLength ?? (mascara === 'hora' ? 5 : undefined)}
           onFocus={(e) => {
             setFoco(true);
             resto.onFocus?.(e);
           }}
           onBlur={(e) => {
             setFoco(false);
+            if (mascara === 'hora' && value) {
+              const completa = completarHora(value);
+              if (completa !== value) onChangeText?.(completa);
+            }
             resto.onBlur?.(e);
           }}
           placeholderTextColor={c.textoSuave}
-          style={[{ flex: 1, paddingVertical: 9, fontFamily: fonte.texto, fontSize: tamanho.texto, color: c.texto, outlineStyle: 'none' } as object, resto.style]}
+          style={[{ flex: 1, minWidth: 0, width: '100%', paddingVertical: 9, fontFamily: fonte.texto, fontSize: tamanho.texto, color: c.texto, outlineStyle: 'none' } as object, resto.style]}
         />
       </View>
       {erro ? (

@@ -42,12 +42,16 @@ npm install
 npx expo start --web
 ```
 
-Pacote para o Amplify (`nexxiva.com.br/aplicativos/web/clinica`):
+Pacotes para o Amplify (no PowerShell; o script exporta, confere o banco e o endereço e gera o `.zip`
+em `G:\Meu Drive\Nexxiva`):
 
-```bash
-npx expo export --platform web
-node scripts/empacotar-web.mjs "G:\Meu Drive\Nexxiva\cuidado-origem-clinica-web.zip"
-```
+| Ambiente | Endereço | Comando |
+|---|---|---|
+| Testes | `nexxiva.com.br/aplicativos/dev/clinica` | `node scripts/gerar-web.mjs desenvolvimento` |
+| Produção | `nexxiva.com.br/aplicativos/web/clinica` | `node scripts/gerar-web.mjs producao` |
+
+Passos no Amplify: [`docs/publicar-web.md`](docs/publicar-web.md) (produção) e
+[`docs/publicar-web-dev.md`](docs/publicar-web-dev.md) (testes).
 
 O painel é **só online**: nenhum dado de saúde fica no navegador (só a sessão de login e o código
 do aparelho, no localStorage). Antes de terminar qualquer tarefa: `npx expo lint` e `npx tsc --noEmit`.

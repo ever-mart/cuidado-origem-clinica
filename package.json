@@ -8,7 +8,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "empacotar": "expo export --platform web && node scripts/empacotar-web.mjs"
+    "web:desenvolvimento": "node scripts/gerar-web.mjs desenvolvimento",
+    "web:producao": "node scripts/gerar-web.mjs producao"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

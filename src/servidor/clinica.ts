@@ -234,3 +234,56 @@ export function dataDoFormulario(texto: string): string | null {
   return `${a}-${mes}-${d}`;
 }
 
+
+// ---------- cadastro e função de um membro (migração 20261231120000) ----------
+
+export type DadosDoMembro = Membro & {
+  email: string | null;
+  cpf: string | null;
+  celular: string | null;
+  pacientes: number;
+  /** Bloqueado por 5 tentativas erradas (até liberadoEm) ou ainda com a senha inicial (sem o 1º acesso). */
+  acesso: { bloqueado: boolean; liberadoEm: string | null; senhaInicial: boolean };
+};
+
+export async function dadosDoMembro(org: string, usuario: string): Promise<DadosDoMembro> {
+  const m = await chamar<Record<string, unknown>>('clinica_dados_membro', { p_org: org, p_usuario: usuario });
+  const tel = m.telefone && typeof m.telefone === 'object' ? (m.telefone as Record<string, unknown>) : null;
+  const numero = tel ? txt(tel.numero) : '';
+  return {
+    usuarioId: txt(m.usuario_id),
+    nome: txt(m.nome) || '(sem nome)',
+    tecnico: m.tecnico === true,
+    administrativo: m.administrativo === true,
+    profissional: m.profissional === true,
+    cuidador: m.cuidador === true,
+    vinculoTrabalho: m.vinculo_trabalho === 'clt' || m.vinculo_trabalho === 'pj' ? m.vinculo_trabalho : null,
+    conselho: conselhoDe(m.conselho),
+    entrouEm: txt(m.entrou_em),
+    desligadoEm: txtOuNulo(m.desligado_em),
+    email: txtOuNulo(m.email),
+    cpf: txtOuNulo(m.cpf),
+    celular: numero.length >= 10 ? `(${numero.slice(0, 2)}) ${numero.slice(2, numero.length - 4)}-${numero.slice(-4)}` : numero || null,
+    pacientes: Number(m.pacientes) || 0,
+    acesso: (() => {
+      const a = m.acesso && typeof m.acesso === 'object' ? (m.acesso as Record<string, unknown>) : {};
+      return { bloqueado: a.bloqueado === true, liberadoEm: txtOuNulo(a.liberado_em), senhaInicial: a.senha_inicial === true };
+    })(),
+  };
+}
+
+/** O administrativo troca a função (profissional e/ou cuidador), o vínculo e o conselho. */
+export async function mudarMembro(
+  org: string,
+  usuario: string,
+  dados: { profissional: boolean; cuidador: boolean; vinculo: 'clt' | 'pj' | null; conselho: Conselho | null }
+): Promise<void> {
+  await chamar('clinica_mudar_membro', {
+    p_org: org,
+    p_usuario: usuario,
+    p_profissional: dados.profissional,
+    p_cuidador: dados.cuidador,
+    p_vinculo_trabalho: dados.vinculo,
+    p_conselho: dados.conselho,
+  });
+}
