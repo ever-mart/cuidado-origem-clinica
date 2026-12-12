@@ -72,6 +72,26 @@ export async function tirarDaEquipe(contrato: string, usuario: string): Promise<
 
 export const NOME_DO_PAPEL = { responsavel: 'Profissional', cuidador: 'Cuidador' } as const;
 
+/**
+ * Especialidade de cada membro da clínica ("Fisioterapeuta", "Enfermeira"...),
+ * por id da conta (migração 20270109120000). Banco sem a migração: vazio.
+ */
+export async function especialidadesDaClinica(org: string): Promise<Record<string, string>> {
+  try {
+    const o = await chamar<Record<string, unknown>>('clinica_especialidades', { p_org: org });
+    const r: Record<string, string> = {};
+    for (const [k, v] of Object.entries(o ?? {})) if (typeof v === 'string' && v) r[k] = v;
+    return r;
+  } catch {
+    return {};
+  }
+}
+
+/** O administrativo define a especialidade de um membro (vazio apaga). */
+export async function definirEspecialidade(org: string, usuario: string, especialidade: string): Promise<void> {
+  await chamar('clinica_definir_especialidade', { p_org: org, p_usuario: usuario, p_especialidade: especialidade.trim() || null });
+}
+
 export function descricaoDaPessoa(p: PessoaDaEquipe): string {
   return [
     p.conselho?.sigla ? `${p.conselho.sigla}-${p.conselho.uf} ${p.conselho.numero}`.trim() : null,

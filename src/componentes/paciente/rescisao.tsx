@@ -79,7 +79,11 @@ export function GavetaPedirRescisao({ p, aoFechar, aoPedir }: { p: PacienteDetal
       <Campo rotulo="Observação (opcional)" value={observacao} onChangeText={setObservacao} multiline maxLength={500} />
       <Faixa
         tom="info"
-        texto={`O contrato termina em ${data(fimPrevisto)} (${p.avisoPrevioDias} dias de aviso prévio). Até lá a equipe continua cuidando normalmente. A família é avisada no app e o familiar indicado escolhe como continuar: plano próprio, Gratuito ou outra clínica.`}
+        texto={
+          p.gestao === 'familia'
+            ? `O contrato termina em ${data(fimPrevisto)} (${p.avisoPrevioDias} dias de aviso prévio). Até lá a equipe continua atendendo normalmente. A família é avisada no app. No fim, só a equipe da clínica sai: a família continua fazendo a gestão.`
+            : `O contrato termina em ${data(fimPrevisto)} (${p.avisoPrevioDias} dias de aviso prévio). Até lá a equipe continua cuidando normalmente. A família é avisada no app e o familiar indicado escolhe como continuar: plano próprio, Gratuito ou outra clínica.`
+        }
       />
     </Gaveta>
   );
@@ -100,7 +104,13 @@ export function AndamentoDaRescisao({ p }: { p: PacienteDetalhado }) {
       estado: 'feito',
     },
     { titulo: 'Família avisada no app', detalhe: `${familia} · ${data(r.pedidoEm)}`, estado: 'feito' },
-    r.caminho
+    p.gestao === 'familia'
+      ? {
+          titulo: 'A família continua como está',
+          detalhe: 'Gestão pela família: não há caminho a escolher; no fim só a equipe da clínica sai',
+          estado: encerrado ? 'feito' : 'depois',
+        }
+      : r.caminho
       ? { titulo: `${r.confirmadoPor ?? 'O familiar indicado'} escolheu como continuar`, detalhe: `${NOMES_CAMINHO[r.caminho]} · ${data(r.confirmadoEm)}`, estado: 'feito' }
       : encerrado
         ? { titulo: 'Ninguém escolheu como continuar', detalhe: 'O familiar indicado virou titular no Gratuito; a pessoa fica só leitura até ele confirmar no app', estado: 'feito' }
@@ -158,7 +168,9 @@ export function AcoesDaRescisao({ p, aoMudar }: { p: PacienteDetalhado; aoMudar:
     return (
       <>
         <Texto suave pequeno>
-          O contrato termina depois do aviso prévio ({p.avisoPrevioDias} dias). Até lá, nada muda: a equipe continua cuidando. A família é avisada no app e escolhe como continuar.
+          {p.gestao === 'familia'
+            ? `O contrato termina depois do aviso prévio (${p.avisoPrevioDias} dias). Até lá, nada muda: a equipe continua atendendo. A família é avisada no app e, no fim, só a equipe da clínica sai.`
+            : `O contrato termina depois do aviso prévio (${p.avisoPrevioDias} dias). Até lá, nada muda: a equipe continua cuidando. A família é avisada no app e escolhe como continuar.`}
         </Texto>
         <Botao titulo="Pedir rescisão" variante="perigo" largo onPress={() => setPedindo(true)} />
         {pedindo ? (
@@ -179,7 +191,9 @@ export function AcoesDaRescisao({ p, aoMudar }: { p: PacienteDetalhado; aoMudar:
       return (
         <Texto suave>
           {p.rescisao?.lado === 'familia'
-            ? 'A rescisão foi pedida pela família. Só o familiar indicado pode desistir, pelo app.'
+            ? p.gestao === 'familia'
+              ? 'A rescisão foi pedida pela família. Só a família (titular ou familiar indicado) pode desistir, pelo app.'
+              : 'A rescisão foi pedida pela família. Só o familiar indicado pode desistir, pelo app.'
             : 'Só o responsável administrativo que representa a clínica pode desistir.'}
         </Texto>
       );

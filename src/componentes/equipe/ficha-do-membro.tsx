@@ -6,7 +6,8 @@
  * quantos pacientes ela está. Só o administrativo troca a função (profissional
  * e/ou cuidador), o vínculo e o conselho, e desliga. Os dados pessoais são da
  * pessoa: ela muda no app (Dados cadastrais). Técnico e administrativo são
- * definidos pela Nexxiva.
+ * definidos pela Nexxiva. A especialidade ("Fisioterapeuta", "Fonoaudióloga"...)
+ * também é do administrativo (migração 20270109120000).
  */
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -22,6 +23,7 @@ import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { dadosDoMembro, desligarMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
 import { gerarSenhaInicial, novaSenhaInicialDoMembro } from '@/servidor/contas';
+import { definirEspecialidade, especialidadesDaClinica } from '@/servidor/paciente-clinico';
 import { esp } from '@/tema/tokens';
 
 const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
@@ -58,6 +60,8 @@ export function FichaDoMembro({
   const [escolha, setEscolha] = useState<'cuidador' | 'profissional' | 'ambos'>('cuidador');
   const [vinculo, setVinculo] = useState<'clt' | 'pj'>('clt');
   const [conselho, setConselho] = useState({ sigla: 'COREN', uf: '', numero: '' });
+  // Especialidade de quem está aberto (guardada com o id, para não mostrar a de outra pessoa).
+  const [espec, setEspec] = useState<{ id: string; valor: string; salva: string } | null>(null);
   const [desligando, setDesligando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   // Nova senha inicial (acesso bloqueado ou sem o 1º acesso): 'pedir' mostra o campo; 'pronta' mostra os dados de acesso.
@@ -77,12 +81,19 @@ export function FichaDoMembro({
       },
       (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
     );
+    void especialidadesDaClinica(clinica).then((r) => {
+      if (vivo) setEspec({ id: usuarioId, valor: r[usuarioId] ?? '', salva: r[usuarioId] ?? '' });
+    });
     return () => {
       vivo = false;
     };
   }, [clinica, usuarioId]);
 
   const atual = m && m.usuarioId === usuarioId ? m : null;
+  const especAtual = espec && espec.id === usuarioId ? espec : null;
+  const especialidade = especAtual?.valor ?? '';
+  const especialidadeSalva = especAtual?.salva ?? '';
+  const setEspecialidade = (valor: string) => usuarioId && setEspec({ id: usuarioId, valor, salva: especialidadeSalva });
   const ativo = !!atual && !atual.desligadoEm;
   const soResponsavel = !!atual && (atual.tecnico || atual.administrativo) && !atual.profissional && !atual.cuidador;
   const podeMudar = adm && ativo;
@@ -107,6 +118,7 @@ export function FichaDoMembro({
         vinculo,
         conselho: escolha !== 'cuidador' && conselho.numero.trim() ? { sigla: conselho.sigla.trim(), uf: conselho.uf.trim(), numero: conselho.numero.trim() } : null,
       });
+      if (especialidade.trim() !== especialidadeSalva) await definirEspecialidade(clinica, atual.usuarioId, especialidade);
       avisar(`Cadastro de ${atual.nome} atualizado. As equipes dos pacientes já seguem a função nova.`);
       await aoMudar();
       aoFechar();
@@ -207,9 +219,19 @@ export function FichaDoMembro({
           {soResponsavel ? (
             <Faixa tom="info" texto="Responsável técnico e administrativo são definidos pela Nexxiva (contato@nexxiva.com.br)." />
           ) : podeMudar ? (
-            <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+            <>
+              <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+              <Campo
+                rotulo="Especialidade (opcional)"
+                placeholder="Ex.: Fisioterapeuta, Fonoaudióloga, Enfermeira"
+                value={especialidade}
+                onChangeText={setEspecialidade}
+                maxLength={60}
+              />
+            </>
           ) : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+              <Dado rotulo="Especialidade" valor={especialidadeSalva || '—'} />
               <Dado rotulo="Vínculo de trabalho" valor={atual.vinculoTrabalho?.toUpperCase() ?? '—'} />
               <Dado rotulo="Conselho" valor={atual.conselho?.numero ? `${atual.conselho.sigla}-${atual.conselho.uf} ${atual.conselho.numero}` : '—'} />
             </View>
