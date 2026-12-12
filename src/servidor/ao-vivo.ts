@@ -12,7 +12,7 @@
  * do navegador e ao reconectar o canal, a tela também busca de novo.
  */
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { servidor } from '@/servidor/cliente';
@@ -20,12 +20,16 @@ import { servidor } from '@/servidor/cliente';
 /** O app manda os registros em lote: espera um pouco e busca uma vez só. */
 const ESPERA_MS = 1500;
 
+/** Situação do canal ao vivo, para o selo na tela. `detalhe`: o que o Supabase respondeu quando falha. */
+export type SituacaoAoVivo = { estado: 'conectando' | 'ao_vivo' | 'falhou'; detalhe: string };
+
 /**
  * Chama `aoMudar` quando chega registro novo de algum dos contratos (enquanto a
  * tela está aberta), quando a aba do navegador volta a ficar visível e quando o
  * canal reconecta. A lista vazia não abre canal nenhum.
  */
-export function useAoVivo(contratos: string[], aoMudar: () => void) {
+export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoVivo {
+  const [situacao, setSituacao] = useState<SituacaoAoVivo>({ estado: 'conectando', detalhe: '' });
   const ultimo = useRef(aoMudar);
   useEffect(() => {
     ultimo.current = aoMudar;
@@ -45,19 +49,30 @@ export function useAoVivo(contratos: string[], aoMudar: () => void) {
       const canais: RealtimeChannel[] = [];
       const cliente = servidor();
       void (async () => {
+        setSituacao({ estado: 'conectando', detalhe: '' });
         try {
           await cliente.realtime.setAuth();
-        } catch {
+        } catch (e) {
           // Sem o token o canal privado recusa; a busca ao voltar à aba continua valendo.
+          console.warn('[ao vivo] setAuth falhou', e);
         }
         if (!ativo) return;
         for (const contrato of chave.split(',')) {
           let jaConectou = false;
           const canal = cliente
             .channel(`clinica-registros:${contrato}`, { config: { private: true } })
-            .on('broadcast', { event: 'registro' }, avisar)
-            .subscribe((estado) => {
-              if (estado !== 'SUBSCRIBED') return;
+            .on('broadcast', { event: 'registro' }, () => {
+              console.info('[ao vivo] aviso recebido', contrato);
+              avisar();
+            })
+            .subscribe((estado, erro) => {
+              console.info('[ao vivo]', contrato, estado, erro?.message ?? '');
+              if (!ativo) return;
+              if (estado !== 'SUBSCRIBED') {
+                setSituacao({ estado: estado === 'CLOSED' ? 'conectando' : 'falhou', detalhe: `${estado}${erro?.message ? `: ${erro.message}` : ''}` });
+                return;
+              }
+              setSituacao({ estado: 'ao_vivo', detalhe: '' });
               // Reconectou depois de cair: pode ter perdido avisos.
               if (jaConectou) avisar();
               jaConectou = true;
@@ -79,4 +94,5 @@ export function useAoVivo(contratos: string[], aoMudar: () => void) {
       };
     }, [chave])
   );
+  return situacao;
 }

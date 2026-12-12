@@ -19,6 +19,7 @@ import { Faixa } from '@/componentes/ui/avisos';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Campo } from '@/componentes/ui/campo';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { Texto } from '@/componentes/ui/texto';
@@ -87,7 +88,7 @@ export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerr
       void carregar();
     }, [carregar])
   );
-  useAoVivo([contrato], () => void carregar(true));
+  const aoVivo = useAoVivo([contrato], () => void carregar(true));
 
   const termo = pessoa.trim().toLowerCase();
   const visiveis = (lista ?? []).filter((r) => !termo || r.autor.toLowerCase().includes(termo));
@@ -108,6 +109,18 @@ export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerr
           <Campo icone="busca" placeholder="Filtrar por pessoa da equipe" value={pessoa} onChangeText={setPessoa} />
         </View>
       </View>
+      {encerrado ? null : (
+        <Etiqueta
+          tom={aoVivo.estado === 'ao_vivo' ? 'sucesso' : aoVivo.estado === 'falhou' ? 'atencao' : 'neutra'}
+          texto={
+            aoVivo.estado === 'ao_vivo'
+              ? 'Ao vivo: atualiza sozinho'
+              : aoVivo.estado === 'falhou'
+                ? `Sem atualização ao vivo (${aoVivo.detalhe})`
+                : 'Conectando ao vivo…'
+          }
+        />
+      )}
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       {lista === null && !erro ? <Esqueleto linhas={5} /> : null}
       {lista !== null && visiveis.length === 0 ? (
