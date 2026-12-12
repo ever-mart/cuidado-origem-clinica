@@ -39,10 +39,10 @@ export type DadosDoPaciente = {
   euDesde: string | null;
 };
 
-/** Os eventos de 90 dias (para as ocorrências e pendências ainda abertas), em lotes de 1000. */
-async function eventosDesde(contrato: string, desde: Date): Promise<Registro[]> {
+/** Os eventos desde uma data (até `limite`, se houver), em lotes de 1000 (o máximo de clinica_registros). */
+export async function eventosDesde(contrato: string, desde: Date, limite: Date | null = null): Promise<Registro[]> {
   const todos = new Map<string, Registro>();
-  let ate: Date | null = null;
+  let ate: Date | null = limite;
   for (let i = 0; i < 30; i++) {
     const lote = await registrosDoPaciente(contrato, { desde, ate });
     for (const r of lote) todos.set(r.id, r);
@@ -92,13 +92,13 @@ const TIPOS_DE_CUIDADO = new Set([
 
 const txt = (v: unknown) => (typeof v === 'string' ? v : '');
 
-function cuidadosParaAgenda(plano: PlanoCompleto, categorias?: CategoriaCuidado[]): CuidadoParaAgenda[] {
+export function cuidadosParaAgenda(plano: PlanoCompleto, categorias?: CategoriaCuidado[]): CuidadoParaAgenda[] {
   return plano.cuidados
     .filter((c) => !categorias || categorias.includes(c.categoria))
     .map((c) => ({ id: c.registroId, categoria: c.categoria, titulo: c.titulo, dados: c.dados, ativo: c.ativo }));
 }
 
-function registrosDasDoses(eventos: Registro[]): RegistroDaDose[] {
+export function registrosDasDoses(eventos: Registro[]): RegistroDaDose[] {
   return eventos
     .filter((e) => (e.tipo === 'medicamento_administrado' || e.tipo === 'medicao_registrada' || e.tipo === 'cuidado_realizado' || e.tipo === 'dose_nao_administrada') && txt(e.payload.horario_previsto))
     .map((e) => ({
@@ -119,17 +119,19 @@ export function diasDoPeriodo(n: number, agora: Date, deslocamento = 0): string[
   return Array.from({ length: n }, (_, i) => somarDias(hoje, i - n + 1 - deslocamento));
 }
 
-type Adesao = { previstas: number; noHorario: number };
+export type Adesao = { previstas: number; noHorario: number };
 const somar = (a: Adesao, b: Adesao): Adesao => ({ previstas: a.previstas + b.previstas, noHorario: a.noHorario + b.noHorario });
 export const porcentagem = (a: Adesao) => (a.previstas ? Math.round((a.noHorario / a.previstas) * 100) : null);
 
 /** Doses de medicamento previstas (já passadas) e dadas no horário, por dia. */
-function adesaoPorDia(d: DadosDoPaciente, dias: string[], agora: Date): Map<string, Adesao> {
+export function adesaoPorDia(d: Pick<DadosDoPaciente, 'plano' | 'eventos'>, dias: string[], agora: Date): Map<string, Adesao> {
   const meds = cuidadosParaAgenda(d.plano, ['medicamento']);
   const regs = registrosDasDoses(d.eventos).filter((r) => r.tipo === 'medicamento_administrado' || r.tipo === 'dose_nao_administrada');
+  // Uma dose só conta a partir de quando o medicamento foi cadastrado (a primeira versão dele).
+  const criadoEm = new Map(d.plano.cuidados.map((c) => [c.registroId, new Date((d.plano.historico.get(c.registroId) ?? []).reduce((m, v) => (v.em < m ? v.em : m), c.alteradoEm)).getTime()]));
   const mapa = new Map<string, Adesao>();
   for (const dia of dias) {
-    const doses = gerarDosesDoDia(meds, dia).filter((x) => !x.semHorario && x.instante.getTime() <= agora.getTime());
+    const doses = gerarDosesDoDia(meds, dia).filter((x) => !x.semHorario && x.instante.getTime() <= agora.getTime() && x.instante.getTime() >= (criadoEm.get(x.cuidadoId) ?? 0));
     let noHorario = 0;
     for (const x of montarSituacaoDoDia(doses, regs, agora)) {
       if (x.situacao === 'feita' && x.registro && Math.abs(new Date(x.registro.ocorridoEmUtc).getTime() - x.instante.getTime()) <= TOLERANCIA_MINUTOS * 60_000) noHorario++;

@@ -2,7 +2,7 @@
  * abas.tsx — abas de uma página (ex.: o paciente: Contrato, Família, Registros…).
  * Abas ainda não disponíveis aparecem com a etiqueta da etapa em que chegam.
  */
-import { Pressable, ScrollView, Text, View, type PressableStateCallbackType } from 'react-native';
+import { Pressable, Text, View, type PressableStateCallbackType } from 'react-native';
 
 import { useCores } from '@/tema/tema';
 import { esp, fonte } from '@/tema/tokens';
@@ -12,8 +12,9 @@ type Estado = PressableStateCallbackType & { hovered?: boolean };
 export function Abas<T extends string>(props: { abas: readonly { rotulo: string; valor: T; emBreve?: string }[]; valor: T; aoEscolher: (v: T) => void }) {
   const c = useCores();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.borda }}>
-      <View role="tablist" style={{ flexDirection: 'row', gap: esp[1] }}>
+    // As abas quebram de linha quando não cabem (antes rolavam de lado, sem barra, e as últimas ficavam escondidas).
+    <View style={{ borderBottomWidth: 1, borderBottomColor: c.borda }}>
+      <View role="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[1] }}>
         {props.abas.map((a) => {
           const ativa = a.valor === props.valor;
           return (
@@ -39,6 +40,6 @@ export function Abas<T extends string>(props: { abas: readonly { rotulo: string;
           );
         })}
       </View>
-    </ScrollView>
+    </View>
   );
 }

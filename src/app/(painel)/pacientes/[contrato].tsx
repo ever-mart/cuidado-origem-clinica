@@ -16,6 +16,7 @@ import { AbaContatos } from '@/componentes/paciente/aba-contatos';
 import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
 import { AbaPlano } from '@/componentes/paciente/aba-plano';
 import { AbaRegistros } from '@/componentes/paciente/aba-registros';
+import { AbaRelatorios } from '@/componentes/paciente/aba-relatorios';
 import { AcoesDaRescisao, AndamentoDaRescisao, diasAteOFim } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Abas } from '@/componentes/ui/abas';
@@ -47,7 +48,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe' | 'contatos' | 'chat';
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'contatos' | 'chat';
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -397,12 +398,19 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   // Etapa 6: depois do fim, só Registros (do período, só leitura) e Contrato.
   const abas: { rotulo: string; valor: Aba }[] = encerrado
     ? [
-        ...(p.vejoRegistros ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Chat', valor: 'chat' as const }] : []),
+        ...(p.vejoRegistros
+          ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Relatórios', valor: 'relatorios' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
+          : []),
         { rotulo: 'Contrato', valor: 'contrato' as const },
       ]
     : [
     ...(p.vejoRegistros
-      ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Plano de cuidados', valor: 'plano' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
+      ? [
+          { rotulo: 'Registros', valor: 'registros' as const },
+          { rotulo: 'Relatórios', valor: 'relatorios' as const },
+          { rotulo: 'Plano de cuidados', valor: 'plano' as const },
+          { rotulo: 'Chat', valor: 'chat' as const },
+        ]
       : []),
     ...(comecou ? [{ rotulo: 'Equipe', valor: 'equipe' as const }, { rotulo: 'Contatos', valor: 'contatos' as const }] : []),
     ...(clinica.tecnico || adm ? [{ rotulo: 'Família', valor: 'familia' as const }] : []),
@@ -441,6 +449,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       <Abas<Aba> abas={abas} valor={abaAtual} aoEscolher={setAba} />
       {abaAtual === 'registros' ? (
         <AbaRegistros contrato={p.contrato} encerrado={encerrado} />
+      ) : abaAtual === 'relatorios' ? (
+        <AbaRelatorios p={p} encerrado={encerrado} />
       ) : abaAtual === 'plano' ? (
         <AbaPlano p={p} />
       ) : abaAtual === 'equipe' ? (
