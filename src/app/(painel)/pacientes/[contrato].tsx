@@ -24,6 +24,7 @@ import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
+import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
@@ -31,16 +32,20 @@ import type { MinhaClinica } from '@/servidor/clinica';
 import { convidarFamiliar, trocarFamiliarIndicado } from '@/servidor/contas';
 import {
   cancelarContrato,
+  definirGestao,
+  DESCRICAO_GESTAO,
   encerradoPorRescisao,
   idade,
   nomeDoPaciente,
   NOMES_CAMINHO,
+  NOMES_GESTAO,
   NOMES_SITUACAO_FAMILIAR,
   pedidoRecusado,
   reenviarConviteDoFamiliar,
   rotuloDoEstado,
   tomDoEstado,
   verPaciente,
+  type Gestao,
   type PacienteDetalhado,
 } from '@/servidor/pacientes';
 import { ComClinica } from '@/sessao/guarda';
@@ -48,6 +53,40 @@ import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
 type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'equipe' | 'contatos' | 'chat';
+
+const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
+  { valor: 'clinica', rotulo: NOMES_GESTAO.clinica },
+  { valor: 'familia', rotulo: NOMES_GESTAO.familia },
+];
+
+/** Quem faz a gestão dos cuidados; o administrativo muda enquanto o contrato não começou. */
+function GestaoDoContrato({ p, podeMudar, aoMudar }: { p: PacienteDetalhado; podeMudar: boolean; aoMudar: () => Promise<void> }) {
+  const avisar = useAvisos();
+  const [erro, setErro] = useState<string | null>(null);
+  async function mudar(g: Gestao) {
+    if (g === p.gestao) return;
+    setErro(null);
+    try {
+      await definirGestao(p.contrato, g);
+      avisar(`${NOMES_GESTAO[g]}.`);
+      await aoMudar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }
+  return (
+    <Cartao titulo="Gestão dos cuidados" gap={esp[2]}>
+      {podeMudar ? <Filtros opcoes={OPCOES_GESTAO} valor={p.gestao} aoEscolher={(g) => void mudar(g)} /> : <Texto peso="forte">{NOMES_GESTAO[p.gestao]}</Texto>}
+      <Texto suave>{DESCRICAO_GESTAO[p.gestao]}</Texto>
+      {podeMudar ? (
+        <Texto suave pequeno>
+          Dá para mudar até o contrato começar.
+        </Texto>
+      ) : null}
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+    </Cartao>
+  );
+}
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -128,7 +167,9 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
         : p.estado === 'aguardando_familiar'
         ? `O contrato começa quando ${p.familiar?.nome ?? 'o familiar indicado'} aceitar o convite no app.`
         : p.estado === 'ativo'
-          ? `Desde ${data(p.inicioEm)}. A família está no Plano Clínica, fornecido pela clínica, e acompanha tudo pelo app.`
+          ? p.gestao === 'familia'
+            ? `Desde ${data(p.inicioEm)}. A família está no Plano Clínica, fornecido pela clínica, e continua fazendo a gestão dos cuidados pelo app.`
+            : `Desde ${data(p.inicioEm)}. A família está no Plano Clínica, fornecido pela clínica, e acompanha tudo pelo app.`
           : p.estado === 'em_aviso'
             ? `Em aviso prévio: termina em ${data(p.encerraEm)}. Até lá a equipe continua cuidando normalmente.`
             : encerradoPorRescisao(p)
@@ -165,7 +206,9 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
                 valor={
                   p.estado === 'ativo' || p.estado === 'em_aviso'
                     ? 'Plano Clínica'
-                    : encerradoPorRescisao(p)
+                    : encerradoPorRescisao(p) && p.gestao === 'familia'
+                      ? 'a família segue como estava'
+                      : encerradoPorRescisao(p)
                       ? p.rescisao?.caminho
                         ? NOMES_CAMINHO[p.rescisao.caminho]
                         : 'ninguém escolheu (Gratuito, só leitura até confirmar)'
@@ -174,6 +217,7 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
               />
             </View>
           </Cartao>
+          {!pedidoRecusado(p) ? <GestaoDoContrato p={p} podeMudar={adm && aguardando} aoMudar={aoMudar} /> : null}
           {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? <AndamentoDaRescisao p={p} /> : null}
           {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? null : (
           <Cartao titulo="Andamento" gap={esp[2]}>
@@ -428,6 +472,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
             <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />
             {p.estado === 'ativo' || p.estado === 'em_aviso' ? <Etiqueta texto="Plano Clínica" tom="info" icone="predio" /> : null}
+            {p.gestao === 'familia' ? <Etiqueta texto={NOMES_GESTAO.familia} tom="neutra" icone="pessoas" /> : null}
           </View>
         </View>
       </View>

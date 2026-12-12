@@ -3,6 +3,7 @@
  * 20261226120000_clinicas_pacientes_e_contratos.sql e 20261228120000_ajustes_painel_e_contas.sql
  * do Cuidado em Dia). A lista traz também os pedidos que o titular recusou (90 dias).
  * Ver: técnico e administrativo. Família e ações: só o administrativo (o banco confere).
+ * Tipo do contrato (migração 20270109120000): quem faz a gestão dos cuidados.
  */
 import { chamar } from '@/servidor/cliente';
 import type { Tom } from '@/tema/tokens';
@@ -10,9 +11,29 @@ import type { Tom } from '@/tema/tokens';
 export type EstadoDoContrato = 'aguardando_titular' | 'aguardando_familiar' | 'ativo' | 'em_aviso' | 'encerrado';
 export type SituacaoDoFamiliar = 'aguardando' | 'aceito' | 'recusado' | 'vencido' | 'cancelado';
 
+/**
+ * Quem faz a gestão dos cuidados (migração 20270109120000):
+ *  - 'clinica': a clínica faz a gestão; a família só acompanha;
+ *  - 'familia': a família continua fazendo a gestão; a clínica cuida dos
+ *    cuidadores e dos atendimentos de especialistas (o profissional entra como
+ *    Cuidador e ajusta só os turnos).
+ */
+export type Gestao = 'clinica' | 'familia';
+export const NOMES_GESTAO: Record<Gestao, string> = {
+  clinica: 'Gestão pela clínica',
+  familia: 'Gestão pela família',
+};
+export const DESCRICAO_GESTAO: Record<Gestao, string> = {
+  clinica: 'A clínica faz a gestão dos cuidados (plano, turnos e equipe). A família acompanha tudo pelo app.',
+  familia:
+    'A família continua fazendo a gestão dos cuidados. A clínica cuida dos cuidadores e dos atendimentos de especialistas (fisioterapia, fonoaudiologia, enfermagem etc.) e ajusta os turnos.',
+};
+
 export type Paciente = {
   contrato: string;
   estado: EstadoDoContrato;
+  /** Banco sem a migração 20270109120000: sempre 'clinica'. */
+  gestao: Gestao;
   avisoPrevioDias: number;
   criadoEm: string;
   inicioEm: string | null;
@@ -96,6 +117,7 @@ function pacienteDe(o: Record<string, unknown>): Paciente {
   return {
     contrato: txt(o.contrato),
     estado: (txt(o.estado) || 'aguardando_familiar') as EstadoDoContrato,
+    gestao: o.gestao === 'familia' ? 'familia' : 'clinica',
     avisoPrevioDias: Number(o.aviso_previo_dias) || 30,
     criadoEm: txt(o.criado_em),
     inicioEm: txtOuNulo(o.inicio_em),
@@ -165,6 +187,11 @@ export async function verPaciente(contrato: string): Promise<PacienteDetalhado> 
 
 export async function reenviarConviteDoFamiliar(contrato: string): Promise<void> {
   await chamar('clinica_reenviar_convite_familiar', { p_contrato: contrato });
+}
+
+/** O administrativo escolhe quem faz a gestão, antes de o contrato começar. */
+export async function definirGestao(contrato: string, gestao: Gestao): Promise<void> {
+  await chamar('clinica_definir_gestao', { p_contrato: contrato, p_gestao: gestao });
 }
 
 export async function cancelarContrato(contrato: string): Promise<void> {

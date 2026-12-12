@@ -5,6 +5,8 @@
  * Profissional entra como Corresponsável (monta o plano e registra); cuidador
  * entra como Cuidador (registra). Tirar da equipe não apaga nada do que a
  * pessoa registrou.
+ * Gestão pela família (migração 20270109120000): o profissional entra como
+ * Cuidador (registra; ajusta só os turnos) e a família segue com o plano.
  */
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -26,6 +28,7 @@ import {
   adicionarAEquipe,
   descricaoDaPessoa,
   equipeDoPaciente,
+  especialidadesDaClinica,
   NOME_DO_PAPEL,
   tirarDaEquipe,
   type EquipeDoPaciente,
@@ -38,15 +41,19 @@ import { useCores } from '@/tema/tema';
 import { esp, raio } from '@/tema/tokens';
 import { useFocusEffect } from 'expo-router';
 
-function Linha({ p, acao }: { p: PessoaDaEquipe; acao?: React.ReactNode }) {
-  const detalhe = descricaoDaPessoa(p);
+function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; acao?: React.ReactNode; especialidade?: string; gestaoFamilia?: boolean }) {
+  const detalhe = [especialidade, descricaoDaPessoa(p)].filter(Boolean).join(' · ');
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], flexWrap: 'wrap' }}>
       <Avatar nome={p.nome} chave={p.usuarioId} />
       <View style={{ flex: 1, minWidth: 160 }}>
         <Texto peso="forte">{p.nome}</Texto>
         <Texto suave pequeno>
-          {p.papel === 'responsavel' ? 'Monta o plano de cuidados e registra' : 'Registra doses, medições, ocorrências e plantões'}
+          {p.papel === 'responsavel'
+            ? 'Monta o plano de cuidados e registra'
+            : gestaoFamilia
+              ? 'Registra atendimentos, doses, medições, ocorrências e plantões'
+              : 'Registra doses, medições, ocorrências e plantões'}
           {detalhe ? ` · ${detalhe}` : ''}
         </Texto>
         {p.telefone ? <LinkTelefone telefone={p.telefone} /> : null}
@@ -61,6 +68,8 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
   const c = useCores();
   const avisar = useAvisos();
   const [dados, setDados] = useState<EquipeDoPaciente | null>(null);
+  const [especialidades, setEspecialidades] = useState<Record<string, string>>({});
+  const gestaoFamilia = p.gestao === 'familia';
   const [erro, setErro] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
@@ -86,12 +95,14 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
 
   const carregar = useCallback(async () => {
     try {
-      setDados(await equipeDoPaciente(p.contrato));
+      const [equipe, porMembro] = await Promise.all([equipeDoPaciente(p.contrato), especialidadesDaClinica(clinica)]);
+      setDados(equipe);
+      setEspecialidades(porMembro);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     }
-  }, [p.contrato]);
+  }, [p.contrato, clinica]);
 
   useFocusEffect(
     useCallback(() => {
@@ -161,6 +172,8 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
                 <Linha
                   key={x.usuarioId}
                   p={x}
+                  especialidade={especialidades[x.usuarioId]}
+                  gestaoFamilia={gestaoFamilia}
                   acao={dados.podeMudar ? <Botao titulo="Tirar" variante="discreto" pequeno onPress={() => setTirando(x)} /> : undefined}
                 />
               )
@@ -171,8 +184,16 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           <Cartao titulo="Como funciona" gap={esp[2]}>
             {[
               'Quem monta a equipe é o responsável técnico.',
-              'Profissional entra como Corresponsável: monta e muda o plano de cuidados e registra.',
-              'Cuidador registra doses, medições, ocorrências e plantões.',
+              ...(gestaoFamilia
+                ? [
+                    'Gestão pela família: a família continua montando o plano de cuidados pelo app.',
+                    'Profissional entra como Cuidador: registra os atendimentos e ajusta os turnos (escala dos cuidadores).',
+                    'Cuidador registra doses, medições, ocorrências e plantões.',
+                  ]
+                : [
+                    'Profissional entra como Corresponsável: monta e muda o plano de cuidados e registra.',
+                    'Cuidador registra doses, medições, ocorrências e plantões.',
+                  ]),
               'Todos usam o app Cuidado em Dia no celular, como hoje.',
               'Tirar da equipe não apaga nada do que a pessoa registrou.',
             ].map((t) => (
@@ -246,7 +267,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
                 borderRadius: raio.m,
                 padding: esp[3],
               }}>
-              <Linha p={x} acao={<Icone nome={marcado ? 'ok' : 'mais'} cor={marcado ? c.destaque : c.textoSuave} />} />
+              <Linha p={x} especialidade={especialidades[x.usuarioId]} acao={<Icone nome={marcado ? 'ok' : 'mais'} cor={marcado ? c.destaque : c.textoSuave} />} />
             </Pressable>
           );
         })}

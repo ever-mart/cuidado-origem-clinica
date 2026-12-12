@@ -6,12 +6,15 @@
  *  2b. pessoa que já usa o app: só o primeiro nome com asteriscos → envia o
  *      pedido ao titular.
  * No CPF do familiar, o painel mostra o primeiro nome se ele já tiver conta.
+ * Nos dois casos o administrativo escolhe quem faz a gestão dos cuidados
+ * (migração 20270109120000): a clínica ou a família.
  */
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { Faixa } from '@/componentes/ui/avisos';
+import { Filtros } from '@/componentes/ui/filtros';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
 import { Gaveta } from '@/componentes/ui/gaveta';
@@ -19,10 +22,44 @@ import { Icone } from '@/componentes/ui/icone';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { dataDoFormulario } from '@/servidor/clinica';
 import { cadastrarPaciente, verificarCpfDoPaciente, type ResultadoDoCadastro } from '@/servidor/contas';
+import { definirGestao, DESCRICAO_GESTAO, NOMES_GESTAO, type Gestao } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
 type Passo = 'cpf' | 'novo' | 'existente';
+
+const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
+  { valor: 'clinica', rotulo: NOMES_GESTAO.clinica },
+  { valor: 'familia', rotulo: NOMES_GESTAO.familia },
+];
+
+const SE_APROVAR: Record<Gestao, string[]> = {
+  clinica: [
+    'o contrato começa e a família passa ao Plano Clínica;',
+    'o titular vira o familiar indicado;',
+    'quem é Responsável na família passa a só acompanhar: os cuidados ficam com a clínica;',
+    'o histórico da pessoa continua com a família.',
+  ],
+  familia: [
+    'o contrato começa e a família passa ao Plano Clínica;',
+    'a família continua fazendo a gestão dos cuidados: ninguém perde o papel;',
+    'a equipe da clínica entra como Cuidador e a clínica ajusta os turnos;',
+    'o histórico da pessoa continua com a família.',
+  ],
+};
+
+/** Quem faz a gestão dos cuidados (escolha do administrativo). */
+function EscolhaDaGestao({ valor, aoEscolher }: { valor: Gestao; aoEscolher: (g: Gestao) => void }) {
+  return (
+    <>
+      <Titulo nivel={3}>Quem faz a gestão dos cuidados</Titulo>
+      <Filtros opcoes={OPCOES_GESTAO} valor={valor} aoEscolher={aoEscolher} />
+      <Texto suave pequeno>
+        {DESCRICAO_GESTAO[valor]}
+      </Texto>
+    </>
+  );
+}
 
 export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clinica: string; aberta: boolean; aoFechar: () => void; aoCadastrar: (r: ResultadoDoCadastro) => void }) {
   const c = useCores();
@@ -36,6 +73,7 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
   const [nomeExistente, setNomeExistente] = useState<string | null>(null);
   const aoConferir = useCallback((r: ContaDoFamiliar) => setContaDoFamiliar(r), []);
   const [aviso, setAviso] = useState('30');
+  const [gestao, setGestao] = useState<Gestao>('clinica');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -49,6 +87,7 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
     setContaDoFamiliar(null);
     setNomeExistente(null);
     setAviso('30');
+    setGestao('clinica');
     setErro(null);
     aoFechar();
   }
@@ -82,6 +121,17 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
   const cadastrar = () =>
     executar(async () => {
       const r = await cadastrarPaciente({ clinica, cpf, nome: nome.trim(), nascimento, familiarCpf, familiarNome: familiarNome.trim(), avisoDias });
+      if (gestao === 'familia') {
+        try {
+          await definirGestao(r.contrato, gestao);
+        } catch (e) {
+          aoCadastrar(r);
+          fechar();
+          throw new Error(
+            `O contrato foi criado, mas não deu para marcar a gestão pela família (${e instanceof Error ? e.message : String(e)}). Ajuste na aba Contrato do paciente.`
+          );
+        }
+      }
       aoCadastrar(r);
       fechar();
     });
@@ -131,8 +181,13 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
           <Texto suave pequeno>
             Alergias, dependência, endereço e o resto do cadastro ficam para depois.
           </Texto>
+          <EscolhaDaGestao valor={gestao} aoEscolher={setGestao} />
           <Titulo nivel={3}>Familiar indicado</Titulo>
-          <Texto suave>Quem assume o paciente se o contrato acabar. O contrato só começa quando essa pessoa aceitar o convite no app.</Texto>
+          <Texto suave>
+            {gestao === 'familia'
+              ? 'Vira o Responsável titular e faz a gestão dos cuidados no app. O contrato só começa quando essa pessoa aceitar o convite no app.'
+              : 'Quem assume o paciente se o contrato acabar. O contrato só começa quando essa pessoa aceitar o convite no app.'}
+          </Texto>
           <CpfDoFamiliar
             clinica={clinica}
             rotuloCpf="CPF do familiar"
@@ -154,14 +209,10 @@ export function NovoPaciente({ clinica, aberta, aoFechar, aoCadastrar }: { clini
               <Texto suave>Por privacidade, o painel mostra só o primeiro nome. O titular da família recebe o pedido no app e decide.</Texto>
             </View>
           </View>
+          <EscolhaDaGestao valor={gestao} aoEscolher={setGestao} />
           <Texto>Se o titular aprovar:</Texto>
           <View style={{ gap: esp[2] }}>
-            {[
-              'o contrato começa e a família passa ao Plano Clínica;',
-              'o titular vira o familiar indicado;',
-              'quem é Responsável na família passa a só acompanhar: os cuidados ficam com a clínica;',
-              'o histórico da pessoa continua com a família.',
-            ].map((t) => (
+            {SE_APROVAR[gestao].map((t) => (
               <View key={t} style={{ flexDirection: 'row', gap: esp[2] }}>
                 <Icone nome="ok" cor={c.sucesso} tamanho={17} />
                 <Texto estilo={{ flex: 1 }}>{t}</Texto>
