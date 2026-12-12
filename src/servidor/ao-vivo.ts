@@ -20,7 +20,7 @@ import { servidor } from '@/servidor/cliente';
 /** O app manda os registros em lote: espera um pouco e busca uma vez só. */
 const ESPERA_MS = 1500;
 
-/** Situação do canal ao vivo, para o selo na tela. `detalhe`: o que o Supabase respondeu quando falha. */
+/** Situação do canal ao vivo (para mostrar na tela, se precisar). `detalhe`: o que o Supabase respondeu quando falha. */
 export type SituacaoAoVivo = { estado: 'conectando' | 'ao_vivo' | 'falhou'; detalhe: string };
 
 /**
@@ -61,12 +61,8 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
           let jaConectou = false;
           const canal = cliente
             .channel(`clinica-registros:${contrato}`, { config: { private: true } })
-            .on('broadcast', { event: 'registro' }, () => {
-              console.info('[ao vivo] aviso recebido', contrato);
-              avisar();
-            })
+            .on('broadcast', { event: 'registro' }, avisar)
             .subscribe((estado, erro) => {
-              console.info('[ao vivo]', contrato, estado, erro?.message ?? '');
               if (!ativo) return;
               if (estado !== 'SUBSCRIBED') {
                 setSituacao({ estado: estado === 'CLOSED' ? 'conectando' : 'falhou', detalhe: `${estado}${erro?.message ? `: ${erro.message}` : ''}` });
