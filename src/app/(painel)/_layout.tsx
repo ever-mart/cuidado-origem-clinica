@@ -42,6 +42,7 @@ export default function LayoutDoPainel() {
   if (responsavel) {
     itens.push({ rotulo: 'Mensagens', icone: 'convite', href: '/mensagens' as Href, contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
+    itens.push({ rotulo: 'Relatórios', icone: 'arquivo', href: '/relatorios' as Href });
     itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
   }
   itens.push({ rotulo: 'Convites recebidos', icone: 'convite', href: '/convites' });
