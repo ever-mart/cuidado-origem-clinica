@@ -1,5 +1,5 @@
 /**
- * aba-relatorios.tsx — página do paciente → Relatórios (etapa 2 dos relatórios,
+ * aba-relatorios.tsx — página do paciente → aba Indicadores (etapa 2 dos relatórios,
  * proposta aprovada em 12/12/2026).
  *
  * O relatório de cuidados do paciente no período (7 dias, 30 dias ou 3 meses;
