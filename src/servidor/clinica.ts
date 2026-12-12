@@ -205,6 +205,21 @@ export async function responderConvite(convite: string, aceito: boolean): Promis
 }
 
 /** Este login ainda vale? (o limite de aparelhos pode ter desconectado este navegador) */
+/**
+ * A conta logada pode usar o painel? (RT, administrativo ou profissional de
+ * uma clínica, ou com convite aberto para uma dessas funções.) Cuidadores e
+ * familiares não. Quem decide é o banco; enquanto o banco ainda não tiver a
+ * função (migração 20270107120000), responde "sim" para não travar o painel.
+ */
+export async function possoUsarPainel(): Promise<boolean> {
+  const { data, error } = await servidor().rpc('posso_usar_painel');
+  if (error) {
+    if (error.code === 'PGRST202' || /posso_usar_painel/.test(error.message)) return true;
+    throw new Error(error.message);
+  }
+  return data !== false;
+}
+
 export async function sessaoAindaVale(codigoDoAparelho: string): Promise<boolean> {
   const r = await chamar<{ estado?: string }>('conferir_aparelho', { p_codigo: codigoDoAparelho });
   return r?.estado !== 'desconectado';

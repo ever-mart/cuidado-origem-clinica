@@ -18,6 +18,10 @@ export class PrecisaCodigo extends Error {
   }
 }
 
+/** Cuidadores e familiares usam só o app (migração 20270107120000 do Cuidado em Dia). */
+export const MSG_SEM_ACESSO_PAINEL =
+  'O painel é para a equipe da clínica (responsável técnico, administrativo e profissionais). Cuidadores e familiares usam o app Cuidado em Dia.';
+
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
 function hora(iso: string | undefined): string {
@@ -44,6 +48,8 @@ function mensagem(f: Falha): string {
       return 'Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.';
     case 'limite_aparelhos':
       return 'Sua conta chegou ao limite de entradas em aparelhos novos dos últimos 30 dias. Para entrar neste navegador, fale com o Suporte Nexxiva (contato@nexxiva.com.br).';
+    case 'sem_acesso_painel':
+      return MSG_SEM_ACESSO_PAINEL;
     case 'sem_login':
       return 'Sua sessão terminou. Entre de novo.';
     case 'acao':

@@ -235,6 +235,11 @@ alter table public.vinculos add column organizacao_id uuid references public.org
 
 - As colunas "Profissional" e "Cuidador" são o vínculo do paciente (`vinculos`), com as regras que já
   existem para Responsável/Corresponsável e Cuidador.
+- **Quem entra no painel (decidido em 12/12/2026):** só técnico, administrativo e profissional (ou quem tem
+  convite aberto de clínica para uma dessas funções). **Cuidadores e familiares usam só o app**: a função
+  `contas` recusa a entrada com o aparelho "painel" (`sem_acesso_painel`), o painel confere `posso_usar_painel()`
+  a cada 5 minutos, `minhas_clinicas` não lista a clínica de quem é só cuidador e as funções do painel não
+  respondem para o cuidador. Migração `20270107120000_clinicas_painel_sem_cuidador_e_familia.sql`.
 - **O profissional da clínica entra como Corresponsável** (`papel = 'responsavel'`, `titular = false`).
   Como a pessoa não tem titular durante o contrato, ele faz o que hoje é do titular, pela regra já
   existente de "pessoa sem titular".

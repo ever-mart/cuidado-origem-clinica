@@ -5,7 +5,8 @@
  * - Com login: carrega as clínicas de que a pessoa faz parte. Se for mais de
  *   uma, ela escolhe (a escolha fica neste navegador).
  * - A cada 5 minutos e ao voltar para a aba, confere se este navegador ainda
- *   vale (entrar no painel em outro navegador desconecta este).
+ *   vale (entrar no painel em outro navegador desconecta este) e se a pessoa
+ *   ainda pode usar o painel (cuidadores e familiares não podem).
  */
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -13,7 +14,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { chaveDoNavegador } from '@/servidor/ambiente';
 import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
-import { minhasClinicas, sessaoAindaVale, type MinhaClinica } from '@/servidor/clinica';
+import { minhasClinicas, possoUsarPainel, sessaoAindaVale, type MinhaClinica } from '@/servidor/clinica';
+import { MSG_SEM_ACESSO_PAINEL } from '@/servidor/contas';
 
 const CHAVE_CLINICA = chaveDoNavegador('cuidado-origem-clinica.clinica');
 
@@ -136,7 +138,10 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
       try {
         if (vivo && !(await sessaoAindaVale(dadosDoAparelho().codigo))) {
           await sair('O painel foi aberto com a sua conta em outro navegador. Entre de novo para continuar aqui.');
+          return;
         }
+        // Cuidador e familiar não usam o painel (ex.: a função mudou para só cuidador).
+        if (vivo && !(await possoUsarPainel())) await sair(MSG_SEM_ACESSO_PAINEL);
       } catch {
         // sem internet: confere na próxima vez
       }
