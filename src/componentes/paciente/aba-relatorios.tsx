@@ -27,6 +27,7 @@ import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { chaveDoDia } from '@/regras/agenda/dia';
 import { resumoDaSerie, textoDaFaixa, textoDaMedicao } from '@/regras/relatorios/consulta';
+import { marcaParaRelatorio } from '@/servidor/marca-clinica';
 import { idade, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import {
   carregarRelatorio,
@@ -37,6 +38,7 @@ import {
   type Intervalo,
   type MedicaoComAutor,
 } from '@/servidor/relatorio-paciente';
+import { useSessao } from '@/sessao/sessao';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -77,10 +79,18 @@ export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado
 
   const r = useMemo(() => (dados && dados.chave === chave ? montarRelatorio(dados.d, atual, anterior, new Date()) : null), [dados, chave]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const gerarPdf = () => {
+  const { clinica } = useSessao();
+  const [gerando, setGerando] = useState(false);
+  const gerarPdf = async () => {
     if (!r) return;
-    const anos = Number(idade(p.nascimento)?.split(' ')[0]);
-    imprimirRelatorio(htmlDoRelatorio(r, { nome: nomeDoPaciente(p), idade: Number.isFinite(anos) ? anos : null }, new Date()));
+    setGerando(true);
+    try {
+      const marca = await marcaParaRelatorio(clinica?.id);
+      const anos = Number(idade(p.nascimento)?.split(' ')[0]);
+      imprimirRelatorio(htmlDoRelatorio(r, { nome: nomeDoPaciente(p), idade: Number.isFinite(anos) ? anos : null }, new Date(), marca));
+    } finally {
+      setGerando(false);
+    }
   };
 
   return (
@@ -93,7 +103,7 @@ export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado
             {anterior ? ' · comparado com os dias anteriores' : ''}
           </Texto>
         </View>
-        <Botao titulo="Gerar PDF" icone="arquivo" variante="secundario" onPress={gerarPdf} desabilitado={!r} />
+        <Botao titulo="Gerar PDF" icone="arquivo" variante="secundario" onPress={() => void gerarPdf()} desabilitado={!r} ocupado={gerando} />
       </View>
 
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}

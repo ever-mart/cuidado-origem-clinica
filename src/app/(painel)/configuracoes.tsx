@@ -5,8 +5,10 @@
  */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Pressable, View, type PressableStateCallbackType } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Image, Pressable, View, type PressableStateCallbackType } from 'react-native';
 
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Filtros } from '@/componentes/ui/filtros';
@@ -14,8 +16,16 @@ import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
 import { EM_DESENVOLVIMENTO } from '@/servidor/cliente';
+import {
+  enviarImagemDaMarca,
+  marcaDaClinica,
+  NOMES_DA_IMAGEM,
+  tirarImagemDaMarca,
+  type MarcaDaClinica,
+  type TipoDeImagem,
+} from '@/servidor/marca-clinica';
 import { useSessao } from '@/sessao/sessao';
-import { useTema, type PreferenciaDeTema } from '@/tema/tema';
+import { useCores, useTema, type PreferenciaDeTema } from '@/tema/tema';
 import { esp, ORDEM_DAS_PALETAS, PALETAS, raio, type NomeDaPaleta } from '@/tema/tokens';
 
 type Estado = PressableStateCallbackType & { hovered?: boolean };
@@ -67,11 +77,149 @@ function OpcaoDePaleta({ nome, escolhida, aoEscolher }: { nome: NomeDaPaleta; es
   );
 }
 
+/** Abre o seletor de imagens do navegador (o painel é só web). */
+function escolherImagem(): Promise<File | null> {
+  return new Promise((resolver) => {
+    if (typeof document === 'undefined') {
+      resolver(null);
+      return;
+    }
+    const campo = document.createElement('input');
+    campo.type = 'file';
+    campo.accept = 'image/png,image/jpeg';
+    campo.onchange = () => resolver(campo.files?.[0] ?? null);
+    campo.click();
+  });
+}
+
+const DICAS: Record<TipoDeImagem, string> = {
+  logo: 'PNG (de preferência com fundo transparente) ou JPG, até 1 MB. Quadrado ou horizontal; aparece com até 56 pixels de altura.',
+  nome: 'PNG (de preferência com fundo transparente) ou JPG, até 1 MB. Horizontal (por exemplo 800 × 200); aparece com até 56 pixels de altura.',
+};
+
+/** Uma das duas imagens: prévia, enviar/trocar e tirar. */
+function ImagemDaMarca({
+  org,
+  tipo,
+  imagem,
+  aoMudar,
+}: {
+  org: string;
+  tipo: TipoDeImagem;
+  imagem: string | null | undefined;
+  aoMudar: () => Promise<void>;
+}) {
+  const c = useCores();
+  const avisar = useAvisos();
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const { titulo, onde } = NOMES_DA_IMAGEM[tipo];
+
+  async function fazer(acao: () => Promise<void>, aviso: string) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await acao();
+      await aoMudar();
+      avisar(aviso);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const enviar = async () => {
+    const arquivo = await escolherImagem();
+    if (arquivo) await fazer(() => enviarImagemDaMarca(org, tipo, arquivo), `${titulo} salvo.`);
+  };
+
+  return (
+    <View style={{ flex: 1, minWidth: 240, gap: esp[2] }}>
+      <Texto peso="forte">{titulo}</Texto>
+      <Texto suave pequeno>
+        {onde}
+      </Texto>
+      <View
+        style={{
+          height: 96,
+          borderRadius: raio.m,
+          borderWidth: 1,
+          borderColor: c.borda,
+          borderStyle: imagem ? 'solid' : 'dashed',
+          backgroundColor: '#FFFFFF',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: esp[2],
+        }}>
+        {imagem === undefined ? (
+          <Texto suave pequeno>
+            Carregando…
+          </Texto>
+        ) : imagem ? (
+          <Image source={{ uri: imagem }} resizeMode="contain" style={{ width: '100%', height: '100%' }} accessibilityLabel={titulo} />
+        ) : (
+          <Texto suave pequeno>
+            {tipo === 'logo' ? 'Sem logotipo: o relatório usa o ícone do Cuidado em Dia.' : 'Sem imagem: o lado direito fica vazio.'}
+          </Texto>
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+        <Botao titulo={imagem ? 'Trocar imagem' : 'Enviar imagem'} icone="arquivo" variante="secundario" pequeno ocupado={ocupado} desabilitado={imagem === undefined} onPress={() => void enviar()} />
+        {imagem ? (
+          <Botao titulo="Tirar" variante="discreto" pequeno desabilitado={ocupado} onPress={() => void fazer(() => tirarImagemDaMarca(org, tipo), `${titulo} retirado.`)} />
+        ) : null}
+      </View>
+      <Texto suave pequeno>
+        {DICAS[tipo]}
+      </Texto>
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+    </View>
+  );
+}
+
+/** Logotipo e imagem com o nome da clínica nos relatórios (RT e ADM). */
+function MarcaNosRelatorios({ org }: { org: string }) {
+  const [marca, setMarca] = useState<MarcaDaClinica | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const carregar = useCallback(async () => {
+    try {
+      setMarca(await marcaDaClinica(org));
+      setErro(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  }, [org]);
+  useEffect(() => {
+    let vivo = true;
+    marcaDaClinica(org)
+      .then((m) => vivo && setMarca(m))
+      .catch((e) => vivo && setErro(e instanceof Error ? e.message : String(e)));
+    return () => {
+      vivo = false;
+    };
+  }, [org]);
+
+  return (
+    <Cartao titulo="Marca nos relatórios">
+      <Texto suave>
+        As imagens da clínica aparecem no alto dos relatórios em PDF emitidos pelo painel. No rodapé continua o logotipo do Cuidado em Dia.
+      </Texto>
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+        {(['logo', 'nome'] as const).map((tipo) => (
+          <ImagemDaMarca key={tipo} org={org} tipo={tipo} imagem={marca ? marca[tipo] : erro ? null : undefined} aoMudar={carregar} />
+        ))}
+      </View>
+    </Cartao>
+  );
+}
+
 export default function TelaDeConfiguracoes() {
   const { preferencia, escolher, paleta, escolherPaleta } = useTema();
   const { clinicas, clinica, escolherClinica } = useSessao();
   return (
-    <Pagina titulo="Configurações" subtitulo="Preferências deste navegador." estreita>
+    <Pagina titulo="Configurações" subtitulo="Preferências deste navegador e da clínica." estreita>
       <Cartao titulo="Aparência">
         <View style={{ gap: esp[2] }}>
           <Texto peso="forte">Paleta de cores</Texto>
@@ -98,6 +246,8 @@ export default function TelaDeConfiguracoes() {
           </Texto>
         </View>
       </Cartao>
+
+      {clinica && (clinica.tecnico || clinica.administrativo) ? <MarcaNosRelatorios key={clinica.id} org={clinica.id} /> : null}
 
       {clinicas && clinicas.length > 1 ? (
         <Cartao titulo="Clínica">
