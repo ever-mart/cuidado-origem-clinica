@@ -7,8 +7,9 @@
  *   rodapé: logotipo do Cuidado em Dia + "Gerado em ..." (como no app)
  *
  * Sem logotipo, vale o ícone do Cuidado em Dia. O navegador NÃO põe data,
- * título nem endereço da página no alto e no pé: a página não tem margem
- * (@page margin 0), e as margens são feitas aqui dentro, em todas as páginas.
+ * título nem endereço da página: a página só tem margem embaixo, ocupada pela
+ * numeração "Pág. x de y" (@bottom-right; Chrome e Edge), e as demais margens
+ * são feitas aqui dentro, em todas as páginas.
  *
  * Use cabecalhoDaClinica e paginasDaClinica, com CSS_DA_MARCA_DA_CLINICA no FIM
  * do <style> (depois de CSS_DA_MARCA).
@@ -18,12 +19,15 @@ import { escaparHtml as e } from '@/regras/chat/pdf';
 import type { LogoDaClinica } from '@/servidor/marca-clinica';
 
 export const CSS_DA_MARCA_DA_CLINICA = `
-  @page { margin: 0; }
+  @page {
+    margin: 0 0 9mm 0;
+    @bottom-right { content: "Pág. " counter(page) " de " counter(pages); font: 10px Arial, Helvetica, sans-serif; color: #56657A; margin-right: 14mm; }
+  }
   body { padding: 0 14mm; }
   .folha-topo { height: 14mm; }
   table.folha > thead > tr > td { border: 0; padding: 0; }
-  .folha-espaco { height: calc(62px + 8mm); }
-  .rodape-marca { left: 14mm; right: 14mm; bottom: 8mm; }
+  .folha-espaco { height: 62px; }
+  .rodape-marca { left: 14mm; right: 14mm; bottom: 0; }
   .cab-clinica { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
   .cab-clinica .cab-logo { max-height: 56px; max-width: 140px; width: auto; height: auto; object-fit: contain; flex: none; }
   .cab-clinica .cab-logo.padrao { width: 40px; height: 40px; }
