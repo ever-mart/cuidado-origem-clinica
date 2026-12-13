@@ -26,7 +26,7 @@ import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { chaveDoDia, somarDias } from '@/regras/agenda/dia';
 import type { MinhaClinica } from '@/servidor/clinica';
-import { marcaParaRelatorio } from '@/servidor/marca-clinica';
+import { logoParaRelatorio } from '@/servidor/marca-clinica';
 import {
   baixarArquivo,
   csvDosPlantoes,
@@ -154,8 +154,8 @@ function HorasTrabalhadas({ clinica }: { clinica: MinhaClinica }) {
             ocupado={gerando}
             onPress={() => {
               setGerando(true);
-              void marcaParaRelatorio(clinica.id)
-                .then((marca) => imprimirRelatorio(htmlDasHoras(clinica.nome, { de, ate }, filtrados, new Date(), marca)))
+              void logoParaRelatorio(clinica.id)
+                .then((logo) => imprimirRelatorio(htmlDasHoras(clinica.nome, { de, ate }, filtrados, new Date(), logo)))
                 .finally(() => setGerando(false));
             }}
           />

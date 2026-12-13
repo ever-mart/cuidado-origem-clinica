@@ -5,7 +5,7 @@
  */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, View, type PressableStateCallbackType } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
@@ -16,14 +16,7 @@ import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
 import { EM_DESENVOLVIMENTO } from '@/servidor/cliente';
-import {
-  enviarImagemDaMarca,
-  marcaDaClinica,
-  NOMES_DA_IMAGEM,
-  tirarImagemDaMarca,
-  type MarcaDaClinica,
-  type TipoDeImagem,
-} from '@/servidor/marca-clinica';
+import { enviarLogo, logoDaClinica, tirarLogo, type LogoDaClinica } from '@/servidor/marca-clinica';
 import { useSessao } from '@/sessao/sessao';
 import { useCores, useTema, type PreferenciaDeTema } from '@/tema/tema';
 import { esp, ORDEM_DAS_PALETAS, PALETAS, raio, type NomeDaPaleta } from '@/tema/tokens';
@@ -92,35 +85,35 @@ function escolherImagem(): Promise<File | null> {
   });
 }
 
-const DICAS: Record<TipoDeImagem, string> = {
-  logo: 'PNG (de preferência com fundo transparente) ou JPG, até 1 MB. Quadrado ou horizontal; aparece com até 56 pixels de altura.',
-  nome: 'PNG (de preferência com fundo transparente) ou JPG, até 1 MB. Horizontal (por exemplo 800 × 200); aparece com até 56 pixels de altura.',
-};
-
-/** Uma das duas imagens: prévia, enviar/trocar e tirar. */
-function ImagemDaMarca({
-  org,
-  tipo,
-  imagem,
-  aoMudar,
-}: {
-  org: string;
-  tipo: TipoDeImagem;
-  imagem: string | null | undefined;
-  aoMudar: () => Promise<void>;
-}) {
+/** Logotipo da clínica nos relatórios em PDF (RT e ADM): prévia, enviar/trocar e tirar. */
+function LogoNosRelatorios({ org }: { org: string }) {
   const c = useCores();
   const avisar = useAvisos();
-  const [ocupado, setOcupado] = useState(false);
+  // undefined = carregando; null = sem logotipo.
+  const [logo, setLogo] = useState<LogoDaClinica | undefined>(undefined);
   const [erro, setErro] = useState<string | null>(null);
-  const { titulo, onde } = NOMES_DA_IMAGEM[tipo];
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    logoDaClinica(org)
+      .then((l) => vivo && setLogo(l))
+      .catch((e) => {
+        if (!vivo) return;
+        setLogo(null);
+        setErro(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [org]);
 
   async function fazer(acao: () => Promise<void>, aviso: string) {
     setErro(null);
     setOcupado(true);
     try {
       await acao();
-      await aoMudar();
+      setLogo(await logoDaClinica(org));
       avisar(aviso);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -131,86 +124,48 @@ function ImagemDaMarca({
 
   const enviar = async () => {
     const arquivo = await escolherImagem();
-    if (arquivo) await fazer(() => enviarImagemDaMarca(org, tipo, arquivo), `${titulo} salvo.`);
+    if (arquivo) await fazer(() => enviarLogo(org, arquivo), 'Logotipo salvo.');
   };
 
   return (
-    <View style={{ flex: 1, minWidth: 240, gap: esp[2] }}>
-      <Texto peso="forte">{titulo}</Texto>
-      <Texto suave pequeno>
-        {onde}
+    <Cartao titulo="Logotipo nos relatórios">
+      <Texto suave>
+        O logotipo da clínica aparece no alto, à esquerda, dos relatórios em PDF, ao lado do título e do nome da clínica. No rodapé continua o logotipo do Cuidado em
+        Dia.
       </Texto>
       <View
         style={{
           height: 96,
+          maxWidth: 320,
           borderRadius: raio.m,
           borderWidth: 1,
           borderColor: c.borda,
-          borderStyle: imagem ? 'solid' : 'dashed',
+          borderStyle: logo ? 'solid' : 'dashed',
           backgroundColor: '#FFFFFF',
           alignItems: 'center',
           justifyContent: 'center',
           padding: esp[2],
         }}>
-        {imagem === undefined ? (
+        {logo === undefined ? (
           <Texto suave pequeno>
             Carregando…
           </Texto>
-        ) : imagem ? (
-          <Image source={{ uri: imagem }} resizeMode="contain" style={{ width: '100%', height: '100%' }} accessibilityLabel={titulo} />
+        ) : logo ? (
+          <Image source={{ uri: logo }} resizeMode="contain" style={{ width: '100%', height: '100%' }} accessibilityLabel="Logotipo da clínica" />
         ) : (
           <Texto suave pequeno>
-            {tipo === 'logo' ? 'Sem logotipo: o relatório usa o ícone do Cuidado em Dia.' : 'Sem imagem: o lado direito fica vazio.'}
+            Sem logotipo: o relatório usa o ícone do Cuidado em Dia.
           </Texto>
         )}
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
-        <Botao titulo={imagem ? 'Trocar imagem' : 'Enviar imagem'} icone="arquivo" variante="secundario" pequeno ocupado={ocupado} desabilitado={imagem === undefined} onPress={() => void enviar()} />
-        {imagem ? (
-          <Botao titulo="Tirar" variante="discreto" pequeno desabilitado={ocupado} onPress={() => void fazer(() => tirarImagemDaMarca(org, tipo), `${titulo} retirado.`)} />
-        ) : null}
+        <Botao titulo={logo ? 'Trocar logotipo' : 'Enviar logotipo'} icone="arquivo" variante="secundario" pequeno ocupado={ocupado} desabilitado={logo === undefined} onPress={() => void enviar()} />
+        {logo ? <Botao titulo="Tirar" variante="discreto" pequeno desabilitado={ocupado} onPress={() => void fazer(() => tirarLogo(org), 'Logotipo retirado.')} /> : null}
       </View>
       <Texto suave pequeno>
-        {DICAS[tipo]}
+        PNG (de preferência com fundo transparente) ou JPG, até 1 MB. Quadrado ou horizontal; aparece com até 56 pixels de altura.
       </Texto>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
-    </View>
-  );
-}
-
-/** Logotipo e imagem com o nome da clínica nos relatórios (RT e ADM). */
-function MarcaNosRelatorios({ org }: { org: string }) {
-  const [marca, setMarca] = useState<MarcaDaClinica | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const carregar = useCallback(async () => {
-    try {
-      setMarca(await marcaDaClinica(org));
-      setErro(null);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
-    }
-  }, [org]);
-  useEffect(() => {
-    let vivo = true;
-    marcaDaClinica(org)
-      .then((m) => vivo && setMarca(m))
-      .catch((e) => vivo && setErro(e instanceof Error ? e.message : String(e)));
-    return () => {
-      vivo = false;
-    };
-  }, [org]);
-
-  return (
-    <Cartao titulo="Marca nos relatórios">
-      <Texto suave>
-        As imagens da clínica aparecem no alto dos relatórios em PDF emitidos pelo painel. No rodapé continua o logotipo do Cuidado em Dia.
-      </Texto>
-      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
-        {(['logo', 'nome'] as const).map((tipo) => (
-          <ImagemDaMarca key={tipo} org={org} tipo={tipo} imagem={marca ? marca[tipo] : erro ? null : undefined} aoMudar={carregar} />
-        ))}
-      </View>
     </Cartao>
   );
 }
@@ -247,7 +202,7 @@ export default function TelaDeConfiguracoes() {
         </View>
       </Cartao>
 
-      {clinica && (clinica.tecnico || clinica.administrativo) ? <MarcaNosRelatorios key={clinica.id} org={clinica.id} /> : null}
+      {clinica && (clinica.tecnico || clinica.administrativo) ? <LogoNosRelatorios key={clinica.id} org={clinica.id} /> : null}
 
       {clinicas && clinicas.length > 1 ? (
         <Cartao titulo="Clínica">

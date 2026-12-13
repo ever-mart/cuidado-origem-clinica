@@ -27,7 +27,7 @@ import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { chaveDoDia } from '@/regras/agenda/dia';
 import { resumoDaSerie, textoDaFaixa, textoDaMedicao } from '@/regras/relatorios/consulta';
-import { marcaParaRelatorio } from '@/servidor/marca-clinica';
+import { logoParaRelatorio } from '@/servidor/marca-clinica';
 import { idade, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import {
   carregarRelatorio,
@@ -85,9 +85,9 @@ export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado
     if (!r) return;
     setGerando(true);
     try {
-      const marca = await marcaParaRelatorio(clinica?.id);
+      const logo = await logoParaRelatorio(clinica?.id);
       const anos = Number(idade(p.nascimento)?.split(' ')[0]);
-      imprimirRelatorio(htmlDoRelatorio(r, { nome: nomeDoPaciente(p), idade: Number.isFinite(anos) ? anos : null }, new Date(), marca));
+      imprimirRelatorio(htmlDoRelatorio(r, { nome: nomeDoPaciente(p), idade: Number.isFinite(anos) ? anos : null }, new Date(), { nome: clinica?.nome ?? '', logo }));
     } finally {
       setGerando(false);
     }

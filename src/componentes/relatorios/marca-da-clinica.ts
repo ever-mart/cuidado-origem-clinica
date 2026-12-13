@@ -1,33 +1,46 @@
 /**
- * marca-da-clinica.ts — cabeçalho dos relatórios em PDF do painel com a marca
- * da clínica (configurada em Configurações, por RT ou ADM):
+ * marca-da-clinica.ts — o padrão dos relatórios em PDF do painel Clínicas:
  *
- *   [logotipo da clínica]  Título do relatório            [imagem com o nome]
- *                          Nome (e idade) da pessoa
+ *   [logotipo da clínica]  Título do relatório
+ *                          Nome da clínica
+ *   ...
+ *   rodapé: logotipo do Cuidado em Dia + "Gerado em ..." (como no app)
  *
- * Sem logotipo, vale o ícone do Cuidado em Dia (o padrão dos relatórios do
- * app). Sem a imagem com o nome, o lado direito fica vazio. O rodapé não muda:
- * continua o logotipo do Cuidado em Dia (paginasComRodape, do app).
+ * Sem logotipo, vale o ícone do Cuidado em Dia. O navegador NÃO põe data,
+ * título nem endereço da página no alto e no pé: a página não tem margem
+ * (@page margin 0), e as margens são feitas aqui dentro, em todas as páginas.
  *
- * Use no lugar de cabecalhoComMarca, com CSS_DA_MARCA_DA_CLINICA no FIM do <style>
- * (depois de CSS_DA_MARCA).
+ * Use cabecalhoDaClinica e paginasDaClinica, com CSS_DA_MARCA_DA_CLINICA no FIM
+ * do <style> (depois de CSS_DA_MARCA).
  */
-import { iconeDoCabecalho, nomeEIdade, type PessoaDoRelatorio } from '@/marca/relatorios';
+import { iconeDoCabecalho, paginasComRodape } from '@/marca/relatorios';
 import { escaparHtml as e } from '@/regras/chat/pdf';
-import type { MarcaDaClinica } from '@/servidor/marca-clinica';
+import type { LogoDaClinica } from '@/servidor/marca-clinica';
 
 export const CSS_DA_MARCA_DA_CLINICA = `
+  @page { margin: 0; }
+  body { padding: 0 14mm; }
+  .folha-topo { height: 14mm; }
+  table.folha > thead > tr > td { border: 0; padding: 0; }
+  .folha-espaco { height: calc(62px + 8mm); }
+  .rodape-marca { left: 14mm; right: 14mm; bottom: 8mm; }
   .cab-clinica { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
   .cab-clinica .cab-logo { max-height: 56px; max-width: 140px; width: auto; height: auto; object-fit: contain; flex: none; }
   .cab-clinica .cab-logo.padrao { width: 40px; height: 40px; }
-  .cab-clinica .cab-texto { flex: 1; min-width: 0; }
-  .cab-clinica .cab-texto h1 { margin: 0; }
-  .cab-clinica .cab-nome { max-height: 56px; max-width: 220px; width: auto; height: auto; object-fit: contain; flex: none; margin-left: auto; }
+  .cab-clinica h1 { margin: 0; }
+  .cab-clinica .cab-pessoa { margin: 2px 0 0; }
 `;
 
-/** Cabeçalho com o logotipo da clínica à esquerda e a imagem com o nome à direita. */
-export function cabecalhoDaClinica(tituloHtml: string, pessoa: PessoaDoRelatorio, marca: MarcaDaClinica): string {
-  const logo = marca.logo ? `<img class="cab-logo" src="${marca.logo}" alt="">` : `<img class="cab-logo padrao" src="${iconeDoCabecalho()}" alt="">`;
-  const nome = marca.nome ? `<img class="cab-nome" src="${marca.nome}" alt="">` : '';
-  return `<div class="cab-clinica">${logo}<div class="cab-texto"><h1>${tituloHtml}</h1><p class="cab-pessoa">${e(nomeEIdade(pessoa))}</p></div>${nome}</div>`;
+/** Logotipo da clínica à esquerda; ao lado, o título e, abaixo, o nome da clínica. */
+export function cabecalhoDaClinica(tituloHtml: string, nomeDaClinica: string, logo: LogoDaClinica): string {
+  const imagem = logo ? `<img class="cab-logo" src="${logo}" alt="">` : `<img class="cab-logo padrao" src="${iconeDoCabecalho()}" alt="">`;
+  return `<div class="cab-clinica">${imagem}<div><h1>${tituloHtml}</h1><p class="cab-pessoa">${e(nomeDaClinica)}</p></div></div>`;
+}
+
+/** Conteúdo do <body>: o rodapé do app (logotipo do Cuidado em Dia) e a margem do alto repetida em cada página. */
+export function paginasDaClinica(conteudoHtml: string, geradoEm: string): string {
+  return paginasComRodape(conteudoHtml, geradoEm).replace(
+    '<table class="folha">',
+    '<table class="folha"><thead><tr><td><div class="folha-topo"></div></td></tr></thead>'
+  );
 }

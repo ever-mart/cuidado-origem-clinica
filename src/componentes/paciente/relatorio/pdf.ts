@@ -6,11 +6,11 @@
  * As seções de medicamentos e ocorrências são as do "Resumo para a consulta"
  * do app (listaDeSecoesDaConsulta); as demais seguem o mesmo estilo.
  */
-import { cabecalhoDaClinica, CSS_DA_MARCA_DA_CLINICA } from '@/componentes/relatorios/marca-da-clinica';
-import { CSS_DA_MARCA, paginasComRodape } from '@/marca/relatorios';
+import { cabecalhoDaClinica, CSS_DA_MARCA_DA_CLINICA, paginasDaClinica } from '@/componentes/relatorios/marca-da-clinica';
+import { CSS_DA_MARCA, nomeEIdade } from '@/marca/relatorios';
 import { dataHora, escaparHtml as e } from '@/regras/chat/pdf';
 import { CSS_DA_CONSULTA, listaDeSecoesDaConsulta, textoDaFaixa, textoDaMedicao, resumoDaSerie } from '@/regras/relatorios/consulta';
-import type { MarcaDaClinica } from '@/servidor/marca-clinica';
+import type { LogoDaClinica } from '@/servidor/marca-clinica';
 import type { Relatorio } from '@/servidor/relatorio-paciente';
 
 import { svgDoRelatorio, numeroBR } from './grafico';
@@ -23,10 +23,11 @@ const CSS = `
   .cartao .val { font-size: 17px; font-weight: bold; color: #0B1B33; }
   .cartao .det { color: #56657A; font-size: 10px; }
   .cartao.perigo .val { color: #C62828; } .cartao.atencao .val { color: #B26A00; } .cartao.sucesso .val { color: #2E7D32; }
+  .paciente { font-size: 13px; margin: 6px 0 2px; }
   .obs { border-left: 3px solid #D3DCE6; padding: 2px 8px; margin: 6px 0; page-break-inside: avoid; }
 `;
 
-export function htmlDoRelatorio(r: Relatorio, pessoa: { nome: string; idade: number | null }, geradoEm: Date, marca: MarcaDaClinica): string {
+export function htmlDoRelatorio(r: Relatorio, pessoa: { nome: string; idade: number | null }, geradoEm: Date, clinica: { nome: string; logo: LogoDaClinica }): string {
   const [medicamentos, ocorrencias] = listaDeSecoesDaConsulta({
     pessoa: pessoa.nome,
     idade: pessoa.idade,
@@ -86,8 +87,9 @@ export function htmlDoRelatorio(r: Relatorio, pessoa: { nome: string; idade: num
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Relatório do paciente · ${e(pessoa.nome)}</title>
 <style>${CSS_DA_CONSULTA}${CSS_DA_MARCA}${CSS_DA_MARCA_DA_CLINICA}${CSS}</style></head><body>
-${paginasComRodape(
-  `${cabecalhoDaClinica('Relatório de cuidados', pessoa, marca)}
+${paginasDaClinica(
+  `${cabecalhoDaClinica('Relatório de cuidados', clinica.nome, clinica.logo)}
+<p class="paciente"><span class="sus">Paciente:</span> <b>${e(nomeEIdade(pessoa))}</b></p>
 <p class="sub">${e(textoDoPeriodo(r))}</p>
 ${secoes.map((s, i) => `<h2>${i + 1}. ${e(s.titulo)}</h2>\n${s.corpo}`).join('\n')}`,
   dataHora(geradoEm)
