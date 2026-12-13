@@ -42,9 +42,13 @@ export default function LayoutDoPainel() {
   if (responsavel) {
     itens.push({ rotulo: 'Mensagens', icone: 'convite', href: '/mensagens' as Href, contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
-    itens.push({ rotulo: 'Relatórios', icone: 'arquivo', href: '/relatorios' as Href, subitens: [{ rotulo: 'Horas trabalhadas', href: '/relatorios/horas' as Href }] });
     itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
   }
+  // Relatórios: horas (técnico e administrativo) e eficiência (técnico e profissional).
+  const relatorios: { rotulo: string; href: Href }[] = [];
+  if (responsavel) relatorios.push({ rotulo: 'Horas trabalhadas', href: '/relatorios/horas' as Href });
+  if (clinica && (clinica.tecnico || clinica.profissional)) relatorios.push({ rotulo: 'Eficiência', href: '/relatorios/eficiencia' as Href });
+  if (relatorios.length) itens.splice(responsavel ? itens.length - 1 : itens.length, 0, { rotulo: 'Relatórios', icone: 'arquivo', href: '/relatorios' as Href, subitens: relatorios });
   itens.push({ rotulo: 'Convites recebidos', icone: 'convite', href: '/convites' });
   itens.push({ rotulo: 'Configurações', icone: 'configuracoes', href: '/configuracoes' });
 

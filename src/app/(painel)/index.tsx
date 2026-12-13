@@ -6,6 +6,8 @@
  * - Clínica escolhida: números do dia (cada cartão abre o detalhe), o que
  *   precisa de atenção (cada item com a ação que resolve) e a situação da
  *   validação (abre a página da clínica).
+ * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
+ *   administrativo e profissional.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
@@ -14,6 +16,7 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
+import { CartaoEficienciaDaClinica } from '@/componentes/eficiencia/cartao-da-clinica';
 import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -195,7 +198,10 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
 
       {!responsavel ? (
         profissional ? (
-          pacientesCarregados ? <PainelDoProfissional pacientes={pacientes} eu={eu} /> : <Esqueleto linhas={8} />
+          <>
+            <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio />
+            {pacientesCarregados ? <PainelDoProfissional pacientes={pacientes} eu={eu} /> : <Esqueleto linhas={8} />}
+          </>
         ) : (
           <Cartao>
             <EstadoVazio
@@ -251,6 +257,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
             }
             lateral={
               <>
+                <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />
                 {dados ? <Validacao clinica={clinica} dados={dados} /> : null}
                 <Cartao titulo="Atalhos" gap={esp[2]}>
                   {clinica.administrativo ? <Botao titulo="Novo paciente" icone="paciente" variante="secundario" largo onPress={() => router.navigate('/pacientes')} /> : null}

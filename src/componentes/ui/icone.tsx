@@ -28,6 +28,7 @@ import {
   Send,
   Settings,
   Stethoscope,
+  Star,
   Sun,
   Upload,
   UserMinus,
@@ -67,6 +68,7 @@ const ICONES = {
   desligar: UserMinus,
   pessoas: Users,
   fechar: X,
+  estrela: Star,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;
