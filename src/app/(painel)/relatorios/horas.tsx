@@ -1,11 +1,11 @@
 /**
- * relatorios.tsx — Relatórios da clínica (proposta de relatórios aprovada em 12/12/2026).
+ * relatorios/horas.tsx — Relatórios › Horas trabalhadas (proposta de relatórios
+ * aprovada em 12/12/2026). Cada relatório é um subitem do menu Relatórios.
  *
  * Etapa 3: Horas trabalhadas dos cuidadores, para o técnico e o administrativo
  * (só horários e nomes, nenhum dado clínico). Um resumo por cuidador no
  * período; clicar abre os plantões dele, com os totais por paciente.
  * Exporta CSV (para a folha de pagamento; PJ usa como base de pagamento) e PDF.
- * As próximas etapas acrescentam aqui a eficiência dos cuidadores.
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -14,7 +14,6 @@ import { View } from 'react-native';
 import { htmlDasHoras } from '@/componentes/relatorios/horas-pdf';
 import { imprimirRelatorio } from '@/componentes/paciente/relatorio/pdf';
 import { Faixa } from '@/componentes/ui/avisos';
-import { Abas } from '@/componentes/ui/abas';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
 import { Cartao, Indicador } from '@/componentes/ui/cartao';
@@ -228,23 +227,21 @@ function HorasTrabalhadas({ clinica }: { clinica: MinhaClinica }) {
   );
 }
 
-function PaginaDeRelatorios({ clinica }: { clinica: MinhaClinica }) {
-  const [aba, setAba] = useState<'horas'>('horas');
+function PaginaDeHoras({ clinica }: { clinica: MinhaClinica }) {
   if (!clinica.tecnico && !clinica.administrativo) {
     return (
-      <Pagina titulo="Relatórios">
+      <Pagina titulo="Horas trabalhadas">
         <EstadoVazio icone="arquivo" titulo="Sem acesso" texto="Os relatórios da clínica são do responsável técnico e do administrativo." />
       </Pagina>
     );
   }
   return (
-    <Pagina titulo="Relatórios" subtitulo="Relatórios da clínica">
-      <Abas abas={[{ rotulo: 'Horas trabalhadas', valor: 'horas' as const }]} valor={aba} aoEscolher={setAba} />
+    <Pagina titulo="Horas trabalhadas" subtitulo="Relatórios · horas dos plantões dos cuidadores">
       <HorasTrabalhadas clinica={clinica} />
     </Pagina>
   );
 }
 
-export default function TelaDeRelatorios() {
-  return <ComClinica>{(clinica) => <PaginaDeRelatorios clinica={clinica} />}</ComClinica>;
+export default function TelaDeHoras() {
+  return <ComClinica>{(clinica) => <PaginaDeHoras clinica={clinica} />}</ComClinica>;
 }
