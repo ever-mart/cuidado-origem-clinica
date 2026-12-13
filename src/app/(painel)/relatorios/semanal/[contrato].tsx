@@ -126,7 +126,7 @@ function Revisao({ clinica }: { clinica: MinhaClinica }) {
                   onChangeText={(v) => setRecado(v.slice(0, 2000))}
                   multiline
                   numberOfLines={6}
-                  placeholder="Ex.: Semana tranquila. Na quinta, a pressão subiu à tarde e a médica foi avisada."
+                  placeholder="Ex.: Semana tranquila. Na quinta, a pressão subiu à tarde e o profissional de saúde foi avisado."
                   ajuda="Aparece no topo do relatório."
                 />
                 <Texto suave pequeno>Confira a página ao lado: é exatamente o que a família vai receber no app, com aviso no celular.</Texto>

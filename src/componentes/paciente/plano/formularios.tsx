@@ -8,7 +8,7 @@
  *  - Medição: tipo (traz unidade e faixa sugerida), nome, referências
  *    (sistólica e diastólica na pressão), instruções e quando acontece;
  *  - Atividade e Procedimento: título, quando acontece e instruções;
- *  - Consulta: título, dia e hora, médico (do cadastro de médicos do
+ *  - Consulta: título, dia e hora, profissional de saúde (do cadastro de profissionais de saúde do
  *    paciente: traz endereço e telefone, que continuam editáveis), telefone,
  *    endereço e instruções;
  *  - Controle diário: tipo, a partir de quando, até quando, faixa em mL
@@ -385,7 +385,7 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
   const [instrucoes, setInstrucoes] = useState(texto(d0.instrucoes));
   const [ativo, setAtivo] = useState(cuidado?.ativo ?? true);
   const [quando, setQuando] = useState<Quando>(quandoInicial(d0, { novo: !cuidado, obrigatoria: ehConsulta, frequencia: ehConsulta ? 'pontual' : 'dia' }));
-  // Consulta (o médico vem do cadastro de médicos do paciente, aba Contatos)
+  // Consulta (o profissional de saúde vem do cadastro de profissionais de saúde do paciente, aba Contatos)
   const [telefone, setTelefone] = useState(mascararTelefone(texto(tel0?.numero)));
   const [medicoId, setMedicoId] = useState<string | null>(typeof d0.medicoId === 'string' ? d0.medicoId : null);
   const [medicos, setMedicos] = useState<MedicoDoPaciente[]>([]);
@@ -413,7 +413,7 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
   const numerico = tipoControle !== null && CONTROLES_NUMERICOS.includes(tipoControle);
   const controleComNome = ehControle && tipoControle === 'outro';
 
-  /** Como no app: o médico traz o endereço e o telefone (o da clínica, senão o dele); trocar não deixa os do anterior. */
+  /** Como no app: o profissional de saúde traz o endereço e o telefone (o da clínica, senão o dele); trocar não deixa os do anterior. */
   function escolherMedico(m: MedicoDoPaciente | null) {
     setMedicoId(m?.id ?? null);
     const e = m && enderecoPreenchido(m.dados.endereco) ? m.dados.endereco : null;
@@ -520,7 +520,7 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
             ))}
           </Chips>
           <Texto suave pequeno>
-            {medicos.length === 0 ? 'Nenhum médico cadastrado. Cadastre na aba Contatos do paciente.' : to.medicoAjuda}
+            {medicos.length === 0 ? 'Nenhum profissional de saúde cadastrado. Cadastre na aba Contatos do paciente.' : to.medicoAjuda}
           </Texto>
           <Campo rotulo={to.telefone} placeholder="(11) 3333-4444" value={telefone} onChangeText={(v) => setTelefone(mascararTelefone(v))} keyboardType="phone-pad" />
           <Titulo nivel={3}>{to.endereco}</Titulo>

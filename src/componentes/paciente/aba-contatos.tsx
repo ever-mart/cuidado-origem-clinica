@@ -1,6 +1,6 @@
 /**
  * aba-contatos.tsx — página do paciente → Contatos (pedido de 09/12/2026):
- * Médicos e Contatos de suporte, os mesmos do app Cuidado em Dia (menu
+ * Profissionais de saúde e Contatos de suporte, os mesmos do app Cuidado em Dia (menu
  * Pessoas). Todos que abrem o paciente veem e podem ligar ou abrir o
  * WhatsApp; o profissional da equipe do paciente (Corresponsável) cadastra,
  * altera e remove, aqui ou no app. Os campos e as conferências são os do app.
@@ -312,7 +312,7 @@ export function AbaContatos({ p }: { p: PacienteDetalhado }) {
                   etiqueta={m.dados.principal ? 'Principal' : undefined}
                   aoEditar={pode ? () => setEdicao({ tipo: 'medico', item: m }) : undefined}>
                   <View style={{ flexDirection: 'row', gap: esp[4], flexWrap: 'wrap' }}>
-                    {m.dados.telefone.numero ? <LinkTelefone telefone={m.dados.telefone} rotulo="Médico" /> : null}
+                    {m.dados.telefone.numero ? <LinkTelefone telefone={m.dados.telefone} rotulo="Profissional de saúde" /> : null}
                     {m.dados.telefoneClinica.numero ? <LinkTelefone telefone={m.dados.telefoneClinica} rotulo="Clínica" /> : null}
                   </View>
                   <LinkEndereco e={m.dados.endereco} />
@@ -335,8 +335,8 @@ export function AbaContatos({ p }: { p: PacienteDetalhado }) {
             <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-start' }}>
               <Icone nome="medico" cor={c.textoSuave} />
               <Texto suave estilo={{ flex: 1 }}>
-                Os mesmos médicos e contatos de suporte do app Cuidado em Dia (menu Pessoas). Os profissionais da equipe do paciente cadastram e alteram, aqui ou no app. Os médicos aparecem
-                também na escolha do médico das consultas.
+                Os mesmos profissionais de saúde e contatos de suporte do app Cuidado em Dia (menu Pessoas). Os profissionais da equipe do paciente cadastram e alteram, aqui ou no app. Os profissionais de saúde aparecem
+                também na escolha do profissional de saúde das consultas.
               </Texto>
             </View>
             {!pode ? <Faixa tom="info" texto="Você vê os contatos. Para mudar, é preciso ser profissional da equipe deste paciente." /> : null}
