@@ -15,7 +15,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { LARGURA_DO_GRAFICO, numeroBR, svgDoRelatorio } from '@/componentes/paciente/relatorio/grafico';
+import { ALTURA_DO_GRAFICO, numeroBR, svgDoRelatorio } from '@/componentes/paciente/relatorio/grafico';
 import { GraficoSvg } from '@/componentes/paciente/relatorio/grafico-na-tela';
 import { htmlDoRelatorio, imprimirRelatorio } from '@/componentes/paciente/relatorio/pdf';
 import { cartoesDoRelatorio, desvioTexto, diaHora, LEGENDA_DO_GRAFICO, textoDoPeriodo } from '@/componentes/paciente/relatorio/textos';
@@ -27,7 +27,7 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { chaveDoDia } from '@/regras/agenda/dia';
-import { resumoDaSerie, textoDaFaixa, textoDaMedicao } from '@/regras/relatorios/consulta';
+import { resumoDaSerie, textoDaFaixa, textoDaMedicao, type SerieDeMedicoes } from '@/regras/relatorios/consulta';
 import { logoParaRelatorio } from '@/servidor/marca-clinica';
 import { idade, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import {
@@ -137,9 +137,7 @@ export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado
                     <Texto suave pequeno>
                       {resumoDaSerie(s)}
                     </Texto>
-                    <View style={{ width: '100%', maxWidth: LARGURA_DO_GRAFICO, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.borda }}>
-                      <GraficoSvg svg={svgDoRelatorio(s)} descricao={`Gráfico de ${s.titulo}: ${resumoDaSerie(s)}`} />
-                    </View>
+                    <GraficoNaLargura serie={s} descricao={`Gráfico de ${s.titulo}: ${resumoDaSerie(s)}`} borda={c.borda} />
                   </View>
                 ))}
               </>
@@ -251,6 +249,23 @@ export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado
           </Cartao>
         </>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * O gráfico ocupa toda a largura do cartão (como as tabelas): o SVG é desenhado na largura
+ * medida da tela, com a mesma altura e o mesmo tamanho de letra (não é só esticado).
+ */
+function GraficoNaLargura({ serie, descricao, borda }: { serie: SerieDeMedicoes; descricao: string; borda: string }) {
+  const [largura, setLargura] = useState(0);
+  const svg = useMemo(() => (largura ? svgDoRelatorio(serie, Math.max(320, Math.round(largura))) : ''), [serie, largura]);
+  return (
+    <View
+      onLayout={(e) => setLargura(e.nativeEvent.layout.width - 2)}
+      style={{ width: '100%', minHeight: largura ? undefined : ALTURA_DO_GRAFICO, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: borda }}
+    >
+      {svg ? <GraficoSvg svg={svg} descricao={descricao} /> : null}
     </View>
   );
 }
