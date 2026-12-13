@@ -48,8 +48,14 @@ export function svgDoRelatorio(s: SerieDeMedicoes, largura = LARGURA_DO_GRAFICO,
   const r = (n: number) => Math.round(n * 10) / 10;
   const x = (iso: string) => esq + Math.min(1, Math.max(0, (new Date(iso).getTime() - ini) / Math.max(1, fim - ini))) * w;
   const y = (v: number) => topo + (1 - (v - vMin) / (vMax - vMin)) * h;
-  const texto = (px: number, py: number, t: string, extra = '') =>
-    `<text x="${r(px)}" y="${r(py)}" font-size="10" fill="${C.texto}" font-family="Arial" ${extra}>${t}</text>`;
+  // Atributos padrão do texto; os de `extra` substituem os padrões (atributo repetido deixa o SVG
+  // inválido como imagem: o <img> da tela não desenha, só o PDF tolerava).
+  const texto = (px: number, py: number, t: string, extra = '') => {
+    const attrs = new Map<string, string>([['font-size', '10'], ['fill', C.texto], ['font-family', 'Arial']]);
+    for (const [, nome, valor] of extra.matchAll(/([\w-]+)="([^"]*)"/g)) attrs.set(nome, valor);
+    const resto = [...attrs].map(([n, v]) => `${n}="${v}"`).join(' ');
+    return `<text x="${r(px)}" y="${r(py)}" ${resto}>${t}</text>`;
+  };
 
   const partes: string[] = [`<rect x="0" y="0" width="${largura}" height="${altura}" fill="${C.fundo}"/>`];
   for (const f of faixas) {
