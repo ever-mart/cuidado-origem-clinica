@@ -5,8 +5,10 @@
  */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Pressable, View, type PressableStateCallbackType } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Pressable, View, type PressableStateCallbackType } from 'react-native';
 
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Filtros } from '@/componentes/ui/filtros';
@@ -14,8 +16,9 @@ import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
 import { EM_DESENVOLVIMENTO } from '@/servidor/cliente';
+import { enviarLogo, logoDaClinica, tirarLogo, type LogoDaClinica } from '@/servidor/marca-clinica';
 import { useSessao } from '@/sessao/sessao';
-import { useTema, type PreferenciaDeTema } from '@/tema/tema';
+import { useCores, useTema, type PreferenciaDeTema } from '@/tema/tema';
 import { esp, ORDEM_DAS_PALETAS, PALETAS, raio, type NomeDaPaleta } from '@/tema/tokens';
 
 type Estado = PressableStateCallbackType & { hovered?: boolean };
@@ -67,11 +70,111 @@ function OpcaoDePaleta({ nome, escolhida, aoEscolher }: { nome: NomeDaPaleta; es
   );
 }
 
+/** Abre o seletor de imagens do navegador (o painel é só web). */
+function escolherImagem(): Promise<File | null> {
+  return new Promise((resolver) => {
+    if (typeof document === 'undefined') {
+      resolver(null);
+      return;
+    }
+    const campo = document.createElement('input');
+    campo.type = 'file';
+    campo.accept = 'image/png,image/jpeg';
+    campo.onchange = () => resolver(campo.files?.[0] ?? null);
+    campo.click();
+  });
+}
+
+/** Logotipo da clínica nos relatórios em PDF (RT e ADM): prévia, enviar/trocar e tirar. */
+function LogoNosRelatorios({ org }: { org: string }) {
+  const c = useCores();
+  const avisar = useAvisos();
+  // undefined = carregando; null = sem logotipo.
+  const [logo, setLogo] = useState<LogoDaClinica | undefined>(undefined);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    logoDaClinica(org)
+      .then((l) => vivo && setLogo(l))
+      .catch((e) => {
+        if (!vivo) return;
+        setLogo(null);
+        setErro(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [org]);
+
+  async function fazer(acao: () => Promise<void>, aviso: string) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await acao();
+      setLogo(await logoDaClinica(org));
+      avisar(aviso);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const enviar = async () => {
+    const arquivo = await escolherImagem();
+    if (arquivo) await fazer(() => enviarLogo(org, arquivo), 'Logotipo salvo.');
+  };
+
+  return (
+    <Cartao titulo="Logotipo nos relatórios">
+      <Texto suave>
+        O logotipo da clínica aparece no alto, à esquerda, dos relatórios em PDF, ao lado do título e do nome da clínica. No rodapé continua o logotipo do Cuidado em
+        Dia.
+      </Texto>
+      <View
+        style={{
+          height: 96,
+          maxWidth: 320,
+          borderRadius: raio.m,
+          borderWidth: 1,
+          borderColor: c.borda,
+          borderStyle: logo ? 'solid' : 'dashed',
+          backgroundColor: '#FFFFFF',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: esp[2],
+        }}>
+        {logo === undefined ? (
+          <Texto suave pequeno>
+            Carregando…
+          </Texto>
+        ) : logo ? (
+          <Image source={{ uri: logo }} resizeMode="contain" style={{ width: '100%', height: '100%' }} accessibilityLabel="Logotipo da clínica" />
+        ) : (
+          <Texto suave pequeno>
+            Sem logotipo: o relatório usa o ícone do Cuidado em Dia.
+          </Texto>
+        )}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+        <Botao titulo={logo ? 'Trocar logotipo' : 'Enviar logotipo'} icone="arquivo" variante="secundario" pequeno ocupado={ocupado} desabilitado={logo === undefined} onPress={() => void enviar()} />
+        {logo ? <Botao titulo="Tirar" variante="discreto" pequeno desabilitado={ocupado} onPress={() => void fazer(() => tirarLogo(org), 'Logotipo retirado.')} /> : null}
+      </View>
+      <Texto suave pequeno>
+        PNG (de preferência com fundo transparente) ou JPG, até 1 MB. Quadrado ou horizontal; aparece com até 56 pixels de altura.
+      </Texto>
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+    </Cartao>
+  );
+}
+
 export default function TelaDeConfiguracoes() {
   const { preferencia, escolher, paleta, escolherPaleta } = useTema();
   const { clinicas, clinica, escolherClinica } = useSessao();
   return (
-    <Pagina titulo="Configurações" subtitulo="Preferências deste navegador." estreita>
+    <Pagina titulo="Configurações" subtitulo="Preferências deste navegador e da clínica." estreita>
       <Cartao titulo="Aparência">
         <View style={{ gap: esp[2] }}>
           <Texto peso="forte">Paleta de cores</Texto>
@@ -98,6 +201,8 @@ export default function TelaDeConfiguracoes() {
           </Texto>
         </View>
       </Cartao>
+
+      {clinica && (clinica.tecnico || clinica.administrativo) ? <LogoNosRelatorios key={clinica.id} org={clinica.id} /> : null}
 
       {clinicas && clinicas.length > 1 ? (
         <Cartao titulo="Clínica">

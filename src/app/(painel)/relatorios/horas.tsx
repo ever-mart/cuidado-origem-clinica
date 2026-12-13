@@ -26,6 +26,7 @@ import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { chaveDoDia, somarDias } from '@/regras/agenda/dia';
 import type { MinhaClinica } from '@/servidor/clinica';
+import { logoParaRelatorio } from '@/servidor/marca-clinica';
 import {
   baixarArquivo,
   csvDosPlantoes,
@@ -107,6 +108,7 @@ function HorasTrabalhadas({ clinica }: { clinica: MinhaClinica }) {
   const [lista, setLista] = useState<PlantaoCalculado[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
+  const [gerando, setGerando] = useState(false);
   const { de, ate } = intervalo(periodo, new Date());
 
   useFocusEffect(
@@ -144,7 +146,19 @@ function HorasTrabalhadas({ clinica }: { clinica: MinhaClinica }) {
         </View>
         <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
           <Botao titulo="Exportar CSV" icone="arquivo" variante="secundario" desabilitado={!filtrados.length} onPress={() => baixarArquivo(`horas-${de}-a-${ate}.csv`, csvDosPlantoes(filtrados))} />
-          <Botao titulo="Gerar PDF" icone="arquivo" variante="secundario" desabilitado={!filtrados.length} onPress={() => imprimirRelatorio(htmlDasHoras(clinica.nome, { de, ate }, filtrados, new Date()))} />
+          <Botao
+            titulo="Gerar PDF"
+            icone="arquivo"
+            variante="secundario"
+            desabilitado={!filtrados.length}
+            ocupado={gerando}
+            onPress={() => {
+              setGerando(true);
+              void logoParaRelatorio(clinica.id)
+                .then((logo) => imprimirRelatorio(htmlDasHoras(clinica.nome, { de, ate }, filtrados, new Date(), logo)))
+                .finally(() => setGerando(false));
+            }}
+          />
         </View>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3], alignItems: 'center' }}>
