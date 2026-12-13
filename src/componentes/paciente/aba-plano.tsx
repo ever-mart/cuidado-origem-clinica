@@ -99,7 +99,12 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [aberto, setAberto] = useState<CategoriaCuidado | null>('medicamento');
   const [escolhendo, setEscolhendo] = useState(false);
-  const podeEditar = p.meuPapel === 'responsavel' && (p.estado === 'ativo' || p.estado === 'em_aviso');
+  const emAndamento = p.estado === 'ativo' || p.estado === 'em_aviso';
+  const podeEditar = p.meuPapel === 'responsavel' && emAndamento;
+  // Gestão pela família (migração 20270109120000): o profissional da clínica entra como
+  // Cuidador e muda só os turnos (escala dos cuidadores); o banco confere de novo.
+  const gestaoFamilia = p.gestao === 'familia';
+  const podeEditarTurnos = podeEditar || (gestaoFamilia && p.minhaEquipe && p.meuPapel === 'cuidador' && emAndamento);
 
   const carregar = useCallback(async () => {
     try {
@@ -260,7 +265,7 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
             <Cartao
               titulo="Turnos"
               gap={esp[3]}
-              acao={podeEditar ? <Botao titulo="Novo turno" icone="mais" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno' })} /> : null}>
+              acao={podeEditarTurnos ? <Botao titulo="Novo turno" icone="mais" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno' })} /> : null}>
               {plano.turnos.length === 0 ? <Texto suave>Nenhum turno cadastrado.</Texto> : null}
               {plano.turnos.map((tr) => (
                 <View key={tr.registroId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
@@ -274,16 +279,33 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
                       {tr.ativo ? '' : ' · desligado'}
                     </Texto>
                   </View>
-                  {podeEditar ? <Botao titulo="Editar" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno', turno: tr })} /> : null}
+                  {podeEditarTurnos ? <Botao titulo="Editar" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno', turno: tr })} /> : null}
                 </View>
               ))}
             </Cartao>
             <Cartao titulo="Quem muda o plano">
-              <Texto suave>
-                Os profissionais da equipe do paciente, aqui ou no app (é o mesmo plano). O técnico e os cuidadores veem. Cada mudança fica nos Registros (filtro
-                &quot;Agenda&quot;) e no histórico de cada item.
-              </Texto>
-              {!podeEditar ? <Faixa tom="info" texto="Você vê o plano. Para mudar, é preciso ser profissional da equipe deste paciente." /> : null}
+              {gestaoFamilia ? (
+                <Texto suave>
+                  Gestão pela família: a família muda os cuidados pelo app. Os profissionais da equipe do paciente ajustam só os turnos (escala dos cuidadores), aqui ou no
+                  app. Cada mudança fica nos Registros (filtro &quot;Agenda&quot;) e no histórico de cada item.
+                </Texto>
+              ) : (
+                <Texto suave>
+                  Os profissionais da equipe do paciente, aqui ou no app (é o mesmo plano). O técnico e os cuidadores veem. Cada mudança fica nos Registros (filtro
+                  &quot;Agenda&quot;) e no histórico de cada item.
+                </Texto>
+              )}
+              {gestaoFamilia && podeEditarTurnos ? <Faixa tom="info" texto="Você ajusta os turnos. Os cuidados ficam com a família." /> : null}
+              {!podeEditarTurnos ? (
+                <Faixa
+                  tom="info"
+                  texto={
+                    gestaoFamilia
+                      ? 'Você vê o plano. Os cuidados ficam com a família; os turnos, com os profissionais da equipe deste paciente.'
+                      : 'Você vê o plano. Para mudar, é preciso ser profissional da equipe deste paciente.'
+                  }
+                />
+              ) : null}
             </Cartao>
           </>
         }

@@ -144,7 +144,16 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
           <Tabela
             colunas={[
               { titulo: 'Paciente', peso: 2.2, celula: (p) => <NomeComAvatar p={p} /> },
-              { titulo: 'Contrato', peso: 1.4, celula: (p) => <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} /> },
+              {
+                titulo: 'Contrato',
+                peso: 1.4,
+                celula: (p) => (
+                  <View style={{ gap: esp[1], alignItems: 'flex-start' }}>
+                    <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />
+                    {p.gestao === 'familia' ? <Etiqueta texto="Gestão pela família" tom="neutra" icone="pessoas" /> : null}
+                  </View>
+                ),
+              },
               {
                 titulo: 'Familiar indicado',
                 peso: 1.6,

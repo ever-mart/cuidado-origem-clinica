@@ -546,6 +546,7 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
 
 | # | Assunto | Por que importa | Proposta |
 |---|---|---|---|
+| D12 | Plano da gestão pela família | A clínica paga, mas num plano mais barato que o Plano Clínica (12/12/2026). | Definir o preço; até lá vale o Plano Clínica. |
 | D8 | Prazo de guarda dos registros do período de contrato | Eles ficam fora da retenção por plano (6.5), mas precisam de um prazo e de uma regra de eliminação. | Definir com apoio jurídico, considerando as regras de guarda de prontuário. |
 
 ### Decididas
@@ -646,3 +647,27 @@ create table public.organizacao_dominios (
 
 - D10: domínio próprio entra em qual faixa de preço?
 - D11: quem configura o DNS (a clínica, com guia passo a passo, ou a Nexxiva, com acesso dado pela clínica)?
+
+---
+
+## 15. Contrato com gestão pela família (12/12/2026)
+
+Além do contrato em que a clínica faz a gestão (seções 4 a 6), a família pode continuar fazendo a gestão
+dos cuidados e contratar a clínica só para **gerir os cuidadores e os atendimentos pontuais de
+especialistas** (fisioterapeuta, fonoaudiólogo, enfermeiro etc.). Migração
+`20270109120000_clinicas_gestao_pela_familia.sql` do Cuidado em Dia; testes em `docs/testes-gestao-familia.md`.
+
+| Ponto | Gestão pela clínica (`gestao = 'clinica'`) | Gestão pela família (`gestao = 'familia'`) |
+|---|---|---|
+| Quem escolhe | o administrativo, antes de o contrato começar (`clinica_definir_gestao`) | igual |
+| Família quando começa | todos os Responsáveis viram Familiares (D9) | ninguém muda; sem titular, o familiar indicado vira o titular |
+| Profissional da clínica | Corresponsável (monta o plano) | Cuidador (registra) e ajusta os **turnos** (política própria em `eventos`) |
+| Plano de cuidados | a clínica | a família, pelo app |
+| Quem muda a equipe da clínica | só a clínica (técnico/administrativo) | igual: a família não tira nem troca o papel de quem veio da clínica |
+| Rescisão pela família | familiar indicado | familiar indicado ou titular |
+| Fim do contrato | sucessor, caminho, cortesia ou congelamento | só a equipe da clínica sai |
+| Plano | Plano Clínica | Plano Clínica por enquanto; plano mais barato a definir (D12) |
+
+- A pessoa com contrato em andamento não conta nos limites do plano do titular (`pessoas_do_titular`, `trava_equipe`).
+- `organizacao_membros.especialidade`: texto livre do administrativo, mostrado na equipe do paciente.
+
