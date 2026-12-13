@@ -48,6 +48,7 @@ export default function LayoutDoPainel() {
   const relatorios: { rotulo: string; href: Href }[] = [];
   if (responsavel) relatorios.push({ rotulo: 'Horas trabalhadas', href: '/relatorios/horas' as Href });
   if (clinica && (clinica.tecnico || clinica.profissional)) relatorios.push({ rotulo: 'Eficiência', href: '/relatorios/eficiencia' as Href });
+  if (clinica && (clinica.tecnico || clinica.profissional)) relatorios.push({ rotulo: 'Semanal para a família', href: '/relatorios/semanal' as Href });
   if (relatorios.length) itens.splice(responsavel ? itens.length - 1 : itens.length, 0, { rotulo: 'Relatórios', icone: 'arquivo', href: '/relatorios' as Href, subitens: relatorios });
   itens.push({ rotulo: 'Convites recebidos', icone: 'convite', href: '/convites' });
   itens.push({ rotulo: 'Configurações', icone: 'configuracoes', href: '/configuracoes' });
