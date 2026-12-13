@@ -15,7 +15,27 @@ import { Texto } from '@/componentes/ui/texto';
 import { useTema } from '@/tema/tema';
 import { esp, fonte, quebra, raio, type Cores } from '@/tema/tokens';
 
-export type ItemDoMenu = { rotulo: string; icone: NomeDoIcone; href: Href; contador?: number };
+/** `subitens`: as páginas do item (ex.: Relatórios › Horas trabalhadas), mostradas logo abaixo dele. */
+export type ItemDoMenu = { rotulo: string; icone: NomeDoIcone; href: Href; contador?: number; subitens?: { rotulo: string; href: Href }[] };
+
+function SubitemMenu({ rotulo, ativo, c, aoIr }: { rotulo: string; ativo: boolean; c: Cores; aoIr: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={rotulo}
+      aria-current={ativo ? 'page' : undefined}
+      onPress={aoIr}
+      style={(s: Estado) => ({
+        paddingVertical: 7,
+        paddingLeft: esp[3] + 18 + esp[3],
+        paddingRight: esp[3],
+        borderRadius: raio.m,
+        backgroundColor: ativo || s.hovered ? c.lateralAtivo : 'transparent',
+      })}>
+      <Text style={{ color: ativo ? '#FFFFFF' : c.lateralTexto, fontFamily: ativo ? fonte.textoForte : fonte.texto, fontSize: 13 }}>{rotulo}</Text>
+    </Pressable>
+  );
+}
 
 type Estado = PressableStateCallbackType & { hovered?: boolean };
 
@@ -66,18 +86,19 @@ function MenuLateral(props: {
       {props.itens.map((item) => {
         const destino = typeof item.href === 'string' ? item.href : '';
         const ativo = destino === '/' ? caminho === '/' : caminho.startsWith(destino);
+        const ir = (href: Href) => {
+          router.navigate(href);
+          props.aoIr();
+        };
+        const subitens = !props.recolhido ? (item.subitens ?? []) : [];
         return (
-          <ItemMenu
-            key={item.rotulo}
-            item={item}
-            ativo={ativo}
-            recolhido={props.recolhido}
-            c={c}
-            aoIr={() => {
-              router.navigate(item.href);
-              props.aoIr();
-            }}
-          />
+          <View key={item.rotulo} style={{ gap: 2 }}>
+            <ItemMenu item={item} ativo={ativo && !subitens.length} recolhido={props.recolhido} c={c} aoIr={() => ir(subitens[0]?.href ?? item.href)} />
+            {subitens.map((sub) => {
+              const d = typeof sub.href === 'string' ? sub.href : '';
+              return <SubitemMenu key={sub.rotulo} rotulo={sub.rotulo} ativo={caminho.startsWith(d)} c={c} aoIr={() => ir(sub.href)} />;
+            })}
+          </View>
         );
       })}
       <View style={{ marginTop: 'auto', gap: esp[2] }}>
