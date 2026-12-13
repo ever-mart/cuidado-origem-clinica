@@ -1,13 +1,17 @@
 /**
  * html.ts — a página do relatório semanal para a família (a mesma na revisão,
  * no PDF do painel e no PDF do app). Linguagem simples, cabe numa folha A4.
+ * Cabeçalho com o logotipo da clínica (padrão dos relatórios do painel).
  */
-import { cabecalhoComMarca, CSS_DA_MARCA, paginasComRodape } from '@/marca/relatorios';
+import { cabecalhoDaClinica, CSS_DA_MARCA_DA_CLINICA, paginasDaClinica } from '@/componentes/relatorios/marca-da-clinica';
+import { CSS_DA_MARCA } from '@/marca/relatorios';
 import { dataHora, escaparHtml as e } from '@/regras/chat/pdf';
 import { CSS_DA_CONSULTA } from '@/regras/relatorios/consulta';
+import type { LogoDaClinica } from '@/servidor/marca-clinica';
 import type { ConteudoSemanal } from '@/servidor/semanal';
 
 const CSS = `
+  .paciente { font-size: 13px; margin: 6px 0 2px; }
   .recado { border-left: 4px solid #2563EB; background: #F1F5FF; padding: 8px 12px; margin: 10px 0; white-space: pre-wrap; }
   .recado .quem { color: #56657A; font-size: 11px; margin-bottom: 2px; }
   .numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
@@ -24,7 +28,8 @@ const CSS = `
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const diaHora = (iso: string) => dataHora(iso).slice(0, 16).replace(/\/\d{4}/, '');
 
-export function htmlDoSemanal(c: Omit<ConteudoSemanal, 'html'>, geradoEm: Date): string {
+/** `logo`: o logotipo da clínica já reduzido (logoPequeno), para a página guardada não ficar pesada. */
+export function htmlDoSemanal(c: Omit<ConteudoSemanal, 'html'>, geradoEm: Date, logo: LogoDaClinica = null): string {
   const n = c.numeros;
   const cartao = (rot: string, val: string, det: string) => `<div class="num-c"><div class="rot">${e(rot)}</div><div class="val">${e(val)}</div><div class="det">${e(det)}</div></div>`;
   const numeros = [
@@ -39,8 +44,9 @@ export function htmlDoSemanal(c: Omit<ConteudoSemanal, 'html'>, geradoEm: Date):
   const lista = (l: { quando: string; texto: string }[], vazio: string) =>
     l.length ? `<ul class="fatos">${l.map((x) => `<li><span class="quando">${e(diaHora(x.quando))}</span> · ${e(x.texto)}</li>`).join('')}</ul>` : `<p class="sus">${e(vazio)}</p>`;
 
-  const corpo = `${cabecalhoComMarca('Relatório da semana', { nome: c.paciente, idade: null })}
-<p class="sub">${e(c.clinica)} · semana de ${e(ddmm(c.semana.de))} a ${e(ddmm(c.semana.ate))}/${e(c.semana.ate.slice(0, 4))}</p>
+  const corpo = `${cabecalhoDaClinica('Relatório da semana', c.clinica, logo)}
+<p class="paciente"><span class="sus">Paciente:</span> <b>${e(c.paciente)}</b></p>
+<p class="sub">Semana de ${e(ddmm(c.semana.de))} a ${e(ddmm(c.semana.ate))}/${e(c.semana.ate.slice(0, 4))}</p>
 ${c.recado ? `<div class="recado"><div class="quem">Recado da equipe</div>${e(c.recado)}</div>` : ''}
 <h2>A semana em números</h2>
 <div class="numeros">${numeros}</div>
@@ -55,7 +61,7 @@ ${lista(c.proxima, 'Nenhuma consulta agendada no plano para a próxima semana.')
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Relatório da semana · ${e(c.paciente)}</title>
-<style>${CSS_DA_CONSULTA}${CSS_DA_MARCA}${CSS}</style></head><body>
-${paginasComRodape(corpo, dataHora(geradoEm))}
+<style>${CSS_DA_CONSULTA}${CSS_DA_MARCA}${CSS_DA_MARCA_DA_CLINICA}${CSS}</style></head><body>
+${paginasDaClinica(corpo, dataHora(geradoEm))}
 </body></html>`;
 }

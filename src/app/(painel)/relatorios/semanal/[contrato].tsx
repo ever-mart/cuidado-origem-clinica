@@ -24,6 +24,7 @@ import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
 import { dataHora } from '@/regras/chat/pdf';
 import type { MinhaClinica } from '@/servidor/clinica';
+import { logoParaRelatorio, logoPequeno, type LogoDaClinica } from '@/servidor/marca-clinica';
 import {
   carregarSemanal,
   montarSemanal,
@@ -49,6 +50,17 @@ function Revisao({ clinica }: { clinica: MinhaClinica }) {
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<'rascunho' | 'enviar' | null>(null);
+  const [logo, setLogo] = useState<LogoDaClinica | undefined>(undefined);
+
+  useEffect(() => {
+    let vivo = true;
+    logoParaRelatorio(clinica.id)
+      .then((l) => logoPequeno(l))
+      .then((l) => vivo && setLogo(l), () => vivo && setLogo(null));
+    return () => {
+      vivo = false;
+    };
+  }, [clinica.id]);
 
   useEffect(() => {
     let vivo = true;
@@ -68,10 +80,10 @@ function Revisao({ clinica }: { clinica: MinhaClinica }) {
   const enviado = salvo?.situacao === 'enviado' ? salvo : null;
   const conteudo: ConteudoSemanal | null = useMemo(() => {
     if (enviado?.conteudo) return enviado.conteudo;
-    if (!dados) return null;
+    if (!dados || logo === undefined) return null;
     const base = montarSemanal(dados, { paciente, clinica: clinica.nome, recado, segunda }, (s) => svgDoRelatorio(s, 720, 200));
-    return { ...base, html: htmlDoSemanal(base, new Date()) };
-  }, [enviado, dados, paciente, clinica.nome, recado, segunda]);
+    return { ...base, html: htmlDoSemanal(base, new Date(), logo) };
+  }, [enviado, dados, logo, paciente, clinica.nome, recado, segunda]);
 
   async function salvar(enviar: boolean) {
     setErro(null);

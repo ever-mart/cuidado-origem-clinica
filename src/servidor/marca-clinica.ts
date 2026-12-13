@@ -81,3 +81,29 @@ export async function tirarLogo(org: string): Promise<void> {
   const antigo = await chamar<string | null>('definir_logo_clinica', { p_org: org, p_arquivo: null });
   await apagarArquivo(antigo);
 }
+
+/**
+ * O logotipo reduzido (até `largura` px, PNG), para relatórios que ficam
+ * GUARDADOS (o semanal da família): a página fica leve. Falhou: null.
+ */
+export function logoPequeno(logo: LogoDaClinica, largura = 280): Promise<LogoDaClinica> {
+  if (!logo || typeof document === 'undefined') return Promise.resolve(null);
+  return new Promise((resolver) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const escala = Math.min(1, largura / Math.max(1, img.naturalWidth));
+        const tela = document.createElement('canvas');
+        tela.width = Math.max(1, Math.round(img.naturalWidth * escala));
+        tela.height = Math.max(1, Math.round(img.naturalHeight * escala));
+        tela.getContext('2d')?.drawImage(img, 0, 0, tela.width, tela.height);
+        const uri = tela.toDataURL('image/png');
+        resolver(uri.length < 150_000 ? uri : null);
+      } catch {
+        resolver(null);
+      }
+    };
+    img.onerror = () => resolver(null);
+    img.src = logo;
+  });
+}
