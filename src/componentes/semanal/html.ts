@@ -1,0 +1,61 @@
+/**
+ * html.ts — a página do relatório semanal para a família (a mesma na revisão,
+ * no PDF do painel e no PDF do app). Linguagem simples, cabe numa folha A4.
+ */
+import { cabecalhoComMarca, CSS_DA_MARCA, paginasComRodape } from '@/marca/relatorios';
+import { dataHora, escaparHtml as e } from '@/regras/chat/pdf';
+import { CSS_DA_CONSULTA } from '@/regras/relatorios/consulta';
+import type { ConteudoSemanal } from '@/servidor/semanal';
+
+const CSS = `
+  .recado { border-left: 4px solid #2563EB; background: #F1F5FF; padding: 8px 12px; margin: 10px 0; white-space: pre-wrap; }
+  .recado .quem { color: #56657A; font-size: 11px; margin-bottom: 2px; }
+  .numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+  .num-c { border: 1px solid #D3DCE6; border-radius: 6px; padding: 6px 8px; }
+  .num-c .rot { color: #56657A; font-size: 10px; }
+  .num-c .val { font-size: 18px; font-weight: bold; color: #0B1B33; }
+  .num-c .det { color: #56657A; font-size: 10px; }
+  .med { page-break-inside: avoid; margin: 6px 0 10px; }
+  .med svg { width: 100%; height: auto; }
+  ul.fatos { margin: 4px 0; padding-left: 18px; } ul.fatos li { margin: 3px 0; }
+  .quando { color: #56657A; }
+`;
+
+const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const diaHora = (iso: string) => dataHora(iso).slice(0, 16).replace(/\/\d{4}/, '');
+
+export function htmlDoSemanal(c: Omit<ConteudoSemanal, 'html'>, geradoEm: Date): string {
+  const n = c.numeros;
+  const cartao = (rot: string, val: string, det: string) => `<div class="num-c"><div class="rot">${e(rot)}</div><div class="val">${e(val)}</div><div class="det">${e(det)}</div></div>`;
+  const numeros = [
+    cartao('Medicamentos no horário', n.medicamentosNoHorario === null ? '—' : `${n.medicamentosNoHorario}%`, n.dosesPrevistas ? `${n.dosesNoHorario} de ${n.dosesPrevistas} doses` : 'sem doses previstas'),
+    cartao('Cuidados realizados', String(n.cuidadosRealizados), 'atividades, procedimentos e controles'),
+    cartao('Plantões cobertos', n.turnosPrevistos ? `${n.turnosCobertos} de ${n.turnosPrevistos}` : '—', n.turnosPrevistos ? 'turnos da semana' : 'sem turnos no plano'),
+    cartao('Ocorrências', String(n.ocorrencias), n.ocorrencias ? 'veja abaixo' : 'nenhuma na semana'),
+  ].join('');
+  const medicoes = c.medicoes.length
+    ? c.medicoes.map((m) => `<div class="med"><h3>${e(m.titulo)}${m.unidade ? ` (${e(m.unidade)})` : ''}</h3><p>${e(m.frase)}</p>${m.svg}</div>`).join('')
+    : '<p class="sus">Nenhuma medição registrada na semana.</p>';
+  const lista = (l: { quando: string; texto: string }[], vazio: string) =>
+    l.length ? `<ul class="fatos">${l.map((x) => `<li><span class="quando">${e(diaHora(x.quando))}</span> · ${e(x.texto)}</li>`).join('')}</ul>` : `<p class="sus">${e(vazio)}</p>`;
+
+  const corpo = `${cabecalhoComMarca('Relatório da semana', { nome: c.paciente, idade: null })}
+<p class="sub">${e(c.clinica)} · semana de ${e(ddmm(c.semana.de))} a ${e(ddmm(c.semana.ate))}/${e(c.semana.ate.slice(0, 4))}</p>
+${c.recado ? `<div class="recado"><div class="quem">Recado da equipe</div>${e(c.recado)}</div>` : ''}
+<h2>A semana em números</h2>
+<div class="numeros">${numeros}</div>
+<h2>Medições da semana</h2>
+${c.medicoes.length ? '<p class="legenda">Faixa verde: referência do plano de cuidados. ▲ acima e ▼ abaixo da faixa.</p>' : ''}
+${medicoes}
+<h2>O que aconteceu</h2>
+${lista(c.aconteceu, 'Nenhuma ocorrência nem mudança nos medicamentos na semana.')}
+<h2>Próxima semana</h2>
+${lista(c.proxima, 'Nenhuma consulta agendada no plano para a próxima semana.')}`;
+
+  return `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Relatório da semana · ${e(c.paciente)}</title>
+<style>${CSS_DA_CONSULTA}${CSS_DA_MARCA}${CSS}</style></head><body>
+${paginasComRodape(corpo, dataHora(geradoEm))}
+</body></html>`;
+}
