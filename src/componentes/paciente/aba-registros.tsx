@@ -65,7 +65,7 @@ const quando = (iso: string) => {
 export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerrado?: boolean }) {
   const c = useCores();
   const [grupo, setGrupo] = useState('todos');
-  const [periodo, setPeriodo] = useState<Periodo>(encerrado ? 'tudo' : '7');
+  const [periodo, setPeriodo] = useState<Periodo>(encerrado ? 'tudo' : 'hoje');
   const [pessoa, setPessoa] = useState('');
   const [lista, setLista] = useState<Registro[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);

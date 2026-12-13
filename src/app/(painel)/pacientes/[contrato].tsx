@@ -443,15 +443,15 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const abas: { rotulo: string; valor: Aba }[] = encerrado
     ? [
         ...(p.vejoRegistros
-          ? [{ rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Indicadores', valor: 'relatorios' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
+          ? [{ rotulo: 'Indicadores', valor: 'relatorios' as const }, { rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
           : []),
         { rotulo: 'Contrato', valor: 'contrato' as const },
       ]
     : [
     ...(p.vejoRegistros
       ? [
-          { rotulo: 'Registros', valor: 'registros' as const },
           { rotulo: 'Indicadores', valor: 'relatorios' as const },
+          { rotulo: 'Registros', valor: 'registros' as const },
           { rotulo: 'Plano de cuidados', valor: 'plano' as const },
           { rotulo: 'Chat', valor: 'chat' as const },
         ]
