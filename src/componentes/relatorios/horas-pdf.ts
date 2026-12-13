@@ -12,7 +12,7 @@ export function htmlDasHoras(clinica: string, periodo: { de: string; ate: string
   const linhaResumo = resumo
     .map(
       (r) =>
-        `<tr><td><b>${e(r.cuidador)}</b> <span class="sus">${r.vinculo ? r.vinculo.toUpperCase() : ''}</span></td><td class="num">${r.plantoes}</td><td class="num">${horasTexto(r.previstos)}</td><td class="num">${horasTexto(r.normais)}</td><td class="num">${r.extras ? horasTexto(r.extras) : '—'}</td><td class="num"><b>${horasTexto(r.total)}</b></td><td class="num">${r.atrasos}</td><td class="num">${r.semFim}</td></tr>`
+        `<tr><td><b>${e(r.cuidador)}</b> <span class="sus">${r.vinculo ? r.vinculo.toUpperCase() : ''}</span></td><td class="num">${horasTexto(r.previstos)}</td><td class="num">${horasTexto(r.normais)}</td><td class="num">${r.extras ? horasTexto(r.extras) : '—'}</td><td class="num"><b>${horasTexto(r.total)}</b></td><td class="num">${r.plantoes}</td><td class="num">${r.atrasos}</td><td class="num">${r.semFim}</td></tr>`
     )
     .join('');
   const detalhes = resumo
@@ -37,7 +37,7 @@ ${paginasComRodape(
 <p class="sub">${diaTexto(periodo.de)} a ${diaTexto(periodo.ate)} · ${lista.length} plantões · ${horasTexto(total)} no total, ${horasTexto(extras)} de horas extras</p>
 <p class="sus">Horas extras: entrada antes do início ou saída depois do fim do turno; somam no total. Variações de até 5 min por marcação (10 min no dia) não contam. Atraso: entrada mais de 15 min depois do início. Sem fim informado: conta as horas previstas.</p>
 <h2>1. Resumo por cuidador</h2>
-<table><thead><tr><th>Cuidador</th><th>Plantões</th><th>Previstas</th><th>Normais</th><th>Extras</th><th>Total</th><th>Atrasos</th><th>Sem fim</th></tr></thead><tbody>${linhaResumo}</tbody></table>
+<table><thead><tr><th>Cuidador</th><th>Previstas</th><th>Normais</th><th>Extras</th><th>Total</th><th>Plantões</th><th>Atrasos</th><th>Sem fim</th></tr></thead><tbody>${linhaResumo}</tbody></table>
 <h2>2. Plantões de cada cuidador</h2>
 ${detalhes}`,
   dataHora(geradoEm)

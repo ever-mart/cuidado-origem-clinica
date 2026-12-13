@@ -199,11 +199,11 @@ function HorasTrabalhadas({ clinica }: { clinica: MinhaClinica }) {
                       </View>
                     ),
                   },
-                  { titulo: 'Plantões', prioridade: 2, celula: (r) => <Texto>{String(r.plantoes)}</Texto> },
                   { titulo: 'Previstas', prioridade: 3, celula: (r) => <Texto suave>{horasTexto(r.previstos)}</Texto> },
                   { titulo: 'Normais', prioridade: 3, celula: (r) => <Texto>{horasTexto(r.normais)}</Texto> },
                   { titulo: 'Extras', prioridade: 2, celula: (r) => <Texto>{r.extras ? horasTexto(r.extras) : '—'}</Texto> },
                   { titulo: 'Total', celula: (r) => <Texto peso="forte">{horasTexto(r.total)}</Texto> },
+                  { titulo: 'Plantões', prioridade: 2, celula: (r) => <Texto>{String(r.plantoes)}</Texto> },
                   { titulo: 'Atrasos', prioridade: 2, celula: (r) => <Texto>{String(r.atrasos)}</Texto> },
                   { titulo: 'Sem fim', prioridade: 3, celula: (r) => <Texto>{String(r.semFim)}</Texto> },
                   { titulo: 'Pacientes', prioridade: 3, celula: (r) => <Texto>{String(r.pacientes)}</Texto> },
