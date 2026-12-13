@@ -13,9 +13,10 @@
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 
-import { ALTURA_DO_GRAFICO, LARGURA_DO_GRAFICO, numeroBR, svgComoImagem, svgDoRelatorio } from '@/componentes/paciente/relatorio/grafico';
+import { LARGURA_DO_GRAFICO, numeroBR, svgDoRelatorio } from '@/componentes/paciente/relatorio/grafico';
+import { GraficoSvg } from '@/componentes/paciente/relatorio/grafico-na-tela';
 import { htmlDoRelatorio, imprimirRelatorio } from '@/componentes/paciente/relatorio/pdf';
 import { cartoesDoRelatorio, desvioTexto, diaHora, LEGENDA_DO_GRAFICO, textoDoPeriodo } from '@/componentes/paciente/relatorio/textos';
 import { Faixa } from '@/componentes/ui/avisos';
@@ -127,12 +128,7 @@ export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado
                       {resumoDaSerie(s)}
                     </Texto>
                     <View style={{ width: '100%', maxWidth: LARGURA_DO_GRAFICO, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: c.borda }}>
-                      <Image
-                        accessibilityLabel={`Gráfico de ${s.titulo}: ${resumoDaSerie(s)}`}
-                        source={{ uri: svgComoImagem(svgDoRelatorio(s)) }}
-                        style={{ width: '100%', aspectRatio: LARGURA_DO_GRAFICO / ALTURA_DO_GRAFICO }}
-                        resizeMode="contain"
-                      />
+                      <GraficoSvg svg={svgDoRelatorio(s)} descricao={`Gráfico de ${s.titulo}: ${resumoDaSerie(s)}`} />
                     </View>
                   </View>
                 ))}

@@ -90,11 +90,13 @@ function MenuLateral(props: {
           router.navigate(href);
           props.aoIr();
         };
-        const subitens = !props.recolhido ? (item.subitens ?? []) : [];
+        // Os subitens só aparecem (menu aberto) quando se está numa página do item; ir para outro item fecha.
+        const subitens = item.subitens ?? [];
+        const abertos = !props.recolhido && ativo ? subitens : [];
         return (
           <View key={item.rotulo} style={{ gap: 2 }}>
-            <ItemMenu item={item} ativo={ativo && !subitens.length} recolhido={props.recolhido} c={c} aoIr={() => ir(subitens[0]?.href ?? item.href)} />
-            {subitens.map((sub) => {
+            <ItemMenu item={item} ativo={ativo && !abertos.length} recolhido={props.recolhido} c={c} aoIr={() => ir(subitens[0]?.href ?? item.href)} />
+            {abertos.map((sub) => {
               const d = typeof sub.href === 'string' ? sub.href : '';
               return <SubitemMenu key={sub.rotulo} rotulo={sub.rotulo} ativo={caminho.startsWith(d)} c={c} aoIr={() => ir(sub.href)} />;
             })}
