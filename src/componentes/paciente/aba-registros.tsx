@@ -123,7 +123,7 @@ export function AbaRegistros({ contrato, encerrado }: { contrato: string; encerr
               accessibilityRole="button"
               accessibilityHint="Abre os detalhes do registro"
               onPress={() => setAberto(r)}
-              style={(e: { hovered?: boolean }) => ({ flexDirection: 'row', gap: esp[3], borderRadius: 8, backgroundColor: e.hovered ? c.superficie2 : 'transparent' })}>
+              style={(e: { hovered?: boolean; pressed: boolean }) => ({ flexDirection: 'row', gap: esp[3], borderRadius: 8, backgroundColor: e.hovered ? c.superficie2 : 'transparent' })}>
               <View style={{ alignItems: 'center', width: 22 }}>
                 <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: cor, alignItems: 'center', justifyContent: 'center', backgroundColor: c.superficie }}>
                   <Icone nome={a.icone} cor={cor} tamanho={12} />
