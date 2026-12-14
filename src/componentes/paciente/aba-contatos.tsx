@@ -55,7 +55,7 @@ const tc = t.campos;
 
 // ------------------------------------------------------------------ campos
 
-function CampoTelefone({ rotulo, valor, aoMudar, erro }: { rotulo: string; valor: Telefone; aoMudar: (v: Telefone) => void; erro?: string }) {
+export function CampoTelefone({ rotulo, valor, aoMudar, erro }: { rotulo: string; valor: Telefone; aoMudar: (v: Telefone) => void; erro?: string }) {
   return (
     <View style={{ gap: esp[2] }}>
       <Campo
@@ -71,7 +71,7 @@ function CampoTelefone({ rotulo, valor, aoMudar, erro }: { rotulo: string; valor
   );
 }
 
-function CamposEndereco({ titulo, valor, aoMudar, erro }: { titulo: string; valor: Endereco; aoMudar: (v: Endereco) => void; erro?: string }) {
+export function CamposEndereco({ titulo, valor, aoMudar, erro }: { titulo: string; valor: Endereco; aoMudar: (v: Endereco) => void; erro?: string }) {
   const m = (p: Partial<Endereco>) => aoMudar({ ...valor, ...p });
   const linha = { flexDirection: 'row' as const, gap: esp[3], minWidth: 0 };
   return (
@@ -107,7 +107,7 @@ function CamposEndereco({ titulo, valor, aoMudar, erro }: { titulo: string; valo
   );
 }
 
-function LinkEndereco({ e }: { e: Endereco }) {
+export function LinkEndereco({ e }: { e: Endereco }) {
   const c = useCores();
   if (!enderecoPreenchido(e)) return null;
   return (

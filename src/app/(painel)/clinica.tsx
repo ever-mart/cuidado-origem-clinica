@@ -3,11 +3,15 @@
  * administrativo). Os dados cadastrais são mantidos pela Nexxiva; aqui a
  * clínica envia o alvará sanitário e o registro do responsável técnico, que a
  * Nexxiva confere no Console.
+ *
+ * Contato da clínica (14/12/2026): telefone, e-mail e endereço, que o técnico
+ * e o administrativo alteram aqui. Aparecem para a família nos Contatos do app.
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import { CampoTelefone, CamposEndereco, LinkEndereco } from '@/componentes/paciente/aba-contatos';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
@@ -17,16 +21,19 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
 import {
   dadosDaClinica,
   dataCurta,
   dataDoFormulario,
   enviarDocumento,
+  salvarContatoDaClinica,
   formatarCnpj,
   NOMES_DOCUMENTO,
   NOMES_PENDENCIA,
   NOMES_SITUACAO,
+  type ContatoDaClinica,
   type DadosDaClinica,
   type Documento,
   type MinhaClinica,
@@ -149,6 +156,72 @@ function LinhaDoDocumento({ d, primeira }: { d: Documento; primeira: boolean }) 
   );
 }
 
+const TELEFONE_VAZIO = { ddi: '55', numero: '', whatsapp: true };
+const ENDERECO_VAZIO = { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' };
+
+/** Telefone, e-mail e endereço da clínica: mostra e, com "Alterar", edita. */
+function ContatoDaClinicaCartao({ org, dados, aoSalvar }: { org: string; dados: DadosDaClinica | null; aoSalvar: () => Promise<void> }) {
+  const avisar = useAvisos();
+  const [editando, setEditando] = useState(false);
+  const [telefone, setTelefone] = useState(TELEFONE_VAZIO);
+  const [email, setEmail] = useState('');
+  const [endereco, setEndereco] = useState(ENDERECO_VAZIO);
+  const [ocupado, setOcupado] = useState(false);
+
+  function abrir() {
+    if (!dados) return;
+    setTelefone(dados.telefone ?? TELEFONE_VAZIO);
+    setEmail(dados.email ?? '');
+    setEndereco(dados.endereco ?? ENDERECO_VAZIO);
+    setEditando(true);
+  }
+
+  async function salvar() {
+    setOcupado(true);
+    try {
+      const contato: ContatoDaClinica = { telefone: telefone.numero ? telefone : null, email: email.trim() || null, endereco };
+      await salvarContatoDaClinica(org, contato);
+      await aoSalvar();
+      setEditando(false);
+      avisar('Contato da clínica salvo.');
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : String(e), 'erro');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const vazio = dados && !dados.telefone && !dados.email && !dados.endereco;
+  return (
+    <Cartao titulo="Contato da clínica" acao={dados && !editando ? <Botao titulo="Alterar" variante="secundario" pequeno onPress={abrir} /> : null}>
+      {!dados ? (
+        <Esqueleto linhas={2} />
+      ) : editando ? (
+        <>
+          <CampoTelefone rotulo="Telefone" valor={telefone} aoMudar={setTelefone} />
+          <Campo rotulo="E-mail" placeholder="contato@clinica.com.br" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
+          <CamposEndereco titulo="Endereço" valor={endereco} aoMudar={setEndereco} />
+          <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+            <Botao titulo="Salvar" icone="ok" ocupado={ocupado} onPress={() => void salvar()} />
+            <Botao titulo="Cancelar" variante="discreto" desabilitado={ocupado} onPress={() => setEditando(false)} />
+          </View>
+        </>
+      ) : vazio ? (
+        <Texto suave>Nenhum contato cadastrado. Clique em Alterar para incluir telefone, e-mail e endereço.</Texto>
+      ) : (
+        <>
+          {dados.telefone ? <LinkTelefone telefone={dados.telefone} /> : null}
+          {dados.email ? <Texto>{dados.email}</Texto> : null}
+          {dados.endereco ? <LinkEndereco e={dados.endereco} /> : null}
+        </>
+      )}
+      <Texto suave pequeno>
+        O nome, o telefone e o endereço aparecem para a família nos Contatos do app Cuidado em Dia.
+      </Texto>
+    </Cartao>
+  );
+}
+
 function Clinica({ clinica }: { clinica: MinhaClinica }) {
   const [dados, setDados] = useState<DadosDaClinica | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -205,6 +278,7 @@ function Clinica({ clinica }: { clinica: MinhaClinica }) {
                 </>
               )}
             </Cartao>
+            <ContatoDaClinicaCartao org={clinica.id} dados={dados} aoSalvar={carregar} />
             <Cartao titulo="Documentos enviados" gap={0}>
               {!dados ? (
                 <Esqueleto linhas={3} />
