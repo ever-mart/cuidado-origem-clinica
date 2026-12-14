@@ -5,6 +5,8 @@
  */
 import * as Crypto from 'expo-crypto';
 
+import { lerEndereco, lerTelefone } from '@/regras/cadastros/pessoas';
+import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 import { chamar, mensagemDoErro, servidor } from '@/servidor/cliente';
 
 export type Situacao = 'pendente' | 'em_analise' | 'ativa' | 'suspensa';
@@ -32,7 +34,10 @@ export type Documento = {
   recusadoMotivo: string | null;
 };
 
-export type DadosDaClinica = {
+/** Telefone, e-mail e endereço da clínica (aparecem nos Contatos do app da família). */
+export type ContatoDaClinica = { telefone: Telefone | null; email: string | null; endereco: Endereco | null };
+
+export type DadosDaClinica = ContatoDaClinica & {
   id: string;
   cnpj: string;
   razaoSocial: string;
@@ -122,6 +127,9 @@ export async function dadosDaClinica(org: string): Promise<DadosDaClinica> {
     razaoSocial: txt(o.razao_social),
     nomeFantasia: txtOuNulo(o.nome_fantasia),
     cnes: txtOuNulo(o.cnes),
+    telefone: lerTelefone(o.telefone),
+    email: txtOuNulo(o.email),
+    endereco: lerEndereco(o.endereco),
     situacao: (txt(o.situacao) || 'pendente') as Situacao,
     cobranca: (txt(o.cobranca) || 'em_dia') as Cobranca,
     pilotoAte: txtOuNulo(o.piloto_ate),
@@ -137,6 +145,11 @@ export async function dadosDaClinica(org: string): Promise<DadosDaClinica> {
       recusadoMotivo: txtOuNulo(d.recusado_motivo),
     })),
   };
+}
+
+/** Grava o telefone, o e-mail e o endereço da clínica (técnico ou administrativo). Vazio apaga. */
+export async function salvarContatoDaClinica(org: string, c: ContatoDaClinica): Promise<void> {
+  await chamar('salvar_contato_clinica', { p_org: org, p_telefone: c.telefone, p_email: c.email ?? '', p_endereco: c.endereco });
 }
 
 const EXTENSOES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
