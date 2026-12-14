@@ -6,8 +6,8 @@
  * (/pacientes?filtro=ativos, usado pelos cartões do Início).
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
 
 import { NovoPaciente } from '@/componentes/novo-paciente';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
@@ -18,10 +18,12 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
+import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
+import { estoqueBaixoDeVarios } from '@/servidor/estoque-paciente';
 import {
   conviteNaoAceito,
   encerradoPorRescisao,
@@ -35,7 +37,8 @@ import {
   type Paciente,
 } from '@/servidor/pacientes';
 import { ComClinica } from '@/sessao/guarda';
-import { esp } from '@/tema/tokens';
+import { useCores } from '@/tema/tema';
+import { esp, fonte } from '@/tema/tokens';
 
 type Filtro = 'todos' | 'ativos' | 'aguardando' | 'nao_aceitos' | 'aviso' | 'encerrados';
 const FILTROS: Filtro[] = ['todos', 'ativos', 'aguardando', 'nao_aceitos', 'aviso', 'encerrados'];
@@ -51,14 +54,31 @@ const passa = (p: Paciente, f: Filtro) =>
 
 const dataCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
-function NomeComAvatar({ p }: { p: Paciente }) {
+/** Bolinha vermelha ao lado do nome: algum medicamento no estoque mínimo ou abaixo. */
+function AlertaDoEstoque({ n }: { n: number }) {
+  const c = useCores();
+  const texto = n === 1 ? '1 medicamento no estoque mínimo' : `${n} medicamentos no estoque mínimo`;
+  return (
+    <View
+      accessibilityLabel={texto}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 10, backgroundColor: c.perigo }}>
+      <Icone nome="remedio" cor="#FFFFFF" tamanho={12} />
+      <Text style={{ color: '#FFFFFF', fontFamily: fonte.textoForte, fontSize: 11 }}>{n}</Text>
+    </View>
+  );
+}
+
+function NomeComAvatar({ p, abaixo }: { p: Paciente; abaixo: number }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
       <Avatar nome={nomeDoPaciente(p)} chave={p.contrato} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Texto peso="forte" linhas={1}>
-          {nomeDoPaciente(p)}
-        </Texto>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+          <Texto peso="forte" linhas={1} estilo={{ flexShrink: 1 }}>
+            {nomeDoPaciente(p)}
+          </Texto>
+          {abaixo > 0 ? <AlertaDoEstoque n={abaixo} /> : null}
+        </View>
         <Texto suave pequeno>
           {encerradoPorRescisao(p)
             ? `Contrato encerrado em ${dataCurta(p.fimEm)}`
@@ -81,6 +101,17 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
   const [filtro, setFiltro] = useState<Filtro>(FILTROS.includes(pedido as Filtro) ? (pedido as Filtro) : 'todos');
   const [busca, setBusca] = useState('');
   const [novo, setNovo] = useState(false);
+  // Estoque de medicamentos no mínimo, por paciente (só de quem vê os registros; calculado aos poucos).
+  const [abaixo, setAbaixo] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!lista) return;
+    let vivo = true;
+    const contratos = lista.filter((p) => p.vejoRegistros && (p.estado === 'ativo' || p.estado === 'em_aviso')).map((p) => p.contrato);
+    void estoqueBaixoDeVarios(contratos, (c, n) => vivo && setAbaixo((a) => (a[c] === n ? a : { ...a, [c]: n })));
+    return () => {
+      vivo = false;
+    };
+  }, [lista]);
 
   const carregar = useCallback(async () => {
     try {
@@ -143,7 +174,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
         ) : (
           <Tabela
             colunas={[
-              { titulo: 'Paciente', peso: 2.2, celula: (p) => <NomeComAvatar p={p} /> },
+              { titulo: 'Paciente', peso: 2.2, celula: (p) => <NomeComAvatar p={p} abaixo={abaixo[p.contrato] ?? 0} /> },
               {
                 titulo: 'Contrato',
                 peso: 1.4,

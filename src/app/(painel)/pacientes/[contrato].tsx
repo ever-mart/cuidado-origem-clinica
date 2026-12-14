@@ -1,19 +1,21 @@
 /**
  * pacientes/[contrato].tsx — página do paciente.
  *
- * Abas: Registros, Plano de cuidados e Chat (o mesmo Chat do app) (etapa 5: técnico e equipe do paciente;
+ * Abas (ordem de 14/12): Indicadores, Plano de cuidados, Família, Chat, Equipe, Contatos, Estoque de
+ * Medicamentos, Registros e Contrato. Registros, Plano, Chat e Estoque (etapa 5: técnico e equipe do paciente;
  * o administrativo não vê registros), Equipe (o técnico monta), Família (só o
  * administrativo vê a família e convida) e Contrato (situação, andamento e ações
  * do administrativo).
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { AbaChat } from '@/componentes/paciente/aba-chat';
 import { AbaContatos } from '@/componentes/paciente/aba-contatos';
 import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
+import { AbaEstoque } from '@/componentes/paciente/aba-estoque';
 import { AbaPlano } from '@/componentes/paciente/aba-plano';
 import { AbaRegistros } from '@/componentes/paciente/aba-registros';
 import { AbaRelatorios } from '@/componentes/paciente/aba-relatorios';
@@ -49,11 +51,12 @@ import {
   type Gestao,
   type PacienteDetalhado,
 } from '@/servidor/pacientes';
+import { estoqueBaixo } from '@/servidor/estoque-paciente';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'contatos' | 'chat';
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'contatos' | 'chat' | 'estoque';
 
 const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
   { valor: 'clinica', rotulo: NOMES_GESTAO.clinica },
@@ -414,6 +417,17 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const [p, setP] = useState<PacienteDetalhado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba | null>(null);
+  // Medicamentos no estoque mínimo ou abaixo (bolinha vermelha na aba Estoque de Medicamentos).
+  const [abaixo, setAbaixo] = useState(0);
+  const vejo = !!p?.vejoRegistros;
+  useEffect(() => {
+    if (!contrato || !vejo) return;
+    let vivo = true;
+    void estoqueBaixo(contrato).then((n) => vivo && setAbaixo(n));
+    return () => {
+      vivo = false;
+    };
+  }, [contrato, vejo]);
 
   const carregar = useCallback(async () => {
     if (!contrato) return;
@@ -440,26 +454,29 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   // Família só para o técnico e o administrativo.
   const encerrado = encerradoPorRescisao(p);
   // Etapa 6: depois do fim, só Registros (do período, só leitura) e Contrato.
-  const abas: { rotulo: string; valor: Aba }[] = encerrado
+  // Ordem pedida em 14/12: Indicadores, Plano de cuidados, Família, Chat, Equipe, Contatos,
+  // Estoque de Medicamentos, Registros e Contrato (cada uma só para quem pode vê-la).
+  const vr = p.vejoRegistros;
+  const alertaDoEstoque = abaixo > 0 ? (abaixo === 1 ? '1 medicamento no estoque mínimo' : `${abaixo} medicamentos no estoque mínimo`) : undefined;
+  const todas: ({ rotulo: string; valor: Aba; alerta?: string } | false)[] = encerrado
     ? [
-        ...(p.vejoRegistros
-          ? [{ rotulo: 'Indicadores', valor: 'relatorios' as const }, { rotulo: 'Registros', valor: 'registros' as const }, { rotulo: 'Chat', valor: 'chat' as const }]
-          : []),
-        { rotulo: 'Contrato', valor: 'contrato' as const },
+        vr && { rotulo: 'Indicadores', valor: 'relatorios' },
+        vr && { rotulo: 'Chat', valor: 'chat' },
+        vr && { rotulo: 'Registros', valor: 'registros' },
+        { rotulo: 'Contrato', valor: 'contrato' },
       ]
     : [
-    ...(p.vejoRegistros
-      ? [
-          { rotulo: 'Indicadores', valor: 'relatorios' as const },
-          { rotulo: 'Registros', valor: 'registros' as const },
-          { rotulo: 'Plano de cuidados', valor: 'plano' as const },
-          { rotulo: 'Chat', valor: 'chat' as const },
-        ]
-      : []),
-    ...(comecou ? [{ rotulo: 'Equipe', valor: 'equipe' as const }, { rotulo: 'Contatos', valor: 'contatos' as const }] : []),
-    ...(clinica.tecnico || adm ? [{ rotulo: 'Família', valor: 'familia' as const }] : []),
-    { rotulo: 'Contrato', valor: 'contrato' as const },
-  ];
+        vr && { rotulo: 'Indicadores', valor: 'relatorios' },
+        vr && { rotulo: 'Plano de cuidados', valor: 'plano' },
+        (clinica.tecnico || adm) && { rotulo: 'Família', valor: 'familia' },
+        vr && { rotulo: 'Chat', valor: 'chat' },
+        comecou && { rotulo: 'Equipe', valor: 'equipe' },
+        comecou && { rotulo: 'Contatos', valor: 'contatos' },
+        vr && { rotulo: 'Estoque de Medicamentos', valor: 'estoque', alerta: alertaDoEstoque },
+        vr && { rotulo: 'Registros', valor: 'registros' },
+        { rotulo: 'Contrato', valor: 'contrato' },
+      ];
+  const abas = todas.filter((a): a is { rotulo: string; valor: Aba; alerta?: string } => !!a);
   // A aba pode vir no endereço (?aba=plano), por exemplo de um link do Início.
   const escolhida = aba ?? (abaPedida as Aba | undefined);
   const abaAtual: Aba = escolhida && abas.some((x) => x.valor === escolhida) ? escolhida : abas[0].valor;
@@ -504,6 +521,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         <AbaChat contrato={p.contrato} />
       ) : abaAtual === 'contatos' ? (
         <AbaContatos p={p} />
+      ) : abaAtual === 'estoque' ? (
+        <AbaEstoque p={p} aoAtualizar={setAbaixo} />
       ) : abaAtual === 'familia' ? (
         <AbaFamilia p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       ) : (
