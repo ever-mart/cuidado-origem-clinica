@@ -1,7 +1,9 @@
 /**
  * entrar.tsx — login por CPF e senha (a mesma conta do app Cuidado em Dia).
  * Navegador novo para a conta: o servidor manda um código por e-mail, que a
- * pessoa digita aqui. Criar conta e trocar a senha: pelo app.
+ * pessoa digita aqui. O tamanho do código vem da configuração do Supabase
+ * (Authentication > Email > Email OTP Length: 6 a 10), por isso o campo aceita
+ * de 6 a 10 dígitos. Criar conta e trocar a senha: pelo app.
  * No computador, a marca fica à esquerda e o formulário à direita.
  */
 import { Redirect, router } from 'expo-router';
@@ -53,7 +55,7 @@ export default function TelaDeEntrada() {
 
   if (sessao) return <Redirect href="/" />;
 
-  const pronto = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || codigo.length === 6);
+  const pronto = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || (codigo.length >= 6 && codigo.length <= 10));
 
   async function enviar() {
     if (!pronto) return;
@@ -87,7 +89,7 @@ export default function TelaDeEntrada() {
         {pedeCodigo !== null ? (
           <>
             <Faixa tom="info" texto={pedeCodigo} />
-            <Campo rotulo="Código do e-mail" mascara="numero" placeholder="6 dígitos" maxLength={6} value={codigo} onChangeText={setCodigo} autoComplete="one-time-code" onSubmitEditing={() => void enviar()} />
+            <Campo rotulo="Código do e-mail" mascara="numero" placeholder="Código que chegou por e-mail" maxLength={10} value={codigo} onChangeText={setCodigo} autoComplete="one-time-code" onSubmitEditing={() => void enviar()} />
           </>
         ) : null}
         {erro ? <Faixa tom="perigo" texto={erro} /> : null}
