@@ -228,6 +228,15 @@ export async function convidarFamiliar(contrato: string, cpf: string, nome: stri
   return { temConta: (r.resultado as { tem_conta?: boolean } | undefined)?.tem_conta === true };
 }
 
+/**
+ * Reenviar um convite da família em aberto, com o CPF corrigido ou o mesmo: o
+ * convite anterior é apagado e nasce um novo, com prazo de 30 dias.
+ */
+export async function reenviarConviteDoFamiliarEditado(convite: string, cpf: string, nome: string): Promise<{ temConta: boolean }> {
+  const r = await chamarContas({ acao: 'reenviar_convite_familiar_clinica', convite, cpf, nome });
+  return { temConta: (r.resultado as { tem_conta?: boolean } | undefined)?.tem_conta === true };
+}
+
 // ------------------------------------------------ cadastro de membros (migração 20261231120000)
 
 export type PessoaPeloCpf =

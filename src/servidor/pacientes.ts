@@ -185,6 +185,31 @@ export async function verPaciente(contrato: string): Promise<PacienteDetalhado> 
   };
 }
 
+/** Convite em aberto da família, aberto pelo administrativo (migração 20270122120000). */
+export type ConviteDaFamiliaAberto = {
+  id: string;
+  rotulo: string;
+  indicado: boolean;
+  criadoEm: string;
+  expiraEm: string;
+  /** Só dígitos. null: convite feito antes de o painel guardar o CPF (é preciso digitar de novo). */
+  cpf: string | null;
+  nome: string | null;
+};
+
+export async function verConviteDoFamiliar(convite: string): Promise<ConviteDaFamiliaAberto> {
+  const o = await chamar<Record<string, unknown>>('clinica_ver_convite_familiar', { p_convite: convite });
+  return {
+    id: txt(o.id),
+    rotulo: txt(o.rotulo),
+    indicado: o.indicado === true,
+    criadoEm: txt(o.criado_em),
+    expiraEm: txt(o.expira_em),
+    cpf: txtOuNulo(o.cpf),
+    nome: txtOuNulo(o.nome),
+  };
+}
+
 export async function reenviarConviteDoFamiliar(contrato: string): Promise<void> {
   await chamar('clinica_reenviar_convite_familiar', { p_contrato: contrato });
 }

@@ -13,6 +13,7 @@ import { View } from 'react-native';
 
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { AbaChat } from '@/componentes/paciente/aba-chat';
+import { ConviteDaFamiliaEmAberto } from '@/componentes/paciente/convite-do-familiar';
 import { AbaContatos } from '@/componentes/paciente/aba-contatos';
 import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
 import { AbaEstoque } from '@/componentes/paciente/aba-estoque';
@@ -338,6 +339,8 @@ function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinic
   const c = useCores();
   const avisar = useAvisos();
   const [convidando, setConvidando] = useState(false);
+  // Convite em aberto que o administrativo abriu para ver, editar o CPF e reenviar.
+  const [conviteAberto, setConviteAberto] = useState<string | null>(null);
   if (!adm || p.familia === null) {
     return (
       <Cartao>
@@ -381,15 +384,18 @@ function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinic
           ))}
           {p.convites.length > 0 ? <Titulo nivel={3}>Convites em aberto</Titulo> : null}
           {p.convites.map((v) => (
-            <View key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
-              <Icone nome="convite" cor={c.info} />
-              <View style={{ flex: 1 }}>
-                <Texto peso="forte">{v.rotulo}</Texto>
-                <Texto suave pequeno>
-                  {v.indicado ? 'Familiar indicado' : 'Familiar'} · vale até {data(v.expiraEm)}
-                </Texto>
-              </View>
-            </View>
+            <ConviteDaFamiliaEmAberto
+              key={v.id}
+              v={v}
+              clinica={clinica}
+              aberto={conviteAberto === v.id}
+              aoAbrir={() => setConviteAberto(v.id)}
+              aoFechar={() => setConviteAberto(null)}
+              aoReenviar={async () => {
+                setConviteAberto(null);
+                await aoMudar();
+              }}
+            />
           ))}
         </Cartao>
       }
