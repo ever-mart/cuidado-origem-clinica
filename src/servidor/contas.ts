@@ -18,9 +18,20 @@ export class PrecisaCodigo extends Error {
   }
 }
 
-/** Cuidadores e familiares usam só o app (migração 20270107120000 do Cuidado em Dia). */
+/**
+ * Sem função de RT, ADM ou PR numa clínica e sem convite aberto para uma delas
+ * (migração 20270107120000 do Cuidado em Dia). Vale para quem acabou de criar a
+ * conta e ainda não foi convidado, e para cuidadores e familiares, que usam só o app.
+ */
 export const MSG_SEM_ACESSO_PAINEL =
-  'O painel é para a equipe da clínica (responsável técnico, administrativo e profissionais). Cuidadores e familiares usam o app Cuidado em Dia.';
+  'Você ainda não tem acesso ao painel. Para começar a usar, é preciso receber um convite: o responsável técnico e o administrativo são convidados pela Nexxiva, e os profissionais de saúde, pela clínica. Quando o convite chegar, entre com o seu CPF e senha. Cuidadores e familiares usam o app Cuidado em Dia.';
+
+/** A conta foi criada, mas ainda não há convite: o painel não abre (nenhuma função liberada). */
+export class ContaSemConvite extends Error {
+  constructor() {
+    super(MSG_SEM_ACESSO_PAINEL);
+  }
+}
 
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
@@ -66,6 +77,8 @@ function mensagem(f: Falha): string {
       return 'A senha precisa ter pelo menos 6 letras ou números.';
     case 'sem_senha_inicial':
       return 'Sua senha já foi trocada. Entre de novo com a senha nova.';
+    case 'dados':
+      return 'Confira o celular informado.';
     case 'mensagem':
       return f.motivo || 'Não foi possível concluir. Tente de novo.';
     default:
@@ -73,7 +86,7 @@ function mensagem(f: Falha): string {
   }
 }
 
-async function chamarContas(corpo: Record<string, unknown>): Promise<Sucesso> {
+async function chamarContas(corpo: Record<string, unknown>, trocas: Partial<Record<string, string>> = {}): Promise<Sucesso> {
   let resposta;
   try {
     resposta = await servidor().functions.invoke('contas', { body: corpo });
@@ -92,7 +105,7 @@ async function chamarContas(corpo: Record<string, unknown>): Promise<Sucesso> {
   if (!r || typeof r !== 'object') throw new Error('Erro no servidor. Tente de novo em instantes.');
   if (!r.ok) {
     if (r.erro === 'codigo_aparelho') throw new PrecisaCodigo(r.email ?? '');
-    throw new Error(mensagem(r));
+    throw new Error(trocas[r.erro] ?? mensagem(r));
   }
   return r;
 }
@@ -103,6 +116,36 @@ export async function entrar(cpf: string, senha: string, codigo = ''): Promise<v
   if (!r.sessao) throw new Error('Erro no servidor. Tente de novo em instantes.');
   const { error } = await servidor().auth.setSession(r.sessao);
   if (error) throw new Error('Erro no servidor. Tente de novo em instantes.');
+}
+
+/**
+ * Criar conta pelo painel: a mesma ação "criar" do app (mesma conta do Cuidado
+ * em Dia). Depois de criar, a função "contas" confere se a pessoa pode usar o
+ * painel: com convite aberto de RT, ADM ou PR, já volta a sessão e o Início
+ * mostra o convite para aceitar. Sem convite, a conta fica criada, mas o painel
+ * não abre (erro "sem_acesso_painel" → ContaSemConvite).
+ */
+export async function criarConta(dados: {
+  cpf: string;
+  nome: string;
+  email: string;
+  senha: string;
+  telefone: { ddi: string; numero: string; whatsapp: boolean } | null;
+  endereco: object;
+}): Promise<'entrou' | 'entrar_de_novo'> {
+  let r: Sucesso;
+  try {
+    r = await chamarContas(
+      { acao: 'criar', ...dados, aparelho: dadosDoAparelho() },
+      { cpf_existe: 'Este CPF já tem conta no Cuidado em Dia. Volte e entre com o CPF e a senha (se esqueceu a senha, troque pelo app).' }
+    );
+  } catch (e) {
+    if (e instanceof Error && e.message === MSG_SEM_ACESSO_PAINEL) throw new ContaSemConvite();
+    throw e;
+  }
+  if (!r.sessao) return 'entrar_de_novo';
+  const { error } = await servidor().auth.setSession(r.sessao);
+  return error ? 'entrar_de_novo' : 'entrou';
 }
 
 export type FuncaoNaClinica = 'profissional' | 'cuidador';
