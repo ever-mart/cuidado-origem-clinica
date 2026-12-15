@@ -65,7 +65,7 @@ export function ConvitesRecebidos({ aoResponder }: { aoResponder: () => Promise<
         <EstadoVazio
           icone="convite"
           titulo="Nenhum convite em aberto"
-          texto="Quando uma clínica (ou a Nexxiva, no caso dos responsáveis) convidar o seu CPF, o convite aparece aqui."
+          texto="Para iniciar o uso do sistema, você precisa receber um convite: da Nexxiva (responsável técnico e administrativo) ou da clínica (profissionais de saúde). Quando o convite chegar, ele aparece aqui."
         />
       </Cartao>
     );
