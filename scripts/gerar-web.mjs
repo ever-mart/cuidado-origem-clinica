@@ -85,8 +85,11 @@ const js = arquivosJs(join(dist, '_expo')).map((a) => readFileSync(a, 'utf8')).j
 const outro = Object.entries(AMBIENTES).find(([n]) => n !== nome)[1];
 const html = readFileSync(join(dist, 'index.html'), 'utf8');
 const problemas = [];
-if (!js.includes(ambiente.projetoSupabase)) problemas.push(`o pacote não tem o Supabase ${ambiente.projetoSupabase}`);
-if (js.includes(outro.projetoSupabase)) problemas.push(`o pacote tem o Supabase do outro ambiente (${outro.projetoSupabase})`);
+// Endereço completo: o código do projeto de desenvolvimento aparece sozinho em src/servidor/ambiente.ts
+// (EM_DESENVOLVIMENTO), em qualquer pacote; o que importa é o endereço do servidor.
+const enderecoSupabase = (projeto) => `https://${projeto}.supabase.co`;
+if (!js.includes(enderecoSupabase(ambiente.projetoSupabase))) problemas.push(`o pacote não tem o Supabase ${enderecoSupabase(ambiente.projetoSupabase)}`);
+if (js.includes(enderecoSupabase(outro.projetoSupabase))) problemas.push(`o pacote tem o Supabase do outro ambiente (${enderecoSupabase(outro.projetoSupabase)})`);
 if (!html.includes(`${ambiente.base}/`)) problemas.push(`o index.html não usa o endereço ${ambiente.base}/`);
 if (html.includes(`${outro.base}/`)) problemas.push(`o index.html usa o endereço do outro ambiente (${outro.base}/)`);
 if (problemas.length) {
