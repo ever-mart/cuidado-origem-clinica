@@ -41,8 +41,27 @@ export type PessoaDaEquipe = {
   telefone: Telefone | null;
   /** Desde quando está na equipe do paciente (só na equipe; null nos disponíveis). */
   desde: string | null;
+  /**
+   * Nos disponíveis (migração 20270126120000): 'membro' já é da clínica;
+   * 'cadastrado' recebe o convite ao entrar na equipe; 'convidado' já tem
+   * convite em aberto (para outro paciente) e só ganha este. Nos dois últimos,
+   * conviteId vem preenchido e usuarioId vazio.
+   */
+  situacao: 'membro' | 'cadastrado' | 'convidado';
+  conviteId: string | null;
 };
-export type EquipeDoPaciente = { podeMudar: boolean; equipe: PessoaDaEquipe[]; disponiveis: PessoaDaEquipe[] };
+
+/** Convite enviado para este paciente, ainda sem resposta. */
+export type ConvitePendente = {
+  conviteId: string;
+  nome: string;
+  papel: 'responsavel' | 'cuidador';
+  conselho: Conselho;
+  vinculoTrabalho: 'clt' | 'pj' | null;
+  expiraEm: string;
+};
+
+export type EquipeDoPaciente = { podeMudar: boolean; equipe: PessoaDaEquipe[]; disponiveis: PessoaDaEquipe[]; pendentes: ConvitePendente[] };
 
 function pessoaDe(o: Record<string, unknown>): PessoaDaEquipe {
   const c = o.conselho && typeof o.conselho === 'object' ? (o.conselho as Record<string, unknown>) : null;
@@ -54,12 +73,37 @@ function pessoaDe(o: Record<string, unknown>): PessoaDaEquipe {
     vinculoTrabalho: o.vinculo_trabalho === 'clt' || o.vinculo_trabalho === 'pj' ? o.vinculo_trabalho : null,
     telefone: lerTelefone(o.telefone),
     desde: txt(o.desde) || null,
+    situacao: o.situacao === 'cadastrado' || o.situacao === 'convidado' ? o.situacao : 'membro',
+    conviteId: txt(o.convite_id) || null,
   };
 }
 
 export async function equipeDoPaciente(contrato: string): Promise<EquipeDoPaciente> {
   const o = (await chamar<Record<string, unknown>>('clinica_equipe_paciente', { p_contrato: contrato })) ?? {};
-  return { podeMudar: o.pode_mudar === true, equipe: objetos(o.equipe).map(pessoaDe), disponiveis: objetos(o.disponiveis).map(pessoaDe) };
+  return {
+    podeMudar: o.pode_mudar === true,
+    equipe: objetos(o.equipe).map(pessoaDe),
+    disponiveis: objetos(o.disponiveis).map(pessoaDe),
+    pendentes: objetos(o.pendentes).map((p) => {
+      const x = pessoaDe(p);
+      return { conviteId: txt(p.convite_id), nome: x.nome, papel: x.papel, conselho: x.conselho, vinculoTrabalho: x.vinculoTrabalho, expiraEm: txt(p.expira_em) };
+    }),
+  };
+}
+
+/**
+ * Põe na equipe do paciente quem está cadastrado ou convidado: o convite sai
+ * agora (cadastro) ou só ganha este paciente (convite já enviado). Ao aceitar,
+ * a pessoa entra na equipe. Devolve quantos convites saíram agora.
+ */
+export async function convidarParaOPaciente(contrato: string, convites: string[]): Promise<{ enviados: number; somados: number }> {
+  const r = (await chamar<Record<string, unknown>>('clinica_convidar_para_paciente', { p_contrato: contrato, p_convites: convites })) ?? {};
+  return { enviados: Number(r.enviados) || 0, somados: Number(r.somados) || 0 };
+}
+
+/** Tira um convite pendente da equipe do paciente (o convite segue valendo para a clínica). */
+export async function tirarConviteDoPaciente(contrato: string, convite: string): Promise<void> {
+  await chamar('clinica_tirar_convite_do_paciente', { p_contrato: contrato, p_convite: convite });
 }
 
 export async function adicionarAEquipe(contrato: string, usuarios: string[]): Promise<number> {

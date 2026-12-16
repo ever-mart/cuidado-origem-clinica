@@ -4,8 +4,10 @@
  * Técnico e administrativo veem a equipe, com filtro por função e a lista
  * separada por função. Clicar numa pessoa abre o cadastro dela (o
  * administrativo troca a função, o vínculo e o conselho, e desliga). Só o
- * administrativo adiciona membros: começa pelo CPF; quem não tem conta é
- * cadastrado com uma senha inicial e já recebe o convite. Técnico e
+ * administrativo adiciona membros, um a um (pelo CPF) ou por planilha.
+ * Adicionar agora é só cadastrar (16/12/2026): quem não tem conta ganha a
+ * conta com senha inicial, e o convite sai quando o responsável técnico põe a
+ * pessoa na equipe de um paciente. Até lá, ela fica em "Cadastrados". Técnico e
  * administrativo são trocados só pela Nexxiva. Desligar não apaga nada.
  */
 import { useFocusEffect } from 'expo-router';
@@ -14,6 +16,7 @@ import { Pressable, View } from 'react-native';
 
 import { CadastroDeMembro } from '@/componentes/equipe/cadastro-de-membro';
 import { FichaDoMembro } from '@/componentes/equipe/ficha-do-membro';
+import { ImportarPlanilha } from '@/componentes/equipe/importar-planilha';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -24,12 +27,20 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
-import { cancelarConvite, equipeDaClinica, NOMES_FUNCAO, type ConviteDaClinica, type Membro, type MinhaClinica } from '@/servidor/clinica';
+import {
+  cancelarConvite,
+  equipeDaClinica,
+  NOMES_FUNCAO,
+  type CadastroNaEquipe,
+  type ConviteDaClinica,
+  type Membro,
+  type MinhaClinica,
+} from '@/servidor/clinica';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Visao = 'ativos' | 'convites' | 'desligados';
+type Visao = 'ativos' | 'cadastros' | 'convites' | 'desligados';
 type Funcao = 'cuidador' | 'profissional' | 'tecnico' | 'administrativo';
 const ORDEM: Funcao[] = ['tecnico', 'administrativo', 'profissional', 'cuidador'];
 const ROTULO: Record<Funcao, string> = {
@@ -89,6 +100,7 @@ function LinhaDoConvite({ v, podeCancelar, aoCancelar }: { v: ConviteDaClinica; 
         <Texto peso="forte">{v.rotulo}</Texto>
         <Texto suave pequeno>
           Convidado em {data(v.criadoEm)} · vale até {data(v.expiraEm)}
+          {v.pacientes > 0 ? ` · ${v.pacientes === 1 ? '1 paciente' : `${v.pacientes} pacientes`} esperando` : ''}
         </Texto>
       </View>
       <View style={{ flexDirection: 'row', gap: esp[2] }}>
@@ -98,6 +110,41 @@ function LinhaDoConvite({ v, podeCancelar, aoCancelar }: { v: ConviteDaClinica; 
         <Etiqueta texto="Aguardando" tom="info" />
       </View>
       {podeCancelar ? <Botao titulo="Cancelar convite" variante="discreto" pequeno onPress={aoCancelar} /> : null}
+    </View>
+  );
+}
+
+function LinhaDoCadastro({ v, podeCancelar, aoCancelar }: { v: CadastroNaEquipe; podeCancelar: boolean; aoCancelar: () => void }) {
+  const c = useCores();
+  const [confirmando, setConfirmando] = useState(false);
+  return (
+    <View style={{ paddingVertical: esp[3], paddingHorizontal: esp[5], borderTopWidth: 1, borderTopColor: c.borda, gap: esp[2] }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], flexWrap: 'wrap' }}>
+        <Avatar nome={v.nome} chave={v.id} />
+        <View style={{ flex: 1, minWidth: 200, gap: 2 }}>
+          <Texto peso="forte">{v.nome}</Texto>
+          <Texto suave pequeno>
+            Cadastrado em {data(v.criadoEm)}
+            {v.conselho?.numero ? ` · ${v.conselho.sigla}-${v.conselho.uf} ${v.conselho.numero}` : ''}
+          </Texto>
+        </View>
+        <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+          {v.funcoes.map((f) => (
+            <Etiqueta key={f} texto={NOME_CURTO[f] ?? f} tom="neutra" icone={null} />
+          ))}
+          {v.vinculoTrabalho ? <Etiqueta texto={v.vinculoTrabalho.toUpperCase()} tom="neutra" icone={null} /> : null}
+          <Etiqueta texto="Aguardando paciente" tom="info" />
+        </View>
+        {podeCancelar && !confirmando ? <Botao titulo="Cancelar cadastro" variante="discreto" pequeno onPress={() => setConfirmando(true)} /> : null}
+      </View>
+      {confirmando ? (
+        <Faixa tom="atencao" texto={`Cancelar o cadastro de ${v.nome} na equipe? A conta no Cuidado em Dia continua existindo; só deixa de aparecer para a clínica.`}>
+          <View style={{ flexDirection: 'row', gap: esp[2] }}>
+            <Botao titulo="Voltar" variante="secundario" pequeno onPress={() => setConfirmando(false)} />
+            <Botao titulo="Cancelar cadastro" variante="perigo" pequeno onPress={aoCancelar} />
+          </View>
+        </Faixa>
+      ) : null}
     </View>
   );
 }
@@ -120,6 +167,8 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
   const adm = clinica.administrativo;
   const [membros, setMembros] = useState<Membro[] | null>(null);
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
+  const [cadastros, setCadastros] = useState<CadastroNaEquipe[]>([]);
+  const [importando, setImportando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -131,6 +180,7 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
       const r = await equipeDaClinica(clinica.id);
       setMembros(r.membros);
       setConvites(r.convites);
+      setCadastros(r.cadastros);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -156,8 +206,24 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
   const daVisao = visao === 'ativos' ? ativos : desligados;
   const temFuncao = (m: Membro, f: Funcao) => m[f];
   const convitesVisiveis = convites.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
+  const cadastrosVisiveis = cadastros.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
+  const contarLista = (l: { funcoes: string[] }[], f: 'todas' | Funcao) => (f === 'todas' ? l.length : l.filter((v) => v.funcoes.includes(f)).length);
   const contar = (f: 'todas' | Funcao) =>
-    visao === 'convites' ? (f === 'todas' ? convites.length : convites.filter((v) => v.funcoes.includes(f)).length) : f === 'todas' ? daVisao.length : daVisao.filter((m) => temFuncao(m, f)).length;
+    visao === 'convites'
+      ? contarLista(convites, f)
+      : visao === 'cadastros'
+        ? contarLista(cadastros, f)
+        : f === 'todas'
+          ? daVisao.length
+          : daVisao.filter((m) => temFuncao(m, f)).length;
+  const cancelar = (id: string, msg: string) =>
+    void cancelarConvite(id).then(
+      () => {
+        avisar(msg);
+        return carregar();
+      },
+      (e: unknown) => avisar(e instanceof Error ? e.message : String(e), 'erro')
+    );
   // Cada pessoa aparece no grupo de cada função que ela tem.
   const grupos = ORDEM.filter((f) => funcao === 'todas' || funcao === f)
     .map((f) => ({ f, lista: daVisao.filter((m) => temFuncao(m, f)) }))
@@ -167,8 +233,19 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
   return (
     <Pagina
       titulo="Equipe da clínica"
-      subtitulo={adm ? 'Adicione profissionais e cuidadores pelo CPF. Clique numa pessoa para ver o cadastro e mudar a função.' : 'Clique numa pessoa para ver o cadastro.'}
-      acoes={podeAdicionar ? <Botao titulo="Adicionar membro" icone="mais" onPress={() => setAdicionando(true)} /> : null}>
+      subtitulo={
+        adm
+          ? 'Cadastre profissionais e cuidadores pelo CPF ou por planilha. O convite sai quando o responsável técnico põe a pessoa num paciente.'
+          : 'Clique numa pessoa para ver o cadastro. Quem está em Cadastrados recebe o convite quando você põe a pessoa na equipe de um paciente.'
+      }
+      acoes={
+        podeAdicionar ? (
+          <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
+            <Botao titulo="Importar planilha" icone="enviar" variante="secundario" onPress={() => setImportando(true)} />
+            <Botao titulo="Adicionar membro" icone="mais" onPress={() => setAdicionando(true)} />
+          </View>
+        ) : null
+      }>
       {adm && clinica.situacao !== 'ativa' ? <Faixa tom="info" texto="Adicionar membros fica liberado quando a Nexxiva ativar a clínica." /> : null}
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       <Cartao semRespiro gap={0}>
@@ -176,7 +253,8 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
           <Filtros
             opcoes={[
               { rotulo: 'Ativos', valor: 'ativos' as const, contagem: ativos.length },
-              { rotulo: 'Convites em aberto', valor: 'convites' as const, contagem: convites.length },
+              { rotulo: 'Cadastrados (aguardando paciente)', valor: 'cadastros' as const, contagem: cadastros.length },
+              { rotulo: 'Convites enviados', valor: 'convites' as const, contagem: convites.length },
               { rotulo: 'Desligados', valor: 'desligados' as const, contagem: desligados.length },
             ]}
             valor={visao}
@@ -198,26 +276,21 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
           <View style={{ padding: esp[5] }}>
             <Esqueleto linhas={4} />
           </View>
+        ) : visao === 'cadastros' ? (
+          cadastrosVisiveis.length === 0 ? (
+            <EstadoVazio
+              icone="pessoas"
+              titulo="Ninguém aguardando paciente"
+              texto={podeAdicionar ? 'Use "Adicionar membro" ou "Importar planilha" para cadastrar profissionais e cuidadores.' : undefined}
+            />
+          ) : (
+            cadastrosVisiveis.map((v) => <LinhaDoCadastro key={v.id} v={v} podeCancelar={adm} aoCancelar={() => cancelar(v.id, 'Cadastro cancelado.')} />)
+          )
         ) : visao === 'convites' ? (
           convitesVisiveis.length === 0 ? (
-            <EstadoVazio icone="convite" titulo="Nenhum convite em aberto" texto={podeAdicionar ? 'Use "Adicionar membro" para chamar profissionais e cuidadores.' : undefined} />
+            <EstadoVazio icone="convite" titulo="Nenhum convite enviado em aberto" texto="O convite sai quando o responsável técnico põe uma pessoa cadastrada na equipe de um paciente." />
           ) : (
-            convitesVisiveis.map((v) => (
-              <LinhaDoConvite
-                key={v.id}
-                v={v}
-                podeCancelar={adm}
-                aoCancelar={() =>
-                  void cancelarConvite(v.id).then(
-                    () => {
-                      avisar('Convite cancelado.');
-                      return carregar();
-                    },
-                    (e: unknown) => avisar(e instanceof Error ? e.message : String(e), 'erro')
-                  )
-                }
-              />
-            ))
+            convitesVisiveis.map((v) => <LinhaDoConvite key={v.id} v={v} podeCancelar={adm} aoCancelar={() => cancelar(v.id, 'Convite cancelado.')} />)
           )
         ) : grupos.length === 0 ? (
           <EstadoVazio icone="pessoas" titulo={visao === 'ativos' ? 'Ninguém com esta função' : 'Ninguém desligado'} />
@@ -240,7 +313,8 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
         aoMudar={carregar}
         aoAbrirMembro={(id) => setAberto(id)}
       />
-      <FichaDoMembro clinica={clinica.id} nomeDaClinica={clinica.nome} usuarioId={aberto} adm={adm} aoFechar={() => setAberto(null)} aoMudar={carregar} />
+      <ImportarPlanilha clinica={clinica.id} nomeDaClinica={clinica.nome} aberta={importando} aoFechar={() => setImportando(false)} aoMudar={carregar} />
+      <FichaDoMembro clinica={clinica.id} nomeDaClinica={clinica.nome} usuarioId={aberto} adm={adm} podeMudarContato={adm || clinica.tecnico} aoFechar={() => setAberto(null)} aoMudar={carregar} />
     </Pagina>
   );
 }
