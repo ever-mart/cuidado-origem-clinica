@@ -205,7 +205,7 @@ export function CadastroDeMembro({
   }
 
   const conselhoFinal = escolha !== 'cuidador' && conselho.numero.trim() ? { sigla: conselho.sigla.trim(), uf: conselho.uf.trim(), numero: conselho.numero.trim() } : null;
-  const ocupadoNaClinica = (p: PessoaPeloCpf | null) => !!p && (p.cadastrado || p.conviteAberto) && !(p.existe && p.membro);
+  const ocupadoNaClinica = (p: PessoaPeloCpf | null) => !!p && !(p.existe && p.membro) && (p.cadastrado || p.conviteAberto);
 
   const consultar = () =>
     executar(async () => {
