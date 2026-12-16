@@ -9,7 +9,7 @@ import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
 
 type Falha = { ok: false; erro: string; restantes?: number; liberado_em?: string; motivo?: string; email?: string };
-type Sucesso = { ok: true; sessao?: { access_token: string; refresh_token: string }; resultado?: unknown };
+type Sucesso = { ok: true; sessao?: { access_token: string; refresh_token: string }; resultado?: unknown; [outro: string]: unknown };
 
 /** O servidor pediu o código enviado por e-mail (navegador novo para a conta). */
 export class PrecisaCodigo extends Error {
@@ -86,7 +86,7 @@ function mensagem(f: Falha): string {
   }
 }
 
-async function chamarContas(corpo: Record<string, unknown>, trocas: Partial<Record<string, string>> = {}): Promise<Sucesso> {
+export async function chamarContas(corpo: Record<string, unknown>, trocas: Partial<Record<string, string>> = {}): Promise<Sucesso> {
   let resposta;
   try {
     resposta = await servidor().functions.invoke('contas', { body: corpo });
@@ -175,7 +175,7 @@ function conferirLimite(o: Consulta) {
   throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora}.`);
 }
 
-/** Passo 1 do "Novo paciente": o CPF já usa o Cuidado em Dia? Só volta o primeiro nome com asteriscos. */
+/** Passo 1 do "Novo contrato": o CPF já usa o Cuidado em Dia? Só volta o primeiro nome com asteriscos. */
 export async function verificarCpfDoPaciente(clinica: string, cpf: string): Promise<{ existe: boolean; temContrato: boolean; nome: string | null }> {
   const r = await chamarContas({ acao: 'verificar_paciente_clinica', clinica, cpf });
   const o = (r.resultado ?? {}) as Consulta;
@@ -191,41 +191,9 @@ export async function nomeDaConta(clinica: string, cpf: string): Promise<{ exist
   return { existe: o.existe === true, nome: typeof o.nome === 'string' ? o.nome : null };
 }
 
-export type ResultadoDoCadastro = { tipo: 'novo'; contrato: string } | { tipo: 'pedido'; contrato: string };
-
-/** Pessoa nova: cadastro + contrato + convite do familiar. Pessoa que já usa o app: pedido ao titular. */
-export async function cadastrarPaciente(dados: {
-  clinica: string;
-  cpf: string;
-  nome: string;
-  nascimento: string;
-  familiarCpf: string;
-  familiarNome: string;
-  avisoDias: number;
-}): Promise<ResultadoDoCadastro> {
-  const r = await chamarContas({
-    acao: 'cadastrar_paciente_clinica',
-    clinica: dados.clinica,
-    cpf: dados.cpf,
-    nome: dados.nome,
-    nascimento: dados.nascimento,
-    familiar_cpf: dados.familiarCpf,
-    familiar_nome: dados.familiarNome,
-    aviso: dados.avisoDias,
-  });
-  const o = (r.resultado ?? {}) as { resultado?: string; contrato?: string };
-  return { tipo: o.resultado === 'pedido' ? 'pedido' : 'novo', contrato: o.contrato ?? '' };
-}
-
 /** Trocar o familiar indicado (antes de o contrato começar): o convite anterior deixa de valer. */
 export async function trocarFamiliarIndicado(contrato: string, cpf: string, nome: string): Promise<void> {
   await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome });
-}
-
-/** Convidar outro familiar (só acompanha). Com o contrato, quem convida a família é o administrativo. */
-export async function convidarFamiliar(contrato: string, cpf: string, nome: string): Promise<{ temConta: boolean }> {
-  const r = await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome, indicado: false });
-  return { temConta: (r.resultado as { tem_conta?: boolean } | undefined)?.tem_conta === true };
 }
 
 /**

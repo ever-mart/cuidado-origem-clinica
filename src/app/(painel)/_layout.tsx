@@ -39,6 +39,8 @@ export default function LayoutDoPainel() {
   const itens: ItemDoMenu[] = [{ rotulo: 'Início', icone: 'caixa', href: '/' }];
   // Etapa 5: profissionais veem os pacientes de que são da equipe (cuidadores não usam o painel).
   if (clinica) itens.push({ rotulo: 'Pacientes', icone: 'paciente', href: '/pacientes' });
+  // Contratos: só o administrativo (cria o contrato e cadastra o paciente e a família).
+  if (clinica?.administrativo) itens.push({ rotulo: 'Contratos', icone: 'arquivo', href: '/contratos' as Href });
   if (responsavel) {
     itens.push({ rotulo: 'Mensagens', icone: 'convite', href: '/mensagens' as Href, contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
