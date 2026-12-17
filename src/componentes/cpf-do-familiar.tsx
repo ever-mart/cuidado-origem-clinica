@@ -5,7 +5,7 @@
  * Ao completar um CPF válido, o painel pergunta se ele já tem conta no
  * Cuidado em Dia e mostra só o primeiro nome com asteriscos ("Jorge ****").
  * Com conta, o nome digitado não é usado (vale o da conta) e o campo some.
- * Cada CPF novo conta no limite de 20 consultas por hora (o mesmo do Novo paciente).
+ * Cada CPF novo conta no limite de 20 consultas por hora (o mesmo do Novo contrato).
  */
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';

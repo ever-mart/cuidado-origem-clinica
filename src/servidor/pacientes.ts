@@ -31,6 +31,8 @@ export const DESCRICAO_GESTAO: Record<Gestao, string> = {
 
 export type Paciente = {
   contrato: string;
+  /** Número do contrato na clínica (migração 20270127120000); null num banco sem ela. */
+  numero: number | null;
   estado: EstadoDoContrato;
   /** Banco sem a migração 20270109120000: sempre 'clinica'. */
   gestao: Gestao;
@@ -116,6 +118,7 @@ function pacienteDe(o: Record<string, unknown>): Paciente {
   const f = o.familiar && typeof o.familiar === 'object' ? (o.familiar as Record<string, unknown>) : null;
   return {
     contrato: txt(o.contrato),
+    numero: Number.isInteger(o.numero) ? (o.numero as number) : null,
     estado: (txt(o.estado) || 'aguardando_familiar') as EstadoDoContrato,
     gestao: o.gestao === 'familia' ? 'familia' : 'clinica',
     avisoPrevioDias: Number(o.aviso_previo_dias) || 30,
