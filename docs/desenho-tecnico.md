@@ -417,7 +417,8 @@ própria de guarda, a definir com apoio jurídico (D8).
 | `/entrar` | todos | Login por CPF e senha; escolha da clínica se a pessoa estiver em mais de uma |
 | `/` | membros | Visão geral: pacientes com alertas básicos (medicação atrasada, ocorrência aberta) |
 | `/pacientes` | adm., técnico | Lista de pessoas cuidadas e situação do contrato |
-| `/pacientes/novo` | adm. | Cadastro da pessoa cuidada + contrato + familiar indicado |
+| `/contratos` | adm. | Menu Contratos (16/12/2026): contratos vigentes ou encerrados, com número, paciente, responsável, telefone e status; "Novo contrato" é o único jeito de entrar paciente novo (seção 16) |
+| `/contratos/[id]` | adm. | Um contrato: dados, aviso prévio combinado e as pessoas do contrato |
 | `/pacientes/[id]` | profissional, técnico | Registros, ocorrências, relatórios, plano de cuidados |
 | `/pacientes/[id]/equipe` | técnico | Montar a equipe (profissionais e cuidadores) |
 | `/pacientes/[id]/familia` | adm. | Familiares vinculados e convites |
@@ -671,3 +672,43 @@ especialistas** (fisioterapeuta, fonoaudiólogo, enfermeiro etc.). Migração
 - A pessoa com contrato em andamento não conta nos limites do plano do titular (`pessoas_do_titular`, `trava_equipe`).
 - `organizacao_membros.especialidade`: texto livre do administrativo, mostrado na equipe do paciente.
 
+## 16. Menu Contratos (16/12/2026)
+
+Pedido do Everson: um menu **Contratos** no Clínicas, só do administrativo, que mostra primeiro os contratos vigentes e
+é o único lugar onde entra paciente novo (o botão "Novo paciente" saiu da tela de Pacientes).
+
+### Banco (`cuidado-em-dia`, migração `20270127120000_clinicas_menu_contratos.sql`)
+
+- `contratos.numero`: número sequencial **por clínica**, dado na criação e que nunca muda (gatilhos). Os contratos que já
+  existiam foram numerados pela data de criação. O painel mostra como "Nº 0007".
+- `clinica_contratos(org, encerrados)`: a lista (vigentes = aguardando, ativo e em aviso prévio).
+- `clinica_contrato(contrato)`: um contrato com as **pessoas do contrato**: a família do paciente no app e os convites da
+  família em aberto. São as mesmas pessoas da aba Família do paciente, então quem é adicionado lá aparece aqui.
+- `clinica_criar_contrato(...)`: paciente, gestão, familiar indicado, até 10 outros familiares e aviso prévio, tudo numa
+  transação. Se a pessoa já usa o app, vira pedido ao titular, sem familiares.
+- `clinica_contrato_aceita_familiar(contrato)`: confere se o administrativo pode adicionar familiar ao contrato.
+- Telefone do responsável: só aparece o de quem já aceitou ser o familiar indicado ou o de quem teve a conta criada pela
+  própria clínica (auditoria `clinica_conta_criada`).
+- Todas conferem que quem chama é o administrativo da clínica.
+
+### Função `contas`
+
+- `criar_contrato_clinica`: cria as contas dos familiares sem conta (nome, CPF, e-mail, celular, endereço opcional e senha
+  inicial, com `senha_inicial` para forçar a troca no 1º acesso), chama `clinica_criar_contrato` e guarda os CPFs dos
+  convites cifrados. Se algo falhar, apaga as contas que acabou de criar. A senha não volta na resposta e não é guardada.
+- `adicionar_familiar_clinica`: o mesmo para um familiar a mais, pela página do contrato ou pela aba Família do paciente.
+
+### Painel
+
+- `/contratos` e `/contratos/[id]`; gaveta "Novo contrato" (`componentes/contratos/novo-contrato.tsx`).
+- A senha inicial aparece **uma vez**, na tela, com "Copiar os dados de acesso". Não vai por e-mail.
+- O familiar indicado continua precisando aceitar o convite no app: o contrato começa no aceite, como antes.
+- O aviso prévio é combinado no contrato e aparece na página do contrato; a aba Contrato do paciente mostra o número do
+  contrato no lugar do aviso prévio, com o botão "Abrir o contrato".
+
+### Ordem para publicar
+
+1. Migração do RT na equipe (`20270123120000`, ainda não está em produção).
+2. Migração `20270127120000_clinicas_menu_contratos.sql`.
+3. Função `contas`.
+4. Painel.

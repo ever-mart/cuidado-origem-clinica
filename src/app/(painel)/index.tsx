@@ -260,7 +260,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
                 <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />
                 {dados ? <Validacao clinica={clinica} dados={dados} /> : null}
                 <Cartao titulo="Atalhos" gap={esp[2]}>
-                  {clinica.administrativo ? <Botao titulo="Novo paciente" icone="paciente" variante="secundario" largo onPress={() => router.navigate('/pacientes')} /> : null}
+                  {clinica.administrativo ? <Botao titulo="Novo contrato" icone="arquivo" variante="secundario" largo onPress={() => router.navigate('/contratos')} /> : null}
                   {clinica.administrativo ? <Botao titulo="Convidar para a equipe" icone="mais" variante="secundario" largo onPress={() => router.navigate('/equipe')} /> : null}
                   <Botao titulo="Enviar documento" icone="enviar" variante="secundario" largo onPress={() => router.navigate('/clinica')} />
                 </Cartao>

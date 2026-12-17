@@ -11,8 +11,10 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { AbaChat } from '@/componentes/paciente/aba-chat';
+import { ConviteDaFamiliaEmAberto } from '@/componentes/paciente/convite-do-familiar';
 import { AbaContatos } from '@/componentes/paciente/aba-contatos';
 import { AbaEquipe } from '@/componentes/paciente/aba-equipe';
 import { AbaEstoque } from '@/componentes/paciente/aba-estoque';
@@ -32,7 +34,8 @@ import { Icone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
-import { convidarFamiliar, trocarFamiliarIndicado } from '@/servidor/contas';
+import { trocarFamiliarIndicado } from '@/servidor/contas';
+import { numeroDoContrato } from '@/servidor/contratos';
 import {
   cancelarContrato,
   definirGestao,
@@ -163,7 +166,7 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
 
   const recusado = pedidoRecusado(p);
   const texto = recusado
-    ? `O titular recusou o pedido de contrato em ${data(p.fimEm)}. Nada mudou para a família. Para tentar de novo, use "Novo paciente" com o mesmo CPF.`
+    ? `O titular recusou o pedido de contrato em ${data(p.fimEm)}. Nada mudou para a família. Para tentar de novo, use "Novo contrato" no menu Contratos com o mesmo CPF.`
     : p.estado === 'aguardando_titular'
       ? 'Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.'
       : p.estado === 'aguardando_familiar' && familiarComProblema
@@ -202,7 +205,7 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
             <Texto>{texto}</Texto>
             {familiarComProblema ? <Faixa tom="atencao" texto="O familiar indicado não aceitou a tempo. Reenvie o convite ou indique outra pessoa." /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
-              <Dado rotulo="Aviso prévio" valor={`${p.avisoPrevioDias} dias`} />
+              <Dado rotulo="Contrato" valor={numeroDoContrato(p.numero)} />
               <Dado rotulo="Familiar indicado" valor={p.familiar?.nome ?? (p.estado === 'aguardando_titular' ? 'o titular, se aprovar' : '—')} />
               <Dado rotulo="Início" valor={data(p.inicioEm)} />
               <Dado
@@ -221,6 +224,17 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
               />
             </View>
           </Cartao>
+          {adm ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Botao
+                titulo="Abrir o contrato"
+                icone="arquivo"
+                variante="secundario"
+                pequeno
+                onPress={() => router.push({ pathname: '/contratos/[contrato]', params: { contrato: p.contrato } })}
+              />
+            </View>
+          ) : null}
           {!pedidoRecusado(p) ? <GestaoDoContrato p={p} podeMudar={adm && aguardando} aoMudar={aoMudar} /> : null}
           {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? <AndamentoDaRescisao p={p} /> : null}
           {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? null : (
@@ -334,10 +348,24 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
   );
 }
 
-function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinica: string; adm: boolean; aoMudar: () => Promise<void> }) {
+function AbaFamilia({
+  p,
+  clinica,
+  nomeDaClinica,
+  adm,
+  aoMudar,
+}: {
+  p: PacienteDetalhado;
+  clinica: string;
+  nomeDaClinica: string;
+  adm: boolean;
+  aoMudar: () => Promise<void>;
+}) {
   const c = useCores();
   const avisar = useAvisos();
   const [convidando, setConvidando] = useState(false);
+  // Convite em aberto que o administrativo abriu para ver, editar o CPF e reenviar.
+  const [conviteAberto, setConviteAberto] = useState<string | null>(null);
   if (!adm || p.familia === null) {
     return (
       <Cartao>
@@ -351,18 +379,16 @@ function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinic
       principal={
         <Cartao
           titulo="Família"
-          acao={podeConvidar && !convidando ? <Botao titulo="Convidar familiar" icone="mais" variante="secundario" pequeno onPress={() => setConvidando(true)} /> : null}>
+          acao={podeConvidar && !convidando ? <Botao titulo="Adicionar familiar" icone="mais" variante="secundario" pequeno onPress={() => setConvidando(true)} /> : null}>
           {convidando ? (
-            <ConvitePorCpf
+            <AdicionarFamiliar
               clinica={clinica}
-              titulo="Convidar familiar (só acompanha)"
-              botao="Enviar o convite"
-              aoCancelar={() => setConvidando(false)}
-              aoEnviar={async (cpf, nome) => {
-                const r = await convidarFamiliar(p.contrato, cpf, nome);
-                setConvidando(false);
-                avisar(r.temConta ? 'Convite enviado. A pessoa aceita no app.' : 'Convite enviado. A pessoa cria a conta no Cuidado em Dia com este CPF e aceita.');
-                await aoMudar();
+              nomeDaClinica={nomeDaClinica}
+              contrato={p.contrato}
+              aoTerminar={() => setConvidando(false)}
+              aoAdicionar={(criada) => {
+                avisar(criada ? 'Conta criada e convite enviado. A pessoa também aparece no contrato.' : 'Convite enviado. A pessoa aceita no app e também aparece no contrato.');
+                void aoMudar();
               }}
             />
           ) : null}
@@ -381,15 +407,18 @@ function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinic
           ))}
           {p.convites.length > 0 ? <Titulo nivel={3}>Convites em aberto</Titulo> : null}
           {p.convites.map((v) => (
-            <View key={v.id} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
-              <Icone nome="convite" cor={c.info} />
-              <View style={{ flex: 1 }}>
-                <Texto peso="forte">{v.rotulo}</Texto>
-                <Texto suave pequeno>
-                  {v.indicado ? 'Familiar indicado' : 'Familiar'} · vale até {data(v.expiraEm)}
-                </Texto>
-              </View>
-            </View>
+            <ConviteDaFamiliaEmAberto
+              key={v.id}
+              v={v}
+              clinica={clinica}
+              aberto={conviteAberto === v.id}
+              aoAbrir={() => setConviteAberto(v.id)}
+              aoFechar={() => setConviteAberto(null)}
+              aoReenviar={async () => {
+                setConviteAberto(null);
+                await aoMudar();
+              }}
+            />
           ))}
         </Cartao>
       }
@@ -397,7 +426,7 @@ function AbaFamilia({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinic
         <Cartao titulo="Como a família participa" gap={esp[2]}>
           {[
             'Acompanha tudo pelo app Cuidado em Dia.',
-            'Convites por CPF; quem não tem conta cria no primeiro acesso.',
+            'Convites por CPF; quem não tem conta ganha a conta com a senha inicial, criada aqui.',
             'Com o contrato, a família só acompanha: os cuidados ficam com a clínica.',
             'O familiar indicado assume o paciente se o contrato acabar.',
           ].map((t) => (
@@ -524,7 +553,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       ) : abaAtual === 'estoque' ? (
         <AbaEstoque p={p} aoAtualizar={setAbaixo} />
       ) : abaAtual === 'familia' ? (
-        <AbaFamilia p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
+        <AbaFamilia p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} adm={adm} aoMudar={carregar} />
       ) : (
         <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
       )}

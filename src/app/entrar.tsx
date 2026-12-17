@@ -1,48 +1,30 @@
 /**
  * entrar.tsx — login por CPF e senha (a mesma conta do app Cuidado em Dia).
  * Navegador novo para a conta: o servidor manda um código por e-mail, que a
- * pessoa digita aqui. Criar conta e trocar a senha: pelo app.
- * No computador, a marca fica à esquerda e o formulário à direita.
+ * pessoa digita aqui. O tamanho do código vem da configuração do Supabase
+ * (Authentication > Email > Email OTP Length: 6 a 10), por isso o campo aceita
+ * de 6 a 10 dígitos. Trocar a senha: pelo app. Sem o botão "Criar conta"
+ * (16/12/2026): a conta chega pronta, com senha inicial, criada pela Nexxiva
+ * (técnico e administrativo, no Console) ou pela clínica (equipe).
  */
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Linking, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 
+import { TelaDeAcesso } from '@/componentes/tela-de-acesso';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
-import { LogoHorizontal } from '@/componentes/ui/marca';
 import { Texto, Titulo } from '@/componentes/ui/texto';
-import { entrar, PrecisaCodigo } from '@/servidor/contas';
+import { entrar, MSG_SEM_ACESSO_PAINEL, PrecisaCodigo } from '@/servidor/contas';
 import { useSessao } from '@/sessao/sessao';
-import { useCores, useTema } from '@/tema/tema';
-import { esp, fonte, quebra, raio } from '@/tema/tokens';
+import { useCores } from '@/tema/tema';
+import { esp, fonte } from '@/tema/tokens';
 
 const APP_WEB = 'https://nexxiva.com.br/aplicativos/web/cuidado-em-dia';
-const LOGO_NEXXIVA = require('../../assets/marca/nexxiva-logo.png');
-
-function PainelDaMarca() {
-  const c = useCores();
-  return (
-    <View
-      style={{ flex: 1, padding: esp[6] + 16, justifyContent: 'space-between', backgroundColor: c.lateral, backgroundImage: `radial-gradient(circle at 20% 15%, ${c.destaque}55, transparent 45%), radial-gradient(circle at 85% 80%, ${c.marca2}55, transparent 45%)` } as object}>
-      <LogoHorizontal negativo largura={300} />
-      <View style={{ gap: esp[4], maxWidth: 460 }}>
-        <Text style={{ color: '#FFFFFF', fontFamily: fonte.titulo, fontSize: 34, lineHeight: 42 }}>A rotina de cuidado dos seus pacientes, num só lugar.</Text>
-        <Text style={{ color: c.lateralTexto, fontFamily: fonte.texto, fontSize: 16, lineHeight: 24 }}>
-          Equipe, plano de cuidados e registros do dia a dia, com rastreabilidade e a família acompanhando pelo Cuidado em Dia.
-        </Text>
-      </View>
-      {/* Logo oficial da Nexxiva, com fundo transparente (feito para fundo escuro). Proporção 1200 × 405; a margem negativa compensa o respiro da imagem. */}
-      <Image source={LOGO_NEXXIVA} accessibilityLabel="Nexxiva — Conecta, Inova, Transforma" style={{ width: 240, height: 81, marginLeft: -13 }} resizeMode="contain" />
-    </View>
-  );
-}
 
 export default function TelaDeEntrada() {
   const c = useCores();
-  const { escuro } = useTema();
-  const { width } = useWindowDimensions();
   const { sessao, aviso } = useSessao();
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
@@ -53,7 +35,7 @@ export default function TelaDeEntrada() {
 
   if (sessao) return <Redirect href="/" />;
 
-  const pronto = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || codigo.length === 6);
+  const pronto = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || (codigo.length >= 6 && codigo.length <= 10));
 
   async function enviar() {
     if (!pronto) return;
@@ -80,17 +62,17 @@ export default function TelaDeEntrada() {
         <Titulo>Entrar no painel</Titulo>
         <Texto suave>Use o CPF e a senha da sua conta do Cuidado em Dia.</Texto>
       </View>
-      {aviso ? <Faixa tom="atencao" texto={aviso} /> : null}
+      {aviso && aviso !== erro ? <Faixa tom="atencao" texto={aviso} /> : null}
       <View style={{ gap: esp[4] }}>
         <Campo rotulo="CPF" mascara="cpf" placeholder="000.000.000-00" value={cpf} onChangeText={setCpf} autoComplete="username" editable={pedeCodigo === null} />
         <Campo rotulo="Senha" value={senha} onChangeText={setSenha} secureTextEntry autoComplete="current-password" editable={pedeCodigo === null} onSubmitEditing={() => void enviar()} />
         {pedeCodigo !== null ? (
           <>
             <Faixa tom="info" texto={pedeCodigo} />
-            <Campo rotulo="Código do e-mail" mascara="numero" placeholder="6 dígitos" maxLength={6} value={codigo} onChangeText={setCodigo} autoComplete="one-time-code" onSubmitEditing={() => void enviar()} />
+            <Campo rotulo="Código do e-mail" mascara="numero" placeholder="Código que chegou por e-mail" maxLength={10} value={codigo} onChangeText={setCodigo} autoComplete="one-time-code" onSubmitEditing={() => void enviar()} />
           </>
         ) : null}
-        {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+        {erro ? <Faixa tom={erro === MSG_SEM_ACESSO_PAINEL ? 'atencao' : 'perigo'} texto={erro} /> : null}
         <Botao titulo="Entrar" largo ocupado={ocupado} desabilitado={!pronto} onPress={() => void enviar()} />
         {pedeCodigo !== null ? (
           <Botao
@@ -104,31 +86,17 @@ export default function TelaDeEntrada() {
           />
         ) : null}
       </View>
-      <View style={{ gap: esp[1], borderTopWidth: 1, borderTopColor: c.borda, paddingTop: esp[4] }}>
-        <Texto suave>Ainda não tem conta, ou esqueceu a senha? Use o Cuidado em Dia (no celular ou na web) e depois volte aqui.</Texto>
-        <Text accessibilityRole="link" onPress={() => void Linking.openURL(APP_WEB)} style={{ color: c.destaque, fontFamily: fonte.textoForte, fontSize: 14 }}>
-          Abrir o Cuidado em Dia na web
-        </Text>
+      <View style={{ gap: esp[3], borderTopWidth: 1, borderTopColor: c.borda, paddingTop: esp[4] }}>
+        <Texto suave>Ainda não tem acesso? A clínica (ou a Nexxiva, para os responsáveis) cria a sua conta e passa a senha inicial.</Texto>
+        <View style={{ gap: esp[1] }}>
+          <Texto suave>Esqueceu a senha? Troque pelo Cuidado em Dia (no celular ou na web) e depois volte aqui.</Texto>
+          <Text accessibilityRole="link" onPress={() => void Linking.openURL(APP_WEB)} style={{ color: c.destaque, fontFamily: fonte.textoForte, fontSize: 14 }}>
+            Abrir o Cuidado em Dia na web
+          </Text>
+        </View>
       </View>
     </View>
   );
 
-  if (width < quebra.tablet) {
-    return (
-      <ScrollView style={{ flex: 1, backgroundColor: c.fundo }} contentContainerStyle={{ padding: esp[5], alignItems: 'center', paddingTop: esp[6] + 16 }} keyboardShouldPersistTaps="handled">
-        <View style={{ width: '100%', maxWidth: 400, gap: esp[5], alignItems: 'center' }}>
-          <LogoHorizontal largura={240} negativo={escuro} />
-          <View style={{ width: '100%', backgroundColor: c.superficie, borderRadius: raio.g, borderWidth: 1, borderColor: c.borda, padding: esp[5] }}>{formulario}</View>
-        </View>
-      </ScrollView>
-    );
-  }
-  return (
-    <View style={{ flex: 1, flexDirection: 'row' }}>
-      <PainelDaMarca />
-      <ScrollView style={{ flex: 1, backgroundColor: c.fundo }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: esp[6] }} keyboardShouldPersistTaps="handled">
-        {formulario}
-      </ScrollView>
-    </View>
-  );
+  return <TelaDeAcesso>{formulario}</TelaDeAcesso>;
 }

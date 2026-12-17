@@ -31,6 +31,8 @@ export const DESCRICAO_GESTAO: Record<Gestao, string> = {
 
 export type Paciente = {
   contrato: string;
+  /** Número do contrato na clínica (migração 20270127120000); null num banco sem ela. */
+  numero: number | null;
   estado: EstadoDoContrato;
   /** Banco sem a migração 20270109120000: sempre 'clinica'. */
   gestao: Gestao;
@@ -116,6 +118,7 @@ function pacienteDe(o: Record<string, unknown>): Paciente {
   const f = o.familiar && typeof o.familiar === 'object' ? (o.familiar as Record<string, unknown>) : null;
   return {
     contrato: txt(o.contrato),
+    numero: Number.isInteger(o.numero) ? (o.numero as number) : null,
     estado: (txt(o.estado) || 'aguardando_familiar') as EstadoDoContrato,
     gestao: o.gestao === 'familia' ? 'familia' : 'clinica',
     avisoPrevioDias: Number(o.aviso_previo_dias) || 30,
@@ -182,6 +185,31 @@ export async function verPaciente(contrato: string): Promise<PacienteDetalhado> 
       ? objetos(o.familia).map((m) => ({ usuarioId: txt(m.usuario_id), nome: txt(m.nome) || '(sem nome)', papel: txt(m.papel), indicado: m.indicado === true }))
       : null,
     convites: objetos(o.convites).map((c) => ({ id: txt(c.id), rotulo: txt(c.rotulo), papel: txt(c.papel), expiraEm: txt(c.expira_em), indicado: c.indicado === true })),
+  };
+}
+
+/** Convite em aberto da família, aberto pelo administrativo (migração 20270122120000). */
+export type ConviteDaFamiliaAberto = {
+  id: string;
+  rotulo: string;
+  indicado: boolean;
+  criadoEm: string;
+  expiraEm: string;
+  /** Só dígitos. null: convite feito antes de o painel guardar o CPF (é preciso digitar de novo). */
+  cpf: string | null;
+  nome: string | null;
+};
+
+export async function verConviteDoFamiliar(convite: string): Promise<ConviteDaFamiliaAberto> {
+  const o = await chamar<Record<string, unknown>>('clinica_ver_convite_familiar', { p_convite: convite });
+  return {
+    id: txt(o.id),
+    rotulo: txt(o.rotulo),
+    indicado: o.indicado === true,
+    criadoEm: txt(o.criado_em),
+    expiraEm: txt(o.expira_em),
+    cpf: txtOuNulo(o.cpf),
+    nome: txtOuNulo(o.nome),
   };
 }
 

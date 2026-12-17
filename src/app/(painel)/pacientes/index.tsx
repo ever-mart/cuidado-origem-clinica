@@ -1,16 +1,15 @@
 /**
  * pacientes/index.tsx — pacientes da clínica (técnico e administrativo).
  * Filtros por situação do contrato (inclusive os convites não aceitos), busca
- * pelo nome e tabela; tocar num paciente abre a página dele. Só o
- * administrativo cadastra ("Novo paciente"). O filtro pode vir no endereço
+ * pelo nome e tabela; tocar num paciente abre a página dele. Paciente novo
+ * entra só pelo menu Contratos ("Novo contrato", do administrativo). O filtro pode vir no endereço
  * (/pacientes?filtro=ativos, usado pelos cartões do Início).
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { NovoPaciente } from '@/componentes/novo-paciente';
-import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
@@ -94,13 +93,11 @@ function NomeComAvatar({ p, abaixo }: { p: Paciente; abaixo: number }) {
 }
 
 function Pacientes({ clinica }: { clinica: MinhaClinica }) {
-  const avisar = useAvisos();
   const [lista, setLista] = useState<Paciente[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const pedido = useLocalSearchParams<{ filtro?: string }>().filtro;
   const [filtro, setFiltro] = useState<Filtro>(FILTROS.includes(pedido as Filtro) ? (pedido as Filtro) : 'todos');
   const [busca, setBusca] = useState('');
-  const [novo, setNovo] = useState(false);
   // Estoque de medicamentos no mínimo, por paciente (só de quem vê os registros; calculado aos poucos).
   const [abaixo, setAbaixo] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -132,15 +129,12 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
   const termo = busca.trim().toLowerCase();
   const visiveis = todos.filter((p) => passa(p, filtro) && (!termo || nomeDoPaciente(p).toLowerCase().includes(termo)));
   const conta = (f: Filtro) => todos.filter((p) => passa(p, f)).length;
-  const podeCadastrar = clinica.administrativo && clinica.situacao === 'ativa' && clinica.cobranca !== 'somente_leitura';
 
   return (
     <Pagina
       titulo="Pacientes"
       subtitulo="Pessoas cuidadas com contrato com a clínica e os convites ainda não aceitos."
-      acoes={podeCadastrar ? <Botao titulo="Novo paciente" icone="mais" onPress={() => setNovo(true)} /> : null}>
-      {clinica.administrativo && clinica.situacao !== 'ativa' ? <Faixa tom="info" texto="O cadastro de pacientes fica liberado quando a Nexxiva ativar a clínica." /> : null}
-      {clinica.cobranca === 'somente_leitura' ? <Faixa tom="perigo" texto="Acesso somente leitura por pagamento em atraso: novos pacientes estão bloqueados." /> : null}
+      acoes={clinica.administrativo ? <Botao titulo="Ver os contratos" icone="arquivo" variante="secundario" onPress={() => router.push('/contratos')} /> : null}>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       <Cartao semRespiro gap={0}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3], alignItems: 'center', justifyContent: 'space-between', padding: esp[4], paddingHorizontal: esp[5] }}>
@@ -168,8 +162,14 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
           <EstadoVazio
             icone="pessoas"
             titulo={todos.length === 0 ? 'Nenhum paciente ainda' : 'Nada encontrado'}
-            texto={todos.length === 0 ? (podeCadastrar ? 'Use "Novo paciente" para cadastrar o primeiro.' : 'Os pacientes cadastrados pelo administrativo aparecem aqui.') : undefined}
-            acao={todos.length === 0 && podeCadastrar ? <Botao titulo="Novo paciente" icone="mais" onPress={() => setNovo(true)} /> : undefined}
+            texto={
+              todos.length === 0
+                ? clinica.administrativo
+                  ? 'Paciente novo entra por um contrato: use "Novo contrato" no menu Contratos.'
+                  : 'Os pacientes entram pelos contratos do administrativo e aparecem aqui.'
+                : undefined
+            }
+            acao={todos.length === 0 && clinica.administrativo ? <Botao titulo="Ir para Contratos" icone="arquivo" onPress={() => router.push('/contratos')} /> : undefined}
           />
         ) : (
           <Tabela
@@ -204,15 +204,6 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
         )}
       </Cartao>
 
-      <NovoPaciente
-        clinica={clinica.id}
-        aberta={novo}
-        aoFechar={() => setNovo(false)}
-        aoCadastrar={(r) => {
-          avisar(r.tipo === 'pedido' ? 'Pedido enviado ao titular. Ele aprova no app.' : 'Paciente cadastrado. O convite foi enviado ao familiar indicado.');
-          void carregar();
-        }}
-      />
     </Pagina>
   );
 }

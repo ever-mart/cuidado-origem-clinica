@@ -67,7 +67,31 @@ export type Membro = {
   desligadoEm: string | null;
 };
 
-export type ConviteDaClinica = { id: string; rotulo: string; funcoes: string[]; vinculoTrabalho: string | null; criadoEm: string; expiraEm: string };
+/** Convite enviado, em aberto. pacientes = para quantos pacientes o convite foi enviado (migração 20270126120000). */
+export type ConviteDaClinica = {
+  id: string;
+  rotulo: string;
+  funcoes: string[];
+  vinculoTrabalho: string | null;
+  criadoEm: string;
+  expiraEm: string;
+  pacientes: number;
+};
+
+/**
+ * Cadastrado na equipe, ainda sem convite (migração 20270126120000): o convite
+ * sai quando o responsável técnico põe a pessoa num paciente. contaDaClinica =
+ * a conta foi criada pela clínica (nome completo); senão, nome mascarado.
+ */
+export type CadastroNaEquipe = {
+  id: string;
+  nome: string;
+  funcoes: string[];
+  vinculoTrabalho: string | null;
+  conselho: Conselho | null;
+  criadoEm: string;
+  contaDaClinica: boolean;
+};
 
 /** Convite que recebi (para o meu CPF). */
 export type MeuConvite = { id: string; clinica: string; funcoes: string[]; vinculoTrabalho: string | null; expiraEm: string };
@@ -169,7 +193,7 @@ export async function enviarDocumento(org: string, tipo: TipoDocumento, arquivo:
   await chamar('registrar_documento_clinica', { p_org: org, p_tipo: tipo, p_arquivo: caminho, p_valido_ate: validoAte });
 }
 
-export async function equipeDaClinica(org: string): Promise<{ membros: Membro[]; convites: ConviteDaClinica[] }> {
+export async function equipeDaClinica(org: string): Promise<{ membros: Membro[]; convites: ConviteDaClinica[]; cadastros: CadastroNaEquipe[] }> {
   const o = await chamar<Record<string, unknown>>('membros_da_clinica', { p_org: org });
   return {
     membros: objetos(o.membros).map((m) => ({
@@ -191,6 +215,16 @@ export async function equipeDaClinica(org: string): Promise<{ membros: Membro[];
       vinculoTrabalho: txtOuNulo(c.vinculo_trabalho),
       criadoEm: txt(c.criado_em),
       expiraEm: txt(c.expira_em),
+      pacientes: Number(c.pacientes) || 0,
+    })),
+    cadastros: objetos(o.cadastros).map((c) => ({
+      id: txt(c.id),
+      nome: txt(c.nome),
+      funcoes: lista(c.funcoes),
+      vinculoTrabalho: txtOuNulo(c.vinculo_trabalho),
+      conselho: conselhoDe(c.conselho),
+      criadoEm: txt(c.criado_em),
+      contaDaClinica: c.conta_da_clinica === true,
     })),
   };
 }
@@ -269,6 +303,11 @@ export type DadosDoMembro = Membro & {
   email: string | null;
   cpf: string | null;
   celular: string | null;
+  /** Telefone e endereço da conta (migração 20270126120000). */
+  telefone: Telefone | null;
+  endereco: Endereco | null;
+  /** A conta foi criada pela clínica ou pelo Console para ela: a clínica pode mudar telefone e endereço. */
+  contaDaClinica: boolean;
   pacientes: number;
   /** Bloqueado por 5 tentativas erradas (até liberadoEm) ou ainda com a senha inicial (sem o 1º acesso). */
   acesso: { bloqueado: boolean; liberadoEm: string | null; senhaInicial: boolean };
@@ -292,6 +331,9 @@ export async function dadosDoMembro(org: string, usuario: string): Promise<Dados
     email: txtOuNulo(m.email),
     cpf: txtOuNulo(m.cpf),
     celular: numero.length >= 10 ? `(${numero.slice(0, 2)}) ${numero.slice(2, numero.length - 4)}-${numero.slice(-4)}` : numero || null,
+    telefone: lerTelefone(m.telefone),
+    endereco: lerEndereco(m.endereco),
+    contaDaClinica: m.conta_da_clinica === true,
     pacientes: Number(m.pacientes) || 0,
     acesso: (() => {
       const a = m.acesso && typeof m.acesso === 'object' ? (m.acesso as Record<string, unknown>) : {};
@@ -314,4 +356,13 @@ export async function mudarMembro(
     p_vinculo_trabalho: dados.vinculo,
     p_conselho: dados.conselho,
   });
+}
+
+/**
+ * Telefone e endereço de quem a clínica (ou o Console) cadastrou: técnico e
+ * administrativo mudam aqui (migração 20270126120000). Quem criou a própria
+ * conta muda pelo app.
+ */
+export async function mudarContatoDoMembro(org: string, usuario: string, telefone: Telefone, endereco: Endereco): Promise<void> {
+  await chamar('clinica_mudar_contato_membro', { p_org: org, p_usuario: usuario, p_telefone: telefone, p_endereco: endereco });
 }
