@@ -1,14 +1,16 @@
 /**
- * cadastro-de-membro.tsx — Equipe → "Adicionar membro" (pedido de 09/12/2026).
+ * cadastro-de-membro.tsx — Equipe → "Adicionar membro" (pedidos de 09/12 e
+ * 16/12/2026). Agora é só cadastro: o convite sai quando o responsável técnico
+ * põe a pessoa na equipe de um paciente (Pacientes → Equipe).
  *
  * Começa pelo CPF:
  *  - já é da clínica → mostra quem é e abre o cadastro dela;
+ *  - já cadastrado aguardando paciente, ou com convite em aberto → avisa;
  *  - já tem conta no Cuidado em Dia → mostra o primeiro nome e o e-mail
- *    mascarados (os dados pessoais são da pessoa) → função → envia o convite;
- *  - não tem conta → o administrativo preenche os dados e a senha inicial →
- *    a conta é criada e o convite enviado → tela com os dados de acesso para
- *    mandar por e-mail (link, CPF e senha inicial). A pessoa entra no painel,
- *    troca a senha (obrigatório) e aceita o convite.
+ *    mascarados (os dados pessoais e a senha são da pessoa) → função → cadastra;
+ *  - não tem conta → o administrativo preenche todos os dados e a senha
+ *    inicial → a conta é criada e a pessoa fica cadastrada na equipe → tela
+ *    com os dados de acesso. A pessoa troca a senha no 1º acesso.
  */
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -22,19 +24,14 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Icone } from '@/componentes/ui/icone';
 import { Texto, Titulo } from '@/componentes/ui/texto';
-import {
-  cadastrarMembro,
-  convidarParaClinica,
-  gerarSenhaInicial,
-  pessoaNaClinica,
-  type FuncaoNaClinica,
-  type PessoaPeloCpf,
-} from '@/servidor/contas';
+import { CamposEndereco } from '@/componentes/paciente/aba-contatos';
+import type { Endereco } from '@/regras/campos/mascaras';
+import { cadastrarNaEquipe, gerarSenhaInicial, pessoaNaClinica, type FuncaoNaClinica, type PessoaPeloCpf } from '@/servidor/contas';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Escolha = 'cuidador' | 'profissional' | 'ambos';
-const FUNCOES: Record<Escolha, FuncaoNaClinica[]> = { profissional: ['profissional'], cuidador: ['cuidador'], ambos: ['profissional', 'cuidador'] };
+export type Escolha = 'cuidador' | 'profissional' | 'ambos';
+export const FUNCOES: Record<Escolha, FuncaoNaClinica[]> = { profissional: ['profissional'], cuidador: ['cuidador'], ambos: ['profissional', 'cuidador'] };
 
 /** Função, vínculo e conselho (iguais no convite, no cadastro novo e na ficha do membro). */
 export function CamposDaFuncao(props: {
@@ -104,7 +101,7 @@ Usuário: ${usuario}
 Senha inicial: ${senha}
 
 ` +
-    `No primeiro acesso, o painel pede uma senha nova e mostra o convite da clínica, se houver. A mesma senha vale no app Cuidado em Dia.`;
+    `No primeiro acesso, o painel e o app pedem uma senha nova. O convite da clínica chega quando você entrar na equipe de um paciente.`;
   const mailto = `mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Seu acesso ao Cuidado Origem - ${nomeDaClinica}`)}&body=${encodeURIComponent(texto)}`;
   return (
     <>
@@ -143,7 +140,12 @@ Senha inicial: ${senha}
 
 export const escolhaDe = (m: { profissional: boolean; cuidador: boolean }): Escolha => (m.profissional && m.cuidador ? 'ambos' : m.profissional ? 'profissional' : 'cuidador');
 
-type Passo = 'cpf' | 'convite' | 'novo' | 'pronto';
+export const ENDERECO_VAZIO: Endereco = { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' };
+
+/** Endereço preenchido o bastante para guardar (rua ou cidade); senão, nenhum. */
+export const enderecoOuNulo = (e: Endereco): Endereco | null => (e.rua.trim() || e.cidade.trim() ? e : null);
+
+type Passo = 'cpf' | 'conta' | 'novo' | 'pronto';
 
 export function CadastroDeMembro({
   clinica,
@@ -168,6 +170,7 @@ export function CadastroDeMembro({
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [celular, setCelular] = useState('');
+  const [endereco, setEndereco] = useState<Endereco>(ENDERECO_VAZIO);
   const [senha, setSenha] = useState(gerarSenhaInicial);
   const [escolha, setEscolha] = useState<Escolha>('cuidador');
   const [vinculo, setVinculo] = useState<'clt' | 'pj'>('clt');
@@ -182,6 +185,7 @@ export function CadastroDeMembro({
     setNome('');
     setEmail('');
     setCelular('');
+    setEndereco(ENDERECO_VAZIO);
     setSenha(gerarSenhaInicial());
     setEscolha('cuidador');
     setErro(null);
@@ -201,25 +205,30 @@ export function CadastroDeMembro({
   }
 
   const conselhoFinal = escolha !== 'cuidador' && conselho.numero.trim() ? { sigla: conselho.sigla.trim(), uf: conselho.uf.trim(), numero: conselho.numero.trim() } : null;
+  const ocupadoNaClinica = (p: PessoaPeloCpf | null) => !!p && !(p.existe && p.membro) && (p.cadastrado || p.conviteAberto);
 
   const consultar = () =>
     executar(async () => {
       const r = await pessoaNaClinica(clinica, cpf);
       setPessoa(r);
-      setPasso(r.existe ? (r.membro ? 'cpf' : 'convite') : 'novo');
+      setPasso(r.existe && r.membro ? 'cpf' : ocupadoNaClinica(r) ? 'cpf' : r.existe ? 'conta' : 'novo');
     });
 
-  const convidar = () =>
+  const comConta = () =>
     executar(async () => {
-      await convidarParaClinica({ clinica, cpf, nome: '', funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
-      avisar('Convite enviado. A pessoa aceita no painel (Convites recebidos), com o login que ela já tem.');
+      await cadastrarNaEquipe(clinica, { cpf, nome: '', email: '', celular: '', endereco: null, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal }, '');
+      avisar('Cadastrado na equipe. O convite sai quando o responsável técnico puser a pessoa na equipe de um paciente.');
       await aoMudar();
       fechar();
     });
 
   const cadastrar = () =>
     executar(async () => {
-      await cadastrarMembro({ clinica, cpf, nome: nome.trim(), email: email.trim(), celular, senha, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
+      await cadastrarNaEquipe(
+        clinica,
+        { cpf, nome: nome.trim(), email: email.trim(), celular, endereco: enderecoOuNulo(endereco), funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal },
+        senha
+      );
       await aoMudar();
       setPasso('pronto');
     });
@@ -238,10 +247,10 @@ export function CadastroDeMembro({
     ) : (
       <>
         <Botao titulo="Voltar" variante="secundario" onPress={() => setPasso('cpf')} />
-        {passo === 'convite' ? (
-          <Botao titulo="Enviar o convite" icone="convite" ocupado={ocupado} onPress={() => void convidar()} />
+        {passo === 'conta' ? (
+          <Botao titulo="Cadastrar na equipe" icone="ok" ocupado={ocupado} onPress={() => void comConta()} />
         ) : (
-          <Botao titulo="Cadastrar e convidar" icone="convite" ocupado={ocupado} desabilitado={!prontoNovo} onPress={() => void cadastrar()} />
+          <Botao titulo="Cadastrar" icone="ok" ocupado={ocupado} desabilitado={!prontoNovo} onPress={() => void cadastrar()} />
         )}
       </>
     );
@@ -276,11 +285,15 @@ export function CadastroDeMembro({
                 }}
               />
             </Faixa>
+          ) : pessoa && pessoa.cadastrado ? (
+            <Faixa tom="info" texto="Este CPF já está cadastrado na equipe, aguardando paciente. Veja em Equipe → Cadastrados." />
+          ) : pessoa && pessoa.conviteAberto ? (
+            <Faixa tom="info" texto="Este CPF já tem um convite da clínica em aberto. Veja em Equipe → Convites enviados." />
           ) : null}
         </>
       ) : null}
 
-      {passo === 'convite' && pessoa?.existe && !pessoa.membro ? (
+      {passo === 'conta' && pessoa?.existe && !pessoa.membro ? (
         <>
           <Cartao gap={esp[2]}>
             <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'center' }}>
@@ -289,21 +302,24 @@ export function CadastroDeMembro({
             </View>
             {pessoa.email ? <Texto suave>E-mail: {pessoa.email}</Texto> : null}
             <Texto suave pequeno>
-              Os dados pessoais (nome, e-mail, celular) são da pessoa: só ela muda, no app. A senha continua a dela.
+              Os dados pessoais (nome, e-mail, celular, endereço) e a senha são da pessoa: só ela muda, no app.
             </Texto>
           </Cartao>
-          {pessoa.conviteAberto ? <Faixa tom="atencao" texto="Já há um convite em aberto para este CPF. Enviar de novo troca o anterior." /> : null}
           <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+          <Texto suave pequeno>
+            Nenhum convite sai agora. A pessoa recebe o convite quando o responsável técnico puser ela na equipe de um paciente.
+          </Texto>
         </>
       ) : null}
 
       {passo === 'novo' ? (
         <>
-          <Faixa tom="info" texto="Este CPF ainda não tem conta. Preencha os dados: a conta é criada com a senha inicial e o convite já vai junto." />
+          <Faixa tom="info" texto="Este CPF ainda não tem conta. Preencha os dados: a conta é criada com a senha inicial. Nenhum convite sai agora." />
           <Titulo nivel={3}>Dados da pessoa</Titulo>
           <Campo rotulo="Nome completo" value={nome} onChangeText={setNome} autoComplete="name" />
           <Campo rotulo="E-mail" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" ajuda="Para onde vão os dados de acesso e os códigos de segurança." />
           <Campo rotulo="Celular com DDD" value={celular} onChangeText={(v) => setCelular(v.replace(/[^\d() -]/g, '').slice(0, 16))} keyboardType="phone-pad" placeholder="(11) 91234-5678" />
+          <CamposEndereco titulo="Endereço (opcional)" valor={endereco} aoMudar={setEndereco} />
           <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
           <Titulo nivel={3}>Senha inicial</Titulo>
           <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-end' }}>
@@ -317,7 +333,7 @@ export function CadastroDeMembro({
 
       {passo === 'pronto' ? (
         <>
-          <Faixa tom="sucesso" texto={`${nome.trim()} foi cadastrado(a) e convidado(a). Agora envie os dados de acesso.`} />
+          <Faixa tom="sucesso" texto={`${nome.trim()} foi cadastrado(a) na equipe. O convite sai quando entrar na equipe de um paciente. Envie os dados de acesso.`} />
           <DadosDeAcesso nome={nome} email={email} cpf={cpf} senha={senha} nomeDaClinica={nomeDaClinica} />
         </>
       ) : null}

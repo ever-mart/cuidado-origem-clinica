@@ -8,11 +8,16 @@
  * pessoa: ela muda no app (Dados cadastrais). Técnico e administrativo são
  * definidos pela Nexxiva. A especialidade ("Fisioterapeuta", "Fonoaudióloga"...)
  * também é do administrativo (migração 20270109120000).
+ * Conta criada pela clínica (no painel, na planilha ou pelo Console para o
+ * técnico e o administrativo): técnico e administrativo mudam o telefone e o
+ * endereço aqui (migração 20270126120000). Nas outras, só a pessoa muda.
  */
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { CamposDaFuncao, DadosDeAcesso, escolhaDe } from '@/componentes/equipe/cadastro-de-membro';
+import { CamposDaFuncao, DadosDeAcesso, ENDERECO_VAZIO, escolhaDe } from '@/componentes/equipe/cadastro-de-membro';
+import { CampoTelefone, CamposEndereco } from '@/componentes/paciente/aba-contatos';
+import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -21,12 +26,13 @@ import { Esqueleto } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
-import { dadosDoMembro, desligarMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
+import { dadosDoMembro, desligarMembro, mudarContatoDoMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
 import { gerarSenhaInicial, novaSenhaInicialDoMembro } from '@/servidor/contas';
 import { definirEspecialidade, especialidadesDaClinica } from '@/servidor/paciente-clinico';
 import { esp } from '@/tema/tokens';
 
 const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
+const TELEFONE_VAZIO: Telefone = { ddi: '55', numero: '', whatsapp: true };
 
 function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
@@ -44,6 +50,7 @@ export function FichaDoMembro({
   nomeDaClinica,
   usuarioId,
   adm,
+  podeMudarContato,
   aoFechar,
   aoMudar,
 }: {
@@ -51,6 +58,8 @@ export function FichaDoMembro({
   nomeDaClinica: string;
   usuarioId: string | null;
   adm: boolean;
+  /** Técnico ou administrativo: mudam telefone e endereço de conta criada pela clínica. */
+  podeMudarContato: boolean;
   aoFechar: () => void;
   aoMudar: () => Promise<void>;
 }) {
@@ -66,6 +75,8 @@ export function FichaDoMembro({
   const [ocupado, setOcupado] = useState(false);
   // Nova senha inicial (acesso bloqueado ou sem o 1º acesso): 'pedir' mostra o campo; 'pronta' mostra os dados de acesso.
   const [senha, setSenha] = useState<{ etapa: 'pedir' | 'pronta'; valor: string; de: string } | null>(null);
+  // Edição do telefone e do endereço (conta criada pela clínica), guardada com o id de quem está aberto.
+  const [contato, setContato] = useState<{ de: string; telefone: Telefone; endereco: Endereco } | null>(null);
 
   useEffect(() => {
     if (!usuarioId) return;
@@ -145,6 +156,17 @@ export function FichaDoMembro({
   const podeReiniciar = adm && ativo && !!atual && !atual.tecnico && !atual.administrativo && (atual.acesso.bloqueado || atual.acesso.senhaInicial);
   const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 
+  const contatoAtual = contato && atual && contato.de === atual.usuarioId ? contato : null;
+  const podeEditarContato = podeMudarContato && ativo && !!atual?.contaDaClinica;
+  const salvarContato = () =>
+    executar(async () => {
+      if (!atual || !contatoAtual) return;
+      await mudarContatoDoMembro(clinica, atual.usuarioId, contatoAtual.telefone, contatoAtual.endereco);
+      avisar(`Telefone e endereço de ${atual.nome} atualizados.`);
+      setContato(null);
+      setM(await dadosDoMembro(clinica, atual.usuarioId));
+    });
+
   const funcoes = atual ? (['tecnico', 'administrativo', 'profissional', 'cuidador'] as const).filter((f) => atual[f]) : [];
 
   return (
@@ -185,9 +207,36 @@ export function FichaDoMembro({
             <Dado rotulo="CPF" valor={atual.cpf ?? '—'} />
             <Dado rotulo="Pacientes em que está na equipe" valor={String(atual.pacientes)} />
           </View>
-          <Texto suave pequeno>
-            Nome, e-mail e celular são da pessoa: ela muda no app Cuidado em Dia (Perfil → Dados cadastrais).
-          </Texto>
+          {atual.endereco && !contatoAtual ? (
+            <Dado rotulo="Endereço" valor={[atual.endereco.rua, atual.endereco.numero, atual.endereco.bairro, atual.endereco.cidade, atual.endereco.uf].filter(Boolean).join(', ')} />
+          ) : null}
+          {podeEditarContato ? (
+            contatoAtual ? (
+              <View style={{ gap: esp[3] }}>
+                <CampoTelefone rotulo="Celular" valor={contatoAtual.telefone} aoMudar={(telefone) => setContato({ ...contatoAtual, telefone })} />
+                <CamposEndereco titulo="Endereço" valor={contatoAtual.endereco} aoMudar={(endereco) => setContato({ ...contatoAtual, endereco })} />
+                <View style={{ flexDirection: 'row', gap: esp[2] }}>
+                  <Botao titulo="Cancelar" variante="secundario" pequeno onPress={() => setContato(null)} />
+                  <Botao titulo="Salvar telefone e endereço" pequeno ocupado={ocupado} onPress={() => void salvarContato()} />
+                </View>
+              </View>
+            ) : (
+              <>
+                <Texto suave pequeno>
+                  Esta conta foi criada pela clínica: o técnico e o administrativo podem mudar o telefone e o endereço aqui. Nome e e-mail a pessoa muda no app.
+                </Texto>
+                <Botao
+                  titulo="Mudar telefone e endereço"
+                  variante="secundario"
+                  onPress={() => setContato({ de: atual.usuarioId, telefone: atual.telefone ?? TELEFONE_VAZIO, endereco: atual.endereco ?? ENDERECO_VAZIO })}
+                />
+              </>
+            )
+          ) : (
+            <Texto suave pequeno>
+              Nome, e-mail e celular são da pessoa: ela muda no app Cuidado em Dia (Perfil → Dados cadastrais).
+            </Texto>
+          )}
           {senhaAtual?.etapa === 'pronta' ? null : atual.acesso.bloqueado ? (
             <Faixa tom="perigo" texto={`Acesso bloqueado por 5 tentativas de senha erradas. Libera sozinho às ${hora(atual.acesso.liberadoEm)}.`} />
           ) : atual.acesso.senhaInicial ? (

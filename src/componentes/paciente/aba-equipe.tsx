@@ -7,6 +7,9 @@
  * pessoa registrou.
  * Gestão pela família (migração 20270109120000): o profissional entra como
  * Cuidador (registra; ajusta só os turnos) e a família segue com o plano.
+ * Cadastro sem convite (migração 20270126120000): quem está só cadastrado na
+ * Equipe aparece entre os disponíveis; ao entrar na equipe do paciente, o
+ * convite é enviado e a pessoa fica como "convite enviado" até aceitar.
  */
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -26,11 +29,14 @@ import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
 import {
   adicionarAEquipe,
+  convidarParaOPaciente,
   descricaoDaPessoa,
   equipeDoPaciente,
   especialidadesDaClinica,
   NOME_DO_PAPEL,
+  tirarConviteDoPaciente,
   tirarDaEquipe,
+  type ConvitePendente,
   type EquipeDoPaciente,
   type PessoaDaEquipe,
 } from '@/servidor/paciente-clinico';
@@ -41,11 +47,21 @@ import { useCores } from '@/tema/tema';
 import { esp, raio } from '@/tema/tokens';
 import { useFocusEffect } from 'expo-router';
 
+/** Chave de quem pode entrar: membro pela conta, cadastrado/convidado pelo convite. */
+const chaveDe = (p: PessoaDaEquipe) => (p.conviteId ? `c:${p.conviteId}` : `u:${p.usuarioId}`);
+
+const AVISO_DA_SITUACAO = {
+  membro: null,
+  cadastrado: 'Recebe o convite ao entrar na equipe',
+  convidado: 'Já tem convite da clínica; entra na equipe ao aceitar',
+} as const;
+
 function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; acao?: React.ReactNode; especialidade?: string; gestaoFamilia?: boolean }) {
   const detalhe = [especialidade, descricaoDaPessoa(p)].filter(Boolean).join(' · ');
+  const aviso = AVISO_DA_SITUACAO[p.situacao];
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], flexWrap: 'wrap' }}>
-      <Avatar nome={p.nome} chave={p.usuarioId} />
+      <Avatar nome={p.nome} chave={chaveDe(p)} />
       <View style={{ flex: 1, minWidth: 160 }}>
         <Texto peso="forte">{p.nome}</Texto>
         <Texto suave pequeno>
@@ -56,6 +72,11 @@ function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; a
               : 'Registra doses, medições, ocorrências e plantões'}
           {detalhe ? ` · ${detalhe}` : ''}
         </Texto>
+        {aviso ? (
+          <Texto suave pequeno>
+            {aviso}
+          </Texto>
+        ) : null}
         {p.telefone ? <LinkTelefone telefone={p.telefone} /> : null}
       </View>
       <Etiqueta texto={NOME_DO_PAPEL[p.papel]} tom={p.papel === 'responsavel' ? 'info' : 'neutra'} icone={null} />
@@ -74,6 +95,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
   const [adicionando, setAdicionando] = useState(false);
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [tirando, setTirando] = useState<PessoaDaEquipe | null>(null);
+  const [tirandoConvite, setTirandoConvite] = useState<ConvitePendente | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Busca na lista de quem pode entrar: pelo nome (na tela) ou pelo CPF (o servidor diz quem é).
   const [busca, setBusca] = useState('');
@@ -86,7 +108,17 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
       setPeloCpf(
         r.existe && r.membro
           ? { cpf: d, usuarioId: r.usuarioId, aviso: null }
-          : { cpf: d, usuarioId: null, aviso: r.existe ? 'Este CPF não é da clínica. O administrativo adiciona em Equipe (menu).' : 'Nenhuma conta com este CPF.' }
+          : {
+              cpf: d,
+              usuarioId: null,
+              aviso: r.cadastrado
+                ? 'Este CPF está cadastrado na Equipe, aguardando paciente. Procure pelo nome na lista.'
+                : r.conviteAberto
+                  ? 'Este CPF já tem convite da clínica em aberto. Procure pelo nome na lista.'
+                  : r.existe
+                    ? 'Este CPF não é da clínica. O administrativo cadastra em Equipe (menu).'
+                    : 'Nenhuma conta com este CPF. O administrativo cadastra em Equipe (menu).',
+            }
       );
     } catch (e) {
       setPeloCpf({ cpf: d, usuarioId: null, aviso: e instanceof Error ? e.message : String(e) });
@@ -123,10 +155,26 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
 
   const adicionar = () =>
     executar(async () => {
-      const n = await adicionarAEquipe(p.contrato, escolhidos);
+      const membros = escolhidos.filter((k) => k.startsWith('u:')).map((k) => k.slice(2));
+      const convites = escolhidos.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
+      const entraram = membros.length > 0 ? await adicionarAEquipe(p.contrato, membros) : 0;
+      const convidados = convites.length > 0 ? await convidarParaOPaciente(p.contrato, convites) : { enviados: 0, somados: 0 };
       setAdicionando(false);
       setEscolhidos([]);
-      avisar(n === 1 ? '1 pessoa entrou na equipe do paciente.' : `${n} pessoas entraram na equipe do paciente.`);
+      const partes = [
+        entraram > 0 ? (entraram === 1 ? '1 pessoa entrou na equipe do paciente' : `${entraram} pessoas entraram na equipe do paciente`) : null,
+        convidados.enviados > 0 ? (convidados.enviados === 1 ? '1 convite enviado' : `${convidados.enviados} convites enviados`) : null,
+        convidados.somados > 0 ? (convidados.somados === 1 ? '1 pessoa já convidada entra ao aceitar' : `${convidados.somados} pessoas já convidadas entram ao aceitar`) : null,
+      ].filter(Boolean);
+      avisar(`${partes.join('. ')}.`);
+      await carregar();
+    });
+
+  const tirarConvite = (x: ConvitePendente) =>
+    executar(async () => {
+      await tirarConviteDoPaciente(p.contrato, x.conviteId);
+      setTirandoConvite(null);
+      avisar(`${x.nome} não entra mais na equipe deste paciente ao aceitar. O convite segue valendo para a clínica.`);
       await carregar();
     });
 
@@ -141,7 +189,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
   if (!dados) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={4} />}</Cartao>;
   const termo = busca.trim().toLowerCase();
   const visiveis = dados.disponiveis.filter((x) =>
-    peloCpf ? x.usuarioId === peloCpf.usuarioId : !termo || /^[\d.\-\s]+$/.test(termo) || x.nome.toLowerCase().includes(termo)
+    peloCpf ? peloCpf.usuarioId !== null && x.usuarioId === peloCpf.usuarioId : !termo || /^[\d.\-\s]+$/.test(termo) || x.nome.toLowerCase().includes(termo)
   );
   const comecou = p.estado === 'ativo' || p.estado === 'em_aviso';
 
@@ -153,7 +201,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
             titulo="Equipe do paciente"
             acao={dados.podeMudar ? <Botao titulo="Adicionar" icone="mais" variante="secundario" pequeno onPress={() => setAdicionando(true)} /> : null}>
             {!comecou ? <Faixa tom="info" texto="A equipe é montada depois que o contrato começa (quando o familiar indicado ou o titular aceita)." /> : null}
-            {comecou && dados.equipe.length === 0 ? (
+            {comecou && dados.equipe.length === 0 && dados.pendentes.length === 0 ? (
               <EstadoVazio
                 icone="pessoas"
                 titulo="Ninguém da clínica na equipe ainda"
@@ -178,6 +226,36 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
                 />
               )
             )}
+            {dados.pendentes.length > 0 ? (
+              <>
+                <Texto peso="forte">Convite enviado, aguardando aceite</Texto>
+                {dados.pendentes.map((x) =>
+                  tirandoConvite?.conviteId === x.conviteId ? (
+                    <Faixa
+                      key={x.conviteId}
+                      tom="atencao"
+                      texto={`Tirar ${x.nome} da equipe deste paciente? O convite da clínica continua valendo; para cancelar de vez, o administrativo usa Equipe (menu).`}>
+                      <View style={{ flexDirection: 'row', gap: esp[2] }}>
+                        <Botao titulo="Voltar" variante="secundario" pequeno onPress={() => setTirandoConvite(null)} />
+                        <Botao titulo="Tirar da equipe" variante="perigo" pequeno ocupado={ocupado} onPress={() => void tirarConvite(x)} />
+                      </View>
+                    </Faixa>
+                  ) : (
+                    <View key={x.conviteId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], flexWrap: 'wrap' }}>
+                      <Avatar nome={x.nome} chave={`c:${x.conviteId}`} />
+                      <View style={{ flex: 1, minWidth: 160 }}>
+                        <Texto peso="forte">{x.nome}</Texto>
+                        <Texto suave pequeno>
+                          Entra na equipe quando aceitar o convite (no app ou no painel)
+                        </Texto>
+                      </View>
+                      <Etiqueta texto="Convite enviado" tom="atencao" icone={null} />
+                      {dados.podeMudar ? <Botao titulo="Tirar" variante="discreto" pequeno onPress={() => setTirandoConvite(x)} /> : null}
+                    </View>
+                  )
+                )}
+              </>
+            ) : null}
           </Cartao>
         }
         lateral={
@@ -194,6 +272,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
                     'Profissional entra como Corresponsável: monta e muda o plano de cuidados e registra.',
                     'Cuidador registra doses, medições, ocorrências e plantões.',
                   ]),
+              'Quem está só cadastrado na Equipe recebe o convite quando entra na equipe de um paciente.',
               'Todos usam o app Cuidado em Dia no celular, como hoje.',
               'Tirar da equipe não apaga nada do que a pessoa registrou.',
             ].map((t) => (
@@ -227,7 +306,9 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
             />
           </>
         }>
-        <Texto suave>Membros ativos da clínica (profissionais e cuidadores) que ainda não estão na equipe deste paciente.</Texto>
+        <Texto suave>
+          Profissionais e cuidadores da clínica que ainda não estão na equipe deste paciente. Quem está só cadastrado recebe o convite agora.
+        </Texto>
         <Campo
           icone="busca"
           placeholder="Buscar por nome ou CPF"
@@ -244,7 +325,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           <EstadoVazio
             icone="pessoas"
             titulo="Ninguém disponível"
-            texto="Aqui aparecem só os membros ativos da clínica com a função Profissional ou Cuidador que ainda não estão na equipe deste paciente. O administrativo convida em Equipe (menu), escolhendo a função; a pessoa aceita em Convites recebidos."
+            texto="Aqui aparecem os profissionais e cuidadores da clínica (membros e cadastrados) que ainda não estão na equipe deste paciente. O administrativo cadastra em Equipe (menu)."
           />
         ) : null}
         {visiveis.length === 0 && busca.trim() && !peloCpf?.aviso ? (
@@ -253,13 +334,14 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           </Texto>
         ) : null}
         {visiveis.map((x) => {
-          const marcado = escolhidos.includes(x.usuarioId);
+          const chave = chaveDe(x);
+          const marcado = escolhidos.includes(chave);
           return (
             <Pressable
-              key={x.usuarioId}
+              key={chave}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: marcado }}
-              onPress={() => setEscolhidos((l) => (marcado ? l.filter((i) => i !== x.usuarioId) : [...l, x.usuarioId]))}
+              onPress={() => setEscolhidos((l) => (marcado ? l.filter((i) => i !== chave) : [...l, chave]))}
               style={{
                 borderWidth: 1,
                 borderColor: marcado ? c.destaque : c.borda,
@@ -267,12 +349,12 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
                 borderRadius: raio.m,
                 padding: esp[3],
               }}>
-              <Linha p={x} especialidade={especialidades[x.usuarioId]} acao={<Icone nome={marcado ? 'ok' : 'mais'} cor={marcado ? c.destaque : c.textoSuave} />} />
+              <Linha p={x} especialidade={x.usuarioId ? especialidades[x.usuarioId] : undefined} acao={<Icone nome={marcado ? 'ok' : 'mais'} cor={marcado ? c.destaque : c.textoSuave} />} />
             </Pressable>
           );
         })}
         <Texto suave pequeno>
-          A pessoa vê o paciente no app na próxima vez que abrir. O papel vem da função dela na clínica.
+          Membro vê o paciente no app na próxima vez que abrir; quem recebeu convite, depois de aceitar. O papel vem da função na clínica.
         </Texto>
       </Gaveta>
     </>

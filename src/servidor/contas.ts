@@ -5,6 +5,7 @@
  */
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 
+import type { Endereco } from '@/regras/campos/mascaras';
 import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
 
@@ -207,10 +208,11 @@ export async function reenviarConviteDoFamiliarEditado(convite: string, cpf: str
 
 // ------------------------------------------------ cadastro de membros (migração 20261231120000)
 
+/** conviteAberto = convite já enviado; cadastrado = cadastro na equipe aguardando paciente (migração 20270126120000). */
 export type PessoaPeloCpf =
-  | { existe: false; conviteAberto: boolean }
+  | { existe: false; conviteAberto: boolean; cadastrado: boolean }
   | { existe: true; membro: true; usuarioId: string; nome: string; email: string | null }
-  | { existe: true; membro: false; nome: string; email: string | null; conviteAberto: boolean };
+  | { existe: true; membro: false; nome: string; email: string | null; conviteAberto: boolean; cadastrado: boolean };
 
 /** O CPF tem conta? Já é da clínica? (técnico e administrativo; conta no limite de consultas de CPF) */
 export async function pessoaNaClinica(clinica: string, cpf: string): Promise<PessoaPeloCpf> {
@@ -220,9 +222,9 @@ export async function pessoaNaClinica(clinica: string, cpf: string): Promise<Pes
     throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora(typeof o.liberado_em === 'string' ? o.liberado_em : undefined)}.`);
   }
   const s = (v: unknown) => (typeof v === 'string' ? v : null);
-  if (o.existe !== true) return { existe: false, conviteAberto: o.convite_aberto === true };
+  if (o.existe !== true) return { existe: false, conviteAberto: o.convite_aberto === true, cadastrado: o.cadastrado === true };
   if (o.membro === true) return { existe: true, membro: true, usuarioId: s(o.usuario_id) ?? '', nome: s(o.nome) ?? '', email: s(o.email) };
-  return { existe: true, membro: false, nome: s(o.nome) ?? '', email: s(o.email), conviteAberto: o.convite_aberto === true };
+  return { existe: true, membro: false, nome: s(o.nome) ?? '', email: s(o.email), conviteAberto: o.convite_aberto === true, cadastrado: o.cadastrado === true };
 }
 
 /** Quem ainda não tem conta: o administrativo cadastra (com a senha inicial) e já convida. */
@@ -248,6 +250,74 @@ export async function cadastrarMembro(dados: {
     funcoes: dados.funcoes,
     vinculo: dados.vinculo,
     conselho: dados.conselho,
+  });
+}
+
+// ------------------------------------------------ cadastro na equipe sem convite (migração 20270126120000)
+
+/** Uma pessoa da equipe: no formulário ou numa linha da planilha. */
+export type PessoaDaEquipeNova = {
+  cpf: string;
+  nome: string;
+  email: string;
+  celular: string;
+  endereco: Endereco | null;
+  funcoes: FuncaoNaClinica[];
+  vinculo: 'clt' | 'pj';
+  conselho: { sigla: string; uf: string; numero: string } | null;
+};
+
+function corpoDaPessoa(p: PessoaDaEquipeNova): Record<string, unknown> {
+  return {
+    cpf: p.cpf,
+    nome: p.nome,
+    email: p.email,
+    telefone: { ddi: '55', numero: p.celular.replace(/\D/g, ''), whatsapp: true },
+    endereco: p.endereco,
+    funcoes: p.funcoes,
+    vinculo: p.vinculo,
+    conselho: p.conselho,
+  };
+}
+
+/**
+ * Cadastra a pessoa na equipe, sem convite. Sem conta: cria a conta com os
+ * dados e a senha inicial. Com conta: só o cadastro na clínica (nome, e-mail
+ * e senha ficam como a pessoa deixou). O convite sai quando o responsável
+ * técnico põe a pessoa na equipe de um paciente.
+ */
+export async function cadastrarNaEquipe(clinica: string, pessoa: PessoaDaEquipeNova, senha: string): Promise<{ contaNova: boolean }> {
+  const r = (await chamarContas({ acao: 'cadastrar_na_equipe_clinica', clinica, senha, ...corpoDaPessoa(pessoa) })) as Sucesso & { conta_nova?: boolean };
+  return { contaNova: r.conta_nova === true };
+}
+
+/** Situação de um CPF da planilha na clínica. */
+export type SituacaoDoCpf = 'invalido' | 'repetido' | 'membro' | 'cadastrado' | 'convidado' | 'livre';
+const SITUACOES: SituacaoDoCpf[] = ['invalido', 'repetido', 'membro', 'cadastrado', 'convidado', 'livre'];
+
+/** Confere os CPFs da planilha no servidor, na mesma ordem (até 500). */
+export async function conferirCpfsDaEquipe(clinica: string, cpfs: string[]): Promise<SituacaoDoCpf[]> {
+  const r = (await chamarContas({ acao: 'conferir_equipe_clinica', clinica, cpfs })) as Sucesso & { situacoes?: unknown };
+  const lista = Array.isArray(r.situacoes) ? r.situacoes : [];
+  return cpfs.map((_, i) => (SITUACOES.includes(lista[i] as SituacaoDoCpf) ? (lista[i] as SituacaoDoCpf) : 'invalido'));
+}
+
+export type ResultadoDaLinha = { ok: true; contaNova: boolean } | { ok: false; motivo: string };
+export const LOTE_DA_PLANILHA = 20;
+
+/** Cadastra até 20 pessoas da planilha com a mesma senha inicial; devolve o resultado de cada uma, na ordem. */
+export async function importarLoteDaEquipe(clinica: string, pessoas: PessoaDaEquipeNova[], senha: string): Promise<ResultadoDaLinha[]> {
+  const r = (await chamarContas({
+    acao: 'importar_equipe_clinica',
+    clinica,
+    senha,
+    linhas: pessoas.map(corpoDaPessoa),
+  })) as Sucesso & { resultados?: unknown };
+  const lista = Array.isArray(r.resultados) ? (r.resultados as Record<string, unknown>[]) : [];
+  return pessoas.map((_, i) => {
+    const x = lista[i];
+    if (x?.ok === true) return { ok: true, contaNova: x.conta_nova === true };
+    return { ok: false, motivo: x ? mensagem({ ok: false, erro: String(x.erro ?? 'mensagem'), motivo: typeof x.motivo === 'string' ? x.motivo : undefined }) : 'Sem resposta do servidor.' };
   });
 }
 

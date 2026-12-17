@@ -3,7 +3,9 @@
  * Navegador novo para a conta: o servidor manda um código por e-mail, que a
  * pessoa digita aqui. O tamanho do código vem da configuração do Supabase
  * (Authentication > Email > Email OTP Length: 6 a 10), por isso o campo aceita
- * de 6 a 10 dígitos. Criar conta: em /criar-conta. Trocar a senha: pelo app.
+ * de 6 a 10 dígitos. Trocar a senha: pelo app. Sem o botão "Criar conta"
+ * (16/12/2026): a conta chega pronta, com senha inicial, criada pela Nexxiva
+ * (técnico e administrativo, no Console) ou pela clínica (equipe).
  */
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
@@ -85,10 +87,7 @@ export default function TelaDeEntrada() {
         ) : null}
       </View>
       <View style={{ gap: esp[3], borderTopWidth: 1, borderTopColor: c.borda, paddingTop: esp[4] }}>
-        <View style={{ gap: esp[2] }}>
-          <Texto suave>Ainda não tem conta? Crie aqui mesmo, com o seu CPF. É a mesma conta do Cuidado em Dia.</Texto>
-          <Botao titulo="Criar conta" variante="secundario" largo onPress={() => router.push('/criar-conta')} />
-        </View>
+        <Texto suave>Ainda não tem acesso? A clínica (ou a Nexxiva, para os responsáveis) cria a sua conta e passa a senha inicial.</Texto>
         <View style={{ gap: esp[1] }}>
           <Texto suave>Esqueceu a senha? Troque pelo Cuidado em Dia (no celular ou na web) e depois volte aqui.</Texto>
           <Text accessibilityRole="link" onPress={() => void Linking.openURL(APP_WEB)} style={{ color: c.destaque, fontFamily: fonte.textoForte, fontSize: 14 }}>
