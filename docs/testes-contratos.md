@@ -1,6 +1,6 @@
 # Testes do menu Contratos (16/12/2026)
 
-Antes: banco com a migração `20270125120000_clinicas_menu_contratos.sql` e a função `contas` nova publicadas no
+Antes: banco com a migração `20270127120000_clinicas_menu_contratos.sql` e a função `contas` nova publicadas no
 ambiente de desenvolvimento. Entrar no painel como o responsável administrativo de uma clínica ativa.
 
 1. O menu mostra **Contratos** logo abaixo de Pacientes. Entrando como técnico, o menu não aparece.

@@ -31,7 +31,7 @@ export const DESCRICAO_GESTAO: Record<Gestao, string> = {
 
 export type Paciente = {
   contrato: string;
-  /** Número do contrato na clínica (migração 20270125120000); null num banco sem ela. */
+  /** Número do contrato na clínica (migração 20270127120000); null num banco sem ela. */
   numero: number | null;
   estado: EstadoDoContrato;
   /** Banco sem a migração 20270109120000: sempre 'clinica'. */

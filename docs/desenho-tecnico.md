@@ -677,7 +677,7 @@ especialistas** (fisioterapeuta, fonoaudiólogo, enfermeiro etc.). Migração
 Pedido do Everson: um menu **Contratos** no Clínicas, só do administrativo, que mostra primeiro os contratos vigentes e
 é o único lugar onde entra paciente novo (o botão "Novo paciente" saiu da tela de Pacientes).
 
-### Banco (`cuidado-em-dia`, migração `20270125120000_clinicas_menu_contratos.sql`)
+### Banco (`cuidado-em-dia`, migração `20270127120000_clinicas_menu_contratos.sql`)
 
 - `contratos.numero`: número sequencial **por clínica**, dado na criação e que nunca muda (gatilhos). Os contratos que já
   existiam foram numerados pela data de criação. O painel mostra como "Nº 0007".
@@ -709,6 +709,6 @@ Pedido do Everson: um menu **Contratos** no Clínicas, só do administrativo, qu
 ### Ordem para publicar
 
 1. Migração do RT na equipe (`20270123120000`, ainda não está em produção).
-2. Migração `20270125120000_clinicas_menu_contratos.sql`.
+2. Migração `20270127120000_clinicas_menu_contratos.sql`.
 3. Função `contas`.
 4. Painel.

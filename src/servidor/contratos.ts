@@ -1,5 +1,5 @@
 /**
- * contratos.ts — menu Contratos (migração 20270125120000_clinicas_menu_contratos.sql
+ * contratos.ts — menu Contratos (migração 20270127120000_clinicas_menu_contratos.sql
  * do Cuidado em Dia). Só o administrativo vê e cria contratos (o banco confere).
  *
  * - listarContratos: os vigentes (ou só os encerrados), com número, paciente,
