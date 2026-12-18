@@ -5,7 +5,7 @@
 import { Redirect, router, Slot, type Href } from 'expo-router';
 
 import { TelaSenhaInicial } from '@/componentes/senha-inicial';
-import { ClinicaNoMenu, Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
+import { Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Esqueleto } from '@/componentes/ui/estados';
 import { NOMES_FUNCAO, NOMES_SITUACAO, type MinhaClinica } from '@/servidor/clinica';
@@ -58,14 +58,10 @@ export default function LayoutDoPainel() {
   return (
     <Moldura
       itens={itens}
-      rodapeDoMenu={
-        clinica ? (
-          <ClinicaNoMenu
-            nome={clinica.nome}
-            situacao={NOMES_SITUACAO[clinica.situacao]}
-            tom={clinica.situacao === 'ativa' ? 'sucesso' : clinica.situacao === 'suspensa' ? 'perigo' : 'atencao'}
-          />
-        ) : null
+      clinica={
+        clinica
+          ? { nome: clinica.nome, situacao: NOMES_SITUACAO[clinica.situacao], tom: clinica.situacao === 'ativa' ? 'sucesso' : clinica.situacao === 'suspensa' ? 'perigo' : 'atencao' }
+          : null
       }
       pessoa={{ nome: nome ?? 'Você', detalhe: funcoesDe(clinica) }}
       aoSair={() => void sair().then(() => router.replace('/entrar'))}>
