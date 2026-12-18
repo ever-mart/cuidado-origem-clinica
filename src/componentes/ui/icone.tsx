@@ -4,6 +4,7 @@
  */
 import {
   AlertTriangle,
+  Bandage,
   Bell,
   Building2,
   Check,
@@ -42,6 +43,7 @@ const ICONES = {
   sino: Bell,
   predio: Building2,
   ok: Check,
+  curativo: Bandage,
   seta: ChevronRight,
   abaixo: ChevronDown,
   acima: ChevronUp,

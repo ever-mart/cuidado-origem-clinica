@@ -1,6 +1,6 @@
 /**
  * moldura.tsx — Moldura do painel: MenuLateral (recolhe no computador, vira
- * gaveta no celular) + BarraSuperior (tema, pessoa) + a tela.
+ * gaveta no celular) + BarraSuperior (nome da clínica, tema, pessoa) + a tela.
  */
 import { router, usePathname, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -120,22 +120,13 @@ function MenuLateral(props: {
   );
 }
 
-/** Cartão da clínica atual no rodapé do menu. */
-export function ClinicaNoMenu({ nome, situacao, tom }: { nome: string; situacao: string; tom: 'sucesso' | 'atencao' | 'perigo' }) {
-  const { cores: c } = useTema();
-  return (
-    <View style={{ borderWidth: 1, borderColor: c.lateralBorda, borderRadius: raio.m, padding: esp[3], gap: esp[2] }}>
-      <Text style={{ color: '#FFFFFF', fontFamily: fonte.textoForte, fontSize: 13 }} numberOfLines={2}>
-        {nome}
-      </Text>
-      <Etiqueta texto={situacao} tom={tom} />
-    </View>
-  );
-}
+/** A clínica atual, no topo da tela (18/12/2026: antes ficava no rodapé do menu). */
+export type ClinicaNoTopo = { nome: string; situacao: string; tom: 'sucesso' | 'atencao' | 'perigo' };
 
 export function Moldura(props: {
   itens: ItemDoMenu[];
   rodapeDoMenu?: ReactNode;
+  clinica?: ClinicaNoTopo | null;
   pessoa: { nome: string; detalhe: string };
   aoSair: () => void;
   children: ReactNode;
@@ -162,7 +153,16 @@ export function Moldura(props: {
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: celular ? esp[3] : esp[5], backgroundColor: c.superficie, borderBottomWidth: 1, borderBottomColor: c.borda }}>
           {celular ? <BotaoIcone icone="menu" rotulo="Abrir menu" onPress={() => setGavetaAberta(true)} /> : null}
-          <View style={{ flex: 1 }} />
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+            {props.clinica ? (
+              <>
+                <Text style={{ color: c.texto, fontFamily: fonte.titulo, fontSize: celular ? 17 : 22, flexShrink: 1 }} numberOfLines={1}>
+                  {props.clinica.nome}
+                </Text>
+                {!celular ? <Etiqueta texto={props.clinica.situacao} tom={props.clinica.tom} /> : null}
+              </>
+            ) : null}
+          </View>
           <BotaoIcone icone={escuro ? 'sol' : 'lua'} rotulo={escuro ? 'Usar o tema claro' : 'Usar o tema escuro'} onPress={() => escolher(escuro ? 'claro' : 'escuro')} />
           <BotaoIcone icone="configuracoes" rotulo="Configurações" onPress={() => router.navigate('/configuracoes')} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], marginLeft: esp[2] }}>

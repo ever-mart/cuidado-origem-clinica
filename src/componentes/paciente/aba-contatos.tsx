@@ -53,6 +53,13 @@ const tm = t.medicos;
 const ts = t.contatosSuporte;
 const tc = t.campos;
 
+
+/**
+ * Tipos sugeridos no painel (18/12/2026): sem "Clínica contratada" e "Home care",
+ * que no painel são a própria clínica. Quem quiser ainda pode digitar o tipo no campo.
+ */
+const TIPOS_DO_PAINEL = TIPOS_DE_SUPORTE.filter((x) => x !== 'Clínica contratada' && x !== 'Home care');
+
 // ------------------------------------------------------------------ campos
 
 export function CampoTelefone({ rotulo, valor, aoMudar, erro }: { rotulo: string; valor: Telefone; aoMudar: (v: Telefone) => void; erro?: string }) {
@@ -232,7 +239,7 @@ function GavetaContato(props: { pessoa: string; contato: ContatoDoPaciente | nul
       <View style={{ gap: esp[2] }}>
         <Texto peso="forte">{ts.tipo}</Texto>
         <Chips>
-          {TIPOS_DE_SUPORTE.map((x) => (
+          {TIPOS_DO_PAINEL.map((x) => (
             <Chip key={x} texto={x} selecionado={d.tipo === x} aoTocar={() => mudar({ tipo: x })} />
           ))}
         </Chips>

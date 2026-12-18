@@ -6,11 +6,13 @@
  *
  * Contato da clínica (14/12/2026): telefone, e-mail e endereço, que o técnico
  * e o administrativo alteram aqui. Aparecem para a família nos Contatos do app.
+ * Validação da clínica (18/12/2026): veio do Início para cá, depois do Contato.
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
+import { ValidacaoDaClinica } from '@/componentes/clinica/validacao';
 import { CampoTelefone, CamposEndereco, LinkEndereco } from '@/componentes/paciente/aba-contatos';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
@@ -279,6 +281,7 @@ function Clinica({ clinica }: { clinica: MinhaClinica }) {
               )}
             </Cartao>
             <ContatoDaClinicaCartao org={clinica.id} dados={dados} aoSalvar={carregar} />
+            {dados ? <ValidacaoDaClinica dados={dados} /> : null}
             <Cartao titulo="Documentos enviados" gap={0}>
               {!dados ? (
                 <Esqueleto linhas={3} />

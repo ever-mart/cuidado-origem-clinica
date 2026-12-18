@@ -3,28 +3,31 @@
  *
  * - Ainda sem clínica: convites recebidos.
  * - Mais de uma clínica: escolher qual usar.
- * - Clínica escolhida: números do dia (cada cartão abre o detalhe), o que
- *   precisa de atenção (cada item com a ação que resolve) e a situação da
- *   validação (abre a página da clínica).
+ * - Clínica escolhida: números do dia (cada cartão abre o detalhe; convites e
+ *   documentos só quando há algum), o que precisa de atenção (só quando há
+ *   item), "De plantão agora" e "Plantões não iniciados". A validação da
+ *   clínica foi para a tela Clínica (18/12/2026).
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
  *   administrativo e profissional.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
 import { CartaoEficienciaDaClinica } from '@/componentes/eficiencia/cartao-da-clinica';
 import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
+import { PlantoesAgora } from '@/componentes/inicio/plantoes-agora';
+import { TOM_DA_SITUACAO } from '@/componentes/clinica/validacao';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
 import { Cartao, Indicador } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
-import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
+import type { NomeDoIcone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
 import { Texto, Titulo } from '@/componentes/ui/texto';
@@ -38,14 +41,11 @@ import {
   type ConviteDaClinica,
   type DadosDaClinica,
   type MinhaClinica,
-  type Situacao,
 } from '@/servidor/clinica';
 import { listarPacientes, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import { useSessao } from '@/sessao/sessao';
 import { useCores } from '@/tema/tema';
 import { esp, type Tom } from '@/tema/tokens';
-
-const TOM_DA_SITUACAO: Record<Situacao, Tom> = { ativa: 'sucesso', suspensa: 'perigo', pendente: 'atencao', em_analise: 'info' };
 
 function saudacao(): string {
   const h = new Date().getHours();
@@ -105,34 +105,9 @@ function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, c
   return itens.sort((a, b) => peso[a.tom] - peso[b.tom]);
 }
 
-const ITENS_DA_VALIDACAO: { chave: string; rotulo: string }[] = [
-  { chave: 'cnes', rotulo: 'CNES informado' },
-  { chave: 'tecnico', rotulo: 'Responsável técnico' },
-  { chave: 'administrativo', rotulo: 'Responsável administrativo' },
-  { chave: 'alvara_sanitario', rotulo: 'Alvará sanitário conferido' },
-  { chave: 'registro_conselho_rt', rotulo: 'Registro do técnico conferido' },
-];
-
-function Validacao({ clinica, dados }: { clinica: MinhaClinica; dados: DadosDaClinica }) {
+function Separador() {
   const c = useCores();
-  return (
-    <Cartao
-      titulo="Validação da clínica"
-      acao={<Etiqueta texto={NOMES_SITUACAO[clinica.situacao]} tom={TOM_DA_SITUACAO[clinica.situacao]} />}
-      onPress={() => router.navigate('/clinica')}>
-      <View style={{ gap: esp[2] }}>
-        {ITENS_DA_VALIDACAO.map((i) => {
-          const falta = dados.pendencias.includes(i.chave);
-          return (
-            <View key={i.chave} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
-              <Icone nome={falta ? 'relogio' : 'ok'} cor={falta ? c.textoSuave : c.sucesso} tamanho={17} />
-              <Texto suave={falta}>{i.rotulo}</Texto>
-            </View>
-          );
-        })}
-      </View>
-    </Cartao>
-  );
+  return <View accessibilityRole="none" style={{ height: 1, backgroundColor: c.borda, marginBottom: esp[2] }} />;
 }
 
 function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
@@ -186,10 +161,11 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
 
   const primeiroNome = nome?.split(' ')[0];
   const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
+  const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
 
   return (
-    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={`${hojePorExtenso()} · ${clinica.nome}`}>
+    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()}>
       {clinica.situacao === 'suspensa' ? <Faixa tom="perigo" texto="A clínica está suspensa pela Nexxiva. Fale com o suporte: contato@nexxiva.com.br." /> : null}
       {clinica.cobranca === 'somente_leitura' ? (
         <Faixa tom="perigo" texto="Acesso somente leitura por pagamento em atraso: novos cadastros estão bloqueados. Os registros do dia a dia continuam." />
@@ -223,52 +199,54 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               onPress={() => router.navigate({ pathname: '/pacientes', params: { filtro: 'ativos' } })}
             />
             <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" onPress={() => router.navigate('/equipe')} />
-            <Indicador icone="convite" rotulo="Convites em aberto" valor={dados ? convites.length : '—'} detalhe="aguardando resposta" onPress={() => router.navigate('/equipe')} />
-            <Indicador
-              icone="arquivo"
-              rotulo="Documentos em conferência"
-              valor={dados ? documentosEmConferencia : '—'}
-              detalhe="pela Nexxiva"
-              tom={documentosEmConferencia > 0 ? 'atencao' : undefined}
-              onPress={() => router.navigate('/clinica')}
-            />
+            {/* Convites e documentos só aparecem quando há algum (18/12/2026). */}
+            {dados && convites.length > 0 ? (
+              <Indicador icone="convite" rotulo="Convites em aberto" valor={convites.length} detalhe="aguardando resposta" onPress={() => router.navigate('/equipe')} />
+            ) : null}
+            {dados && documentosEmConferencia > 0 ? (
+              <Indicador
+                icone="arquivo"
+                rotulo="Documentos em conferência"
+                valor={documentosEmConferencia}
+                detalhe="pela Nexxiva"
+                tom="atencao"
+                onPress={() => router.navigate('/clinica')}
+              />
+            ) : null}
           </View>
           <DuasColunas
             principal={
-              <Cartao titulo="Precisa de atenção" acao={dados ? <Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto> : null} gap={0}>
-                {!dados ? (
-                  <Esqueleto linhas={4} />
-                ) : pendencias.length === 0 ? (
-                  <EstadoVazio icone="ok" titulo="Nada pendente agora" texto="Quando algo precisar de você (documento, convite, paciente), aparece aqui." />
-                ) : (
-                  pendencias.map((p, i) => (
-                    <Pendencia
-                      key={p.titulo}
-                      primeira={i === 0}
-                      tom={p.tom}
-                      icone={p.icone}
-                      titulo={p.titulo}
-                      detalhe={p.detalhe}
-                      acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
-                    />
-                  ))
-                )}
-              </Cartao>
-            }
-            lateral={
               <>
-                <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />
-                {dados ? <Validacao clinica={clinica} dados={dados} /> : null}
-                <Cartao titulo="Atalhos" gap={esp[2]}>
-                  {clinica.administrativo ? <Botao titulo="Novo contrato" icone="arquivo" variante="secundario" largo onPress={() => router.navigate('/contratos')} /> : null}
-                  {clinica.administrativo ? <Botao titulo="Convidar para a equipe" icone="mais" variante="secundario" largo onPress={() => router.navigate('/equipe')} /> : null}
-                  <Botao titulo="Enviar documento" icone="enviar" variante="secundario" largo onPress={() => router.navigate('/clinica')} />
-                </Cartao>
+                {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
+                {!dados ? (
+                  <Cartao titulo="Precisa de atenção">
+                    <Esqueleto linhas={4} />
+                  </Cartao>
+                ) : pendencias.length > 0 ? (
+                  <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
+                    {pendencias.map((p, i) => (
+                      <Pendencia
+                        key={p.titulo}
+                        primeira={i === 0}
+                        tom={p.tom}
+                        icone={p.icone}
+                        titulo={p.titulo}
+                        detalhe={p.detalhe}
+                        acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
+                      />
+                    ))}
+                  </Cartao>
+                ) : null}
+                <PlantoesAgora org={clinica.id} contratos={contratosAtivos} />
               </>
             }
+            lateral={
+<CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />}
           />
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
+              {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}
+              <Separador />
               <Titulo nivel={2}>Seus pacientes como profissional</Titulo>
               <PainelDoProfissional pacientes={pacientes} eu={eu} />
             </View>
