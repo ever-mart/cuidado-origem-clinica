@@ -4,8 +4,10 @@
  *  - Equipe: uma conversa com cada profissional e cuidador da clínica (no app,
  *    menu ⋮ → "Chat com a clínica"). Respondem o técnico e o administrativo;
  *    o nome de quem respondeu aparece. A família não vê.
- *  - Suporte Nexxiva: a conversa da clínica com a Nexxiva (texto e print),
- *    atendida no Nexxiva Console.
+ *  - Suporte Nexxiva: a conversa da clínica com a Nexxiva (texto e print).
+ *    Quem responde primeiro é o assistente; "Falar com uma pessoa" abre um
+ *    chamado para a equipe (atendida no Nexxiva Console), e a faixa mostra o
+ *    número enquanto ele está aberto.
  * Só o responsável técnico e o administrativo. Com a tela aberta, confere
  * mensagens novas a cada 20 segundos.
  */
@@ -17,21 +19,24 @@ import { Conversa, ItemDeConversa } from '@/componentes/chat/conversa';
 import { Abas } from '@/componentes/ui/abas';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
-import { BotaoIcone } from '@/componentes/ui/botao';
+import { Botao, BotaoIcone } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
 import {
+  chamadoDaClinica,
   conversaComMembro,
   conversasDaEquipe,
   enviarPrint,
   escreverAoSuporte,
   linkDoPrint,
+  pedirAtendimento,
   responderMembro,
   resumoDasMensagens,
   suporteDaClinica,
+  type ChamadoDoSuporte,
   type ConversaDaEquipe,
   type MensagemDaEquipe,
   type MensagemDoSuporte,
@@ -174,11 +179,15 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
   const [mensagens, setMensagens] = useState<MensagemDoSuporte[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [print, setPrint] = useState<File | null>(null);
+  const [chamado, setChamado] = useState<ChamadoDoSuporte | null>(null);
+  const [pedindo, setPedindo] = useState(false);
   const entrada = useRef<HTMLInputElement | null>(null);
 
   const carregar = useCallback(async () => {
     try {
-      setMensagens(await suporteDaClinica(clinica.id));
+      const [m, k] = await Promise.all([suporteDaClinica(clinica.id), chamadoDaClinica(clinica.id).catch(() => null)]);
+      setMensagens(m);
+      setChamado(k);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -192,6 +201,18 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
       return () => clearInterval(t);
     }, [carregar])
   );
+
+  async function chamarPessoa() {
+    setPedindo(true);
+    try {
+      setChamado(await pedirAtendimento(clinica.id));
+      await carregar();
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : String(e), 'erro');
+    } finally {
+      setPedindo(false);
+    }
+  }
 
   function escolherPrint() {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -211,6 +232,23 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
   return (
     <Cartao titulo="Suporte Nexxiva" gap={esp[2]}>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+      {chamado ? (
+        <Faixa
+          tom="sucesso"
+          texto={
+            chamado.status === 'em_atendimento'
+              ? `Chamado #${chamado.numero}: uma pessoa da equipe Nexxiva está atendendo a clínica.`
+              : `Chamado #${chamado.numero} aberto. Uma pessoa da equipe Nexxiva vai responder por aqui.`
+          }
+        />
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
+          <Texto suave pequeno>
+            O assistente responde na hora. Se preferir, chame uma pessoa da equipe.
+          </Texto>
+          <Botao titulo="Falar com uma pessoa" variante="secundario" icone="pessoas" pequeno ocupado={pedindo} onPress={() => void chamarPessoa()} />
+        </View>
+      )}
       <Conversa
         baloes={mensagens.map((m) => ({
           id: m.id,
