@@ -8,11 +8,11 @@
  *
  * O banco entrega, numa chamada (clinica_plantoes_agora, migração
  * 20270129120000 do Cuidado em Dia), os turnos do plano e os registros de
- * plantão dos últimos 15 dias de cada paciente com contrato ativo. As contas
+ * plantão dos últimos 2 dias de cada paciente com contrato ativo. As contas
  * usam as MESMAS regras do app (regras/plantao, do submódulo).
  *
- * O turno não diz qual cuidador está escalado: para o plantão não iniciado o
- * painel mostra quem fez o mesmo turno por último.
+ * O turno não diz qual cuidador está escalado: o plantão não iniciado mostra
+ * só o paciente e o turno, sem cuidador (decisão do Everson em 18/12/2026).
  */
 import { chaveDoDia, somarDias } from '@/regras/agenda/dia';
 import { turnosEntre, type TurnoBase } from '@/regras/plantao/janela';
@@ -45,8 +45,6 @@ export type PlantaoNaoIniciado = {
   atraso: number;
   /** Quantos plantões do turno ainda não foram abertos. */
   faltam: number;
-  /** Quem fez este turno por último (o turno não diz quem está escalado). */
-  ultimo: CuidadorDoPlantao | null;
 };
 
 export type DadosDosPlantoes = { pacientes: { contrato: string; paciente: string; eventos: Registro[] }[]; telefones: Map<string, Telefone> };
@@ -111,8 +109,6 @@ export function calcularPlantoesAgora(dados: DadosDosPlantoes, agora: Date): { e
       const abertos = plantoesDoTurno(plantoes, t);
       const faltam = t.turno.qtdCuidadores - abertos.length;
       if (faltam <= 0) continue;
-      const jaVieram = new Set(abertos.map((p) => p.cuidadorId));
-      const anterior = plantoes.filter((p) => p.turnoId === t.turno.id && p.dia < t.dia && !jaVieram.has(p.cuidadorId)).sort((a, b) => b.iniciadoEm.localeCompare(a.iniciadoEm))[0];
       naoIniciados.push({
         chave: `${d.contrato}|${t.turno.id}|${t.dia}`,
         contrato: d.contrato,
@@ -120,7 +116,6 @@ export function calcularPlantoesAgora(dados: DadosDosPlantoes, agora: Date): { e
         previsto: t.inicio,
         atraso: minutos(t.inicio, agora),
         faltam,
-        ultimo: anterior ? cuidador(anterior, nomes) : null,
       });
     }
   }

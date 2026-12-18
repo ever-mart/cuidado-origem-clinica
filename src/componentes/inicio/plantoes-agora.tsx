@@ -62,25 +62,27 @@ function TelefoneComWhatsApp({ telefone }: { telefone: Telefone }) {
   );
 }
 
-function Linha({ primeira, contrato, paciente, cuidador, rotuloCuidador, detalhe, etiqueta }: {
+function Linha({ primeira, contrato, paciente, cuidador, detalhe, etiqueta }: {
   primeira: boolean;
   contrato: string;
   paciente: string;
+  /** null: plantão não iniciado (o turno não diz qual cuidador está escalado). */
   cuidador: CuidadorDoPlantao | null;
-  rotuloCuidador?: string;
   detalhe: string;
   etiqueta?: { texto: string; tom: 'atencao' | 'perigo' } | null;
 }) {
   const c = useCores();
   return (
     <View style={{ gap: esp[1], paddingVertical: esp[3], borderTopWidth: primeira ? 0 : 1, borderTopColor: c.borda }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
-        <Texto peso="forte">{cuidador ? `${rotuloCuidador ?? ''}${cuidador.nome}` : 'Cuidador não identificado'}</Texto>
-        {cuidador?.telefone ? <TelefoneComWhatsApp telefone={cuidador.telefone} /> : null}
-      </View>
+      {cuidador ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
+          <Texto peso="forte">{cuidador.nome}</Texto>
+          {cuidador.telefone ? <TelefoneComWhatsApp telefone={cuidador.telefone} /> : null}
+        </View>
+      ) : null}
       <Pressable accessibilityRole="link" onPress={() => irParaPaciente(contrato)} style={{ alignSelf: 'flex-start' }}>
-        <Texto suave>
-          Paciente: <Texto estilo={{ textDecorationLine: 'underline' }}>{paciente}</Texto>
+        <Texto suave={!!cuidador} peso={cuidador ? undefined : 'forte'}>
+          Paciente: <Texto peso={cuidador ? undefined : 'forte'} estilo={{ textDecorationLine: 'underline' }}>{paciente}</Texto>
         </Texto>
       </Pressable>
       <Texto suave pequeno>
@@ -152,8 +154,7 @@ export function PlantoesAgora({ org, contratos }: { org: string; contratos: stri
               primeira={i === 0}
               contrato={p.contrato}
               paciente={p.paciente}
-              cuidador={p.ultimo}
-              rotuloCuidador="Fez este turno por último: "
+              cuidador={null}
               detalhe={`Início previsto: ${horario(p.previsto, agora)}${p.faltam > 1 ? ` · faltam ${p.faltam} cuidadores` : ''}`}
               etiqueta={{ texto: `Atraso de ${tempo(p.atraso)}`, tom: 'perigo' }}
             />
