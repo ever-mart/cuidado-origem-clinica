@@ -25,7 +25,6 @@ import { DuasColunas } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { NOMES_CATEGORIAS } from '@/regras/cuidados/tipos';
 import { useAoVivo } from '@/servidor/ao-vivo';
-import { chaveDoNavegador } from '@/servidor/ambiente';
 import {
   calcularIndicadores,
   carregarPacientesDoProfissional,
@@ -65,29 +64,6 @@ function diaEHora(d: Date): string {
   const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1);
   const dia = d.toDateString() === hoje.toDateString() ? 'hoje' : d.toDateString() === amanha.toDateString() ? 'amanhã' : `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
   return `${dia} às ${hora(d)}`;
-}
-
-// ---------------------------------------------------------------- último acesso
-
-const CHAVE_ACESSO = chaveDoNavegador('cuidado-origem-clinica:ultimo-acesso-inicio');
-
-/**
- * O "último acesso" vale para toda a visita: na primeira abertura do Início
- * nesta aba, guarda o anterior e grava o de agora. Sem registro: 24 horas atrás.
- */
-function ultimoAcesso(eu: string): Date {
-  const padrao = new Date(Date.now() - 24 * 3600_000);
-  try {
-    const sessao = globalThis.sessionStorage?.getItem(`${CHAVE_ACESSO}:${eu}`);
-    if (sessao) return new Date(sessao);
-    const anterior = globalThis.localStorage?.getItem(`${CHAVE_ACESSO}:${eu}`);
-    const valor = anterior ? new Date(anterior) : padrao;
-    globalThis.sessionStorage?.setItem(`${CHAVE_ACESSO}:${eu}`, valor.toISOString());
-    globalThis.localStorage?.setItem(`${CHAVE_ACESSO}:${eu}`, new Date().toISOString());
-    return Number.isNaN(valor.getTime()) ? padrao : valor;
-  } catch {
-    return padrao;
-  }
 }
 
 // ---------------------------------------------------------------- peças
@@ -225,10 +201,9 @@ function GraficoPorDia({ dados }: { dados: Indicadores['adesaoPorDia'] }) {
 
 export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[]; eu: string }) {
   const c = useCores();
-  const [periodo, setPeriodo] = useState<Periodo>('7');
+  const [periodo, setPeriodo] = useState<Periodo>('hoje');
   const [dados, setDados] = useState<DadosDoPaciente[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [acesso] = useState(() => ultimoAcesso(eu));
   const meus = useMemo(
     // A lista de pacientes não traz o papel; quem é profissional na clínica entra na equipe como
     // Responsável (Corresponsável), então basta estar na equipe (este painel só aparece para profissionais).
@@ -262,7 +237,7 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
     carregar
   );
 
-  const ind = useMemo(() => (dados ? calcularIndicadores(dados, periodo, new Date(), eu, acesso) : null), [dados, periodo, eu, acesso]);
+  const ind = useMemo(() => (dados ? calcularIndicadores(dados, periodo, new Date(), eu) : null), [dados, periodo, eu]);
 
   if (meus.length === 0) {
     return (
@@ -418,54 +393,30 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
         }
       />
 
-      <DuasColunas
-        principal={
-          <CartaoNumerado n={11} titulo="Próximas horas nos seus pacientes" subtitulo="O que falta hoje na agenda do plano (atrasados primeiro)">
-            {ind.agenda.length === 0 ? <Texto suave>Nada mais previsto para hoje.</Texto> : null}
-            <View>
-              {ind.agenda.slice(0, 8).map((a, k) => (
-                <Pressable
-                  key={`${a.contrato}-${a.titulo}-${a.instante.getTime()}`}
-                  accessibilityRole="button"
-                  onPress={() => irParaPaciente(a.contrato, 'registros')}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingVertical: esp[2], borderTopWidth: k === 0 ? 0 : 1, borderTopColor: c.borda }}>
-                  <Text style={{ width: 46, fontFamily: fonte.textoForte, fontSize: tamanho.texto, color: a.atrasado ? c.perigo : c.texto }}>{hora(a.instante)}</Text>
-                  <Text style={{ flex: 1, fontFamily: fonte.texto, fontSize: tamanho.texto, color: a.atrasado ? c.perigo : c.texto }} numberOfLines={1}>
-                    {a.atrasado ? 'Atrasado: ' : ''}
-                    {a.titulo} · <Text style={{ fontFamily: fonte.textoForte }}>{a.paciente}</Text>
-                  </Text>
-                  {a.atrasado ? <Etiqueta texto="sem registro" tom="perigo" /> : <Etiqueta texto={NOMES_CATEGORIAS[a.categoria]} tom="neutra" icone={null} />}
-                </Pressable>
-              ))}
-            </View>
-            {ind.agenda.length > 8 ? (
-              <Texto suave pequeno>
-                + {ind.agenda.length - 8} até o fim do dia
-              </Texto>
-            ) : null}
-          </CartaoNumerado>
-        }
-        lateral={
-          <CartaoNumerado
-            n={12}
-            titulo="Desde o seu último acesso"
-            subtitulo={acesso.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}>
-            {(
-              [
-                [ind.desdeUltimoAcesso.registros, 'registros da equipe nos seus pacientes'],
-                [ind.desdeUltimoAcesso.mudancasNoPlano, 'mudanças no plano feitas por outros profissionais'],
-                [ind.desdeUltimoAcesso.plantoesComObservacao, 'plantões encerrados com observações'],
-                [ind.desdeUltimoAcesso.pacientesNovos.length, ind.desdeUltimoAcesso.pacientesNovos.length > 1 ? `pacientes novos na sua equipe (${ind.desdeUltimoAcesso.pacientesNovos.join(', ')})` : ind.desdeUltimoAcesso.pacientesNovos.length === 1 ? `paciente novo na sua equipe (${ind.desdeUltimoAcesso.pacientesNovos[0]})` : 'pacientes novos na sua equipe'],
-              ] as const
-            ).map(([n, texto], k) => (
-              <View key={texto} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingVertical: esp[2], borderTopWidth: k === 0 ? 0 : 1, borderTopColor: c.borda }}>
-                <Text style={{ width: 40, fontFamily: fonte.titulo, fontSize: 20, color: c.texto }}>{n}</Text>
-                <Texto estilo={{ flex: 1 }}>{texto}</Texto>
-              </View>
-            ))}
-          </CartaoNumerado>
-        }
-      />
+      <CartaoNumerado n={11} titulo="Próximas horas nos seus pacientes" subtitulo="O que falta hoje na agenda do plano (atrasados primeiro)">
+        {ind.agenda.length === 0 ? <Texto suave>Nada mais previsto para hoje.</Texto> : null}
+        <View>
+          {ind.agenda.slice(0, 8).map((a, k) => (
+            <Pressable
+              key={`${a.contrato}-${a.titulo}-${a.instante.getTime()}`}
+              accessibilityRole="button"
+              onPress={() => irParaPaciente(a.contrato, 'registros')}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingVertical: esp[2], borderTopWidth: k === 0 ? 0 : 1, borderTopColor: c.borda }}>
+              <Text style={{ width: 46, fontFamily: fonte.textoForte, fontSize: tamanho.texto, color: a.atrasado ? c.perigo : c.texto }}>{hora(a.instante)}</Text>
+              <Text style={{ flex: 1, fontFamily: fonte.texto, fontSize: tamanho.texto, color: a.atrasado ? c.perigo : c.texto }} numberOfLines={1}>
+                {a.atrasado ? 'Atrasado: ' : ''}
+                {a.titulo} · <Text style={{ fontFamily: fonte.textoForte }}>{a.paciente}</Text>
+              </Text>
+              {a.atrasado ? <Etiqueta texto="sem registro" tom="perigo" /> : <Etiqueta texto={NOMES_CATEGORIAS[a.categoria]} tom="neutra" icone={null} />}
+            </Pressable>
+          ))}
+        </View>
+        {ind.agenda.length > 8 ? (
+          <Texto suave pequeno>
+            + {ind.agenda.length - 8} até o fim do dia
+          </Texto>
+        ) : null}
+      </CartaoNumerado>
     </View>
   );
 }

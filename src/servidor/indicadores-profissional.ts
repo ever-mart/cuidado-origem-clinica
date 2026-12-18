@@ -174,7 +174,6 @@ export type Indicadores = {
   pendencias: { abertas: number; antigas: number };
   linhas: LinhaDoPaciente[];
   agenda: ItemDaAgenda[];
-  desdeUltimoAcesso: { registros: number; mudancasNoPlano: number; plantoesComObservacao: number; pacientesNovos: string[] };
 };
 
 function contarPor<T>(lista: T[], chave: (x: T) => string): { nome: string; n: number }[] {
@@ -185,7 +184,7 @@ function contarPor<T>(lista: T[], chave: (x: T) => string): { nome: string; n: n
 
 const NOME_DA_MEDICAO = new Map(MODELOS_DE_MEDICAO.map((m) => [m.tipo as string, m.nome]));
 
-export function calcularIndicadores(lista: DadosDoPaciente[], periodo: Periodo, agora: Date, eu: string, ultimoAcesso: Date): Indicadores {
+export function calcularIndicadores(lista: DadosDoPaciente[], periodo: Periodo, agora: Date, eu: string): Indicadores {
   const n = DIAS_DO_PERIODO[periodo];
   const dias = diasDoPeriodo(n, agora);
   const anteriores = diasDoPeriodo(n, agora, n);
@@ -207,7 +206,6 @@ export function calcularIndicadores(lista: DadosDoPaciente[], periodo: Periodo, 
   const pendencias = { abertas: 0, antigas: 0 };
   const linhas: LinhaDoPaciente[] = [];
   const agenda: ItemDaAgenda[] = [];
-  const desde: Indicadores['desdeUltimoAcesso'] = { registros: 0, mudancasNoPlano: 0, plantoesComObservacao: 0, pacientesNovos: [] };
 
   for (const d of lista) {
     const alertas: AlertaDoPaciente[] = [];
@@ -312,13 +310,6 @@ export function calcularIndicadores(lista: DadosDoPaciente[], periodo: Periodo, 
     // 9. A linha do paciente.
     const ultimo = d.eventos.filter((e) => TIPOS_DE_CUIDADO.has(e.tipo)).reduce<string | null>((m, e) => (!m || e.ocorridoEm > m ? e.ocorridoEm : m), null);
     linhas.push({ contrato: d.paciente.contrato, pessoa: d.paciente.pessoa, nome: d.nome, adesao: porcentagem(minha), alertas: alertas.sort((a, b) => b.peso - a.peso), ultimoRegistro: ultimo });
-
-    // 12. Desde o meu último acesso (o que os outros fizeram).
-    const depois = d.eventos.filter((e) => e.autorId !== eu && new Date(e.recebidoEm ?? e.ocorridoEm).getTime() > ultimoAcesso.getTime());
-    desde.registros += depois.filter((e) => TIPOS_DE_CUIDADO.has(e.tipo)).length;
-    desde.mudancasNoPlano += depois.filter((e) => e.tipo === 'cuidado_salvo' || e.tipo === 'turno_salvo').length;
-    desde.plantoesComObservacao += depois.filter((e) => e.tipo === 'plantao_encerrado' && (txt(e.payload.observacoes).trim() || txt(e.payload.recomendacoes).trim())).length;
-    if (d.euDesde && new Date(d.euDesde).getTime() > ultimoAcesso.getTime()) desde.pacientesNovos.push(d.nome);
   }
 
   const peso = (l: LinhaDoPaciente) => l.alertas.reduce((t, a) => t + a.peso, 0);
@@ -343,6 +334,5 @@ export function calcularIndicadores(lista: DadosDoPaciente[], periodo: Periodo, 
     pendencias,
     linhas,
     agenda,
-    desdeUltimoAcesso: desde,
   };
 }

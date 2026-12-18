@@ -44,7 +44,7 @@ const CATEGORIAS: { categoria: CategoriaCuidado; icone: NomeDoIcone }[] = [
   { categoria: 'medicao', icone: 'paciente' },
   { categoria: 'controle_diario', icone: 'arquivo' },
   { categoria: 'atividade', icone: 'pessoas' },
-  { categoria: 'procedimento', icone: 'ok' },
+  { categoria: 'procedimento', icone: 'curativo' },
   { categoria: 'consulta', icone: 'relogio' },
 ];
 

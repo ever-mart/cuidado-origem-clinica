@@ -160,7 +160,7 @@ export type Registro = {
   descricao: string;
 };
 
-function registroDe(o: Record<string, unknown>): Registro {
+export function registroDe(o: Record<string, unknown>): Registro {
   const tipo = txt(o.tipo) as TipoEvento;
   const payload = o.payload && typeof o.payload === 'object' ? (o.payload as Record<string, unknown>) : {};
   let descricao: string;

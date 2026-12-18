@@ -108,6 +108,27 @@ export async function suporteDaClinica(org: string): Promise<MensagemDoSuporte[]
   }));
 }
 
+/** Chamado aberto para atendimento humano (migração 20270130120000 do app): só número e situação. */
+export type ChamadoDoSuporte = { numero: number; status: 'aberto' | 'em_atendimento' };
+
+function lerChamado(v: unknown): ChamadoDoSuporte | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const numero = Number(o.numero);
+  if (!numero) return null;
+  return { numero, status: o.status === 'em_atendimento' ? 'em_atendimento' : 'aberto' };
+}
+
+/** O chamado aberto da clínica (null = a conversa está com o assistente). */
+export async function chamadoDaClinica(org: string): Promise<ChamadoDoSuporte | null> {
+  return lerChamado(await chamar('chamado_da_clinica', { p_org: org }));
+}
+
+/** Botão "Falar com uma pessoa": abre um chamado (ou devolve o que já está aberto). */
+export async function pedirAtendimento(org: string): Promise<ChamadoDoSuporte | null> {
+  return lerChamado(await chamar('pedir_atendimento_clinica', { p_org: org }));
+}
+
 /** Envia o print para a pasta da clínica no Storage (balde "suporte") e devolve o caminho. */
 export async function enviarPrint(org: string, arquivo: Blob, tipo: string): Promise<string> {
   if (arquivo.size > 5 * 1024 * 1024) throw new Error('Imagem maior que 5 MB. Use um print menor.');
