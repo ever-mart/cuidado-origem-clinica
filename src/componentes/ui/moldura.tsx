@@ -120,14 +120,6 @@ function MenuLateral(props: {
   );
 }
 
-/**
- * Nome da clínica no topo: Sora 700 em 22 px, com linha de 28 px. A fonte tem ascendente 0,97 em e
- * descendente 0,29 em (Sora_700Bold.ttf, métricas hhea e typo iguais), então a linha de base fica
- * (28 − 1,26 × 22) / 2 + 0,29 × 22 ≈ 6,5 px acima do fim da linha. O selo usa essa margem embaixo.
- */
-const ALTURA_DA_LINHA_DO_NOME = 28;
-const DA_BASE_AO_FIM_DA_LINHA = (ALTURA_DA_LINHA_DO_NOME - 1.26 * 22) / 2 + 0.29 * 22;
-
 /** A clínica atual, no topo da tela (18/12/2026: antes ficava no rodapé do menu). */
 export type ClinicaNoTopo = { nome: string; situacao: string; tom: 'sucesso' | 'atencao' | 'perigo' };
 
@@ -161,18 +153,14 @@ export function Moldura(props: {
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: celular ? esp[3] : esp[5], backgroundColor: c.superficie, borderBottomWidth: 1, borderBottomColor: c.borda }}>
           {celular ? <BotaoIcone icone="menu" rotulo="Abrir menu" onPress={() => setGavetaAberta(true)} /> : null}
-          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', gap: esp[3] }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             {props.clinica ? (
               <>
-                <Text style={{ color: c.texto, fontFamily: fonte.titulo, fontSize: celular ? 17 : 22, lineHeight: celular ? undefined : ALTURA_DA_LINHA_DO_NOME, flexShrink: 1 }} numberOfLines={1}>
+                <Text style={{ color: c.texto, fontFamily: fonte.titulo, fontSize: celular ? 17 : 22, lineHeight: celular ? undefined : 26 }} numberOfLines={1}>
                   {props.clinica.nome}
                 </Text>
-                {!celular ? (
-                  // O selo fica com a parte de baixo na linha de base do nome (onde as letras "assentam").
-                  <View style={{ marginBottom: DA_BASE_AO_FIM_DA_LINHA }}>
-                    <Etiqueta texto={props.clinica.situacao} tom={props.clinica.tom} pequena />
-                  </View>
-                ) : null}
+                {/* Selo de status pequeno, abaixo do nome e alinhado à esquerda com ele. */}
+                {!celular ? <Etiqueta texto={props.clinica.situacao} tom={props.clinica.tom} pequena /> : null}
               </>
             ) : null}
           </View>
