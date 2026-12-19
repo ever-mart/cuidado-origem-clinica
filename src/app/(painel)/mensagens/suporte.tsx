@@ -4,7 +4,9 @@
  * A conversa da clínica com a Nexxiva (texto e print). Quem responde primeiro
  * é o assistente; "Falar com uma pessoa" abre um chamado para a equipe
  * (atendida no Nexxiva Console), e a faixa mostra o número enquanto ele está
- * aberto. Só o responsável técnico e o administrativo. Com a tela aberta,
+ * aberto. O responsável técnico, o administrativo e os profissionais (desde
+ * 19/12/2026) veem a mesma conversa; limpar é só do técnico e do
+ * administrativo. Com a tela aberta,
  * confere mensagens novas a cada 20 segundos.
  *
  * 19/12/2026: antes era uma aba da tela Mensagens; agora é um subitem do menu.
@@ -16,7 +18,7 @@ import { Image, Linking, Platform, Pressable, Text, View, useWindowDimensions } 
 
 import { Conversa, useAlturaDaConversa } from '@/componentes/chat/conversa';
 import { LimparConversa } from '@/componentes/chat/limpar-conversa';
-import { SoGestao } from '@/componentes/chat/so-gestao';
+import { ehDaGestao, SoGestao } from '@/componentes/chat/so-gestao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao, BotaoIcone } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
@@ -148,20 +150,22 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
             </View>
           )}
         </View>
-        <LimparConversa
-          titulo="Conversa com o Suporte Nexxiva"
-          quemContinuaVendo="A equipe Nexxiva continua com o histórico do atendimento."
-          clinica={{ id: clinica.id, nome: clinica.nome }}
-          mensagens={baloes}
-          aoLimpar={async (ate) => {
-            await limparSuporteDaClinica(clinica.id, ate);
-            await carregar();
-          }}
-        />
+        {ehDaGestao(clinica) ? (
+          <LimparConversa
+            titulo="Conversa com o Suporte Nexxiva"
+            quemContinuaVendo="A equipe Nexxiva continua com o histórico do atendimento."
+            clinica={{ id: clinica.id, nome: clinica.nome }}
+            mensagens={baloes}
+            aoLimpar={async (ate) => {
+              await limparSuporteDaClinica(clinica.id, ate);
+              await carregar();
+            }}
+          />
+        ) : null}
       </View>
       <Conversa
         baloes={baloes.map((b, i) => ({ ...b, extra: mensagens[i].foto ? <PrintDaMensagem caminho={mensagens[i].foto} /> : undefined }))}
-        vazio="Escreva sua dúvida: a equipe Nexxiva responde aqui. O técnico e o administrativo da clínica veem a mesma conversa."
+        vazio="Escreva sua dúvida: a equipe Nexxiva responde aqui. O técnico, o administrativo e os profissionais da clínica veem a mesma conversa."
         altura={altura}
         podeEscrever={!!eu}
         placeholder="Escreva para o Suporte Nexxiva…"
@@ -190,11 +194,11 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
 
 export default function TelaSuporteNexxiva() {
   return (
-    <SoGestao>
+    <SoGestao suporte>
       {(clinica) => (
         <Pagina
           titulo="Suporte Nexxiva"
-          subtitulo="Conversa da clínica: o técnico e o administrativo veem e escrevem. Atendimento de segunda a sexta, das 9h às 18h.">
+          subtitulo="Conversa da clínica: o técnico, o administrativo e os profissionais veem e escrevem. Atendimento de segunda a sexta, das 9h às 18h.">
           <SuporteNexxiva clinica={clinica} />
         </Pagina>
       )}

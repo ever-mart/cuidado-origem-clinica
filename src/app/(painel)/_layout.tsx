@@ -23,9 +23,9 @@ function funcoesDe(m: MinhaClinica | null): string {
 export default function LayoutDoPainel() {
   const { sessao, nome, clinica, sair } = useSessao();
   const caminho = usePathname();
-  // Mensagens não lidas (equipe + Suporte), só para o técnico e o administrativo.
+  // Mensagens não lidas (equipe + Suporte): técnico e administrativo; o profissional só tem o Suporte.
   // Relê ao trocar de tela, para o número sumir depois de abrir a conversa.
-  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo) ? clinica.id : null, caminho);
+  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo || clinica.profissional) ? clinica.id : null, caminho);
   if (sessao === undefined) {
     return (
       <Pagina estreita>
@@ -57,6 +57,15 @@ export default function LayoutDoPainel() {
     });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
     itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
+  } else if (clinica?.profissional) {
+    // O profissional fala com o Suporte Nexxiva pela clínica (19/12/2026); as mensagens da equipe não são dele.
+    itens.push({
+      rotulo: 'Mensagens',
+      icone: 'convite',
+      href: '/mensagens' as Href,
+      contador: naoLidas?.suporte || undefined,
+      subitens: [{ rotulo: 'Suporte Nexxiva', href: '/mensagens/suporte' as Href, contador: naoLidas?.suporte }],
+    });
   }
   // Relatórios: horas (técnico e administrativo) e eficiência (técnico e profissional).
   const relatorios: { rotulo: string; href: Href }[] = [];

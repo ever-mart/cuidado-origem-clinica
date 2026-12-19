@@ -81,8 +81,7 @@ export function LimparConversa(props: {
           </>
         }>
         <Texto>
-          As {props.mensagens.length === 1 ? 'mensagem' : `${props.mensagens.length} mensagens`} desta conversa vão sumir aqui no painel, para o técnico e o administrativo da
-          clínica. {props.quemContinuaVendo}
+          As {props.mensagens.length === 1 ? 'mensagem' : `${props.mensagens.length} mensagens`} desta conversa vão sumir aqui no painel, para todos da clínica. {props.quemContinuaVendo}
         </Texto>
         <Texto suave>Se quiser guardar, exporte antes para PDF. Na janela que abrir, escolha &quot;Salvar como PDF&quot;.</Texto>
         <Botao titulo="Exportar para PDF" variante="secundario" icone="arquivo" ocupado={exportando} onPress={() => void exportar()} />

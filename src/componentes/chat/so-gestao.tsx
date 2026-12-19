@@ -1,7 +1,8 @@
 /**
- * so-gestao.tsx — as telas de Mensagens (Equipe e Suporte Nexxiva) são só do
- * responsável técnico e do administrativo. Para os outros, explica onde falar
- * com a clínica.
+ * so-gestao.tsx — quem usa as telas de Mensagens:
+ *  - Equipe: só o responsável técnico e o administrativo;
+ *  - Suporte Nexxiva (`suporte`): também os profissionais (pedido de 19/12/2026).
+ * Para os outros, explica onde falar com a clínica.
  */
 import type { ReactNode } from 'react';
 
@@ -11,19 +12,28 @@ import { Pagina } from '@/componentes/ui/pagina';
 import type { MinhaClinica } from '@/servidor/clinica';
 import { ComClinica } from '@/sessao/guarda';
 
-export function SoGestao({ children }: { children: (clinica: MinhaClinica) => ReactNode }) {
+/** Técnico ou administrativo (mensagens da equipe, limpar conversas). */
+export const ehDaGestao = (c: MinhaClinica) => c.tecnico || c.administrativo;
+/** Técnico, administrativo ou profissional (Suporte Nexxiva da clínica). */
+export const falaComOSuporte = (c: MinhaClinica) => c.tecnico || c.administrativo || c.profissional;
+
+export function SoGestao({ children, suporte }: { children: (clinica: MinhaClinica) => ReactNode; suporte?: boolean }) {
   return (
     <ComClinica>
       {(clinica) =>
-        clinica.tecnico || clinica.administrativo ? (
+        (suporte ? falaComOSuporte(clinica) : ehDaGestao(clinica)) ? (
           children(clinica)
         ) : (
           <Pagina titulo="Mensagens">
             <Cartao>
               <EstadoVazio
                 icone="convite"
-                titulo="Só para o técnico e o administrativo"
-                texto="As mensagens da equipe e o Suporte Nexxiva da clínica ficam com o responsável técnico e o administrativo. Para falar com a clínica, use o app: menu ⋮ → Chat com a clínica."
+                titulo={suporte ? 'Só para o técnico, o administrativo e os profissionais' : 'Só para o técnico e o administrativo'}
+                texto={
+                  suporte
+                    ? 'O Suporte Nexxiva da clínica fica com o responsável técnico, o administrativo e os profissionais. Para falar com a clínica, use o app: menu ⋮ → Chat com a clínica.'
+                    : 'As mensagens da equipe ficam com o responsável técnico e o administrativo. Para falar com a clínica, use o app: menu ⋮ → Chat com a clínica.'
+                }
               />
             </Cartao>
           </Pagina>
