@@ -181,3 +181,14 @@ export function useMensagensNaoLidas(org: string | null, gatilho?: string): Resu
   }, [org, gatilho]);
   return org ? r : null;
 }
+
+// ---------------------------------------------------------------- limpar (só no painel)
+// Migração 20270201120000 do Cuidado em Dia: some só no painel da clínica, até `ate`.
+
+export async function limparConversaComMembro(org: string, membro: string, ate: string): Promise<void> {
+  await chamar('clinica_chat_equipe_limpar', { p_org: org, p_membro: membro, p_ate: ate });
+}
+
+export async function limparSuporteDaClinica(org: string, ate: string): Promise<void> {
+  await chamar('suporte_clinica_limpar', { p_org: org, p_ate: ate });
+}
