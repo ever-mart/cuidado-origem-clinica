@@ -14,6 +14,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { Conversa, ItemDeConversa, useAlturaDaConversa } from '@/componentes/chat/conversa';
+import { LimparConversa } from '@/componentes/chat/limpar-conversa';
 import { SoGestao } from '@/componentes/chat/so-gestao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -22,7 +23,14 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Pagina } from '@/componentes/ui/pagina';
 import type { MinhaClinica } from '@/servidor/clinica';
-import { conversaComMembro, conversasDaEquipe, responderMembro, type ConversaDaEquipe, type MensagemDaEquipe } from '@/servidor/chats';
+import {
+  conversaComMembro,
+  conversasDaEquipe,
+  limparConversaComMembro,
+  responderMembro,
+  type ConversaDaEquipe,
+  type MensagemDaEquipe,
+} from '@/servidor/chats';
 import { esp, quebra } from '@/tema/tokens';
 
 const funcaoDo = (m: ConversaDaEquipe) => (m.profissional && m.cuidador ? 'Profissional e cuidador' : m.profissional ? 'Profissional' : 'Cuidador');
@@ -98,20 +106,39 @@ function ChatDaEquipe({ clinica }: { clinica: MinhaClinica }) {
     </Cartao>
   );
 
+  const baloes = atual
+    ? mensagens.map((m) => ({
+        id: m.id,
+        minha: m.daClinica,
+        autor: m.daClinica ? `${m.autor ?? 'Clínica'} · ${clinica.nome}` : atual.nome,
+        texto: m.texto,
+        em: m.em,
+      }))
+    : [];
+
   const conversa = atual ? (
     <Cartao
       titulo={`${atual.nome} · ${funcaoDo(atual)}`}
-      acao={estreito ? <BotaoIcone icone="fechar" rotulo="Voltar para a lista" onPress={() => setMembro(null)} /> : null}
+      acao={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[1] }}>
+          <LimparConversa
+            titulo={`Conversa com ${atual.nome}`}
+            quemContinuaVendo={`${atual.nome.split(' ')[0]} continua vendo a conversa no app.`}
+            clinica={{ id: clinica.id, nome: clinica.nome }}
+            mensagens={baloes}
+            aoLimpar={async (ate) => {
+              await limparConversaComMembro(clinica.id, atual.membroId, ate);
+              await carregar();
+              setMensagens(await conversaComMembro(clinica.id, atual.membroId));
+            }}
+          />
+          {estreito ? <BotaoIcone icone="fechar" rotulo="Voltar para a lista" onPress={() => setMembro(null)} /> : null}
+        </View>
+      }
       gap={esp[2]}>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       <Conversa
-        baloes={mensagens.map((m) => ({
-          id: m.id,
-          minha: m.daClinica,
-          autor: m.daClinica ? `${m.autor ?? 'Clínica'} · ${clinica.nome}` : atual.nome,
-          texto: m.texto,
-          em: m.em,
-        }))}
+        baloes={baloes}
         vazio={`Nenhuma mensagem com ${atual.nome.split(' ')[0]} ainda.`}
         altura={altura}
         podeEscrever

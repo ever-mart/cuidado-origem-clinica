@@ -30,6 +30,7 @@ import {
   Settings,
   Stethoscope,
   Star,
+  Trash2,
   Sun,
   Upload,
   UserMinus,
@@ -71,6 +72,7 @@ const ICONES = {
   pessoas: Users,
   fechar: X,
   estrela: Star,
+  lixeira: Trash2,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;

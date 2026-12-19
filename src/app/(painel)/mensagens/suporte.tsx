@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 
 import { Conversa, useAlturaDaConversa } from '@/componentes/chat/conversa';
+import { LimparConversa } from '@/componentes/chat/limpar-conversa';
 import { SoGestao } from '@/componentes/chat/so-gestao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao, BotaoIcone } from '@/componentes/ui/botao';
@@ -27,6 +28,7 @@ import {
   chamadoDaClinica,
   enviarPrint,
   escreverAoSuporte,
+  limparSuporteDaClinica,
   linkDoPrint,
   pedirAtendimento,
   suporteDaClinica,
@@ -114,36 +116,51 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
 
   if (!mensagens) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Cartao>;
   const eu = sessao?.user.id;
+  const baloes = mensagens.map((m) => ({
+    id: m.id,
+    minha: !m.deSuporte,
+    autor: m.deSuporte ? (m.automatica ? 'Suporte Nexxiva · resposta automática' : `Suporte Nexxiva${m.autor ? ` (${m.autor})` : ''}`) : `${m.autor ?? 'Clínica'} · ${clinica.nome}`,
+    texto: m.texto,
+    em: m.em,
+    suave: m.automatica,
+    nota: m.foto ? '[print anexado]' : undefined,
+  }));
   return (
     <Cartao gap={esp[2]}>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
-      {chamado ? (
-        <Faixa
-          tom="sucesso"
-          texto={
-            chamado.status === 'em_atendimento'
-              ? `Chamado #${chamado.numero}: uma pessoa da equipe Nexxiva está atendendo a clínica.`
-              : `Chamado #${chamado.numero} aberto. Uma pessoa da equipe Nexxiva vai responder por aqui.`
-          }
-        />
-      ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
-          <Texto suave pequeno>
-            O assistente responde na hora. Se preferir, chame uma pessoa da equipe.
-          </Texto>
-          <Botao titulo="Falar com uma pessoa" variante="secundario" icone="pessoas" pequeno ocupado={pedindo} onPress={() => void chamarPessoa()} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {chamado ? (
+            <Faixa
+              tom="sucesso"
+              texto={
+                chamado.status === 'em_atendimento'
+                  ? `Chamado #${chamado.numero}: uma pessoa da equipe Nexxiva está atendendo a clínica.`
+                  : `Chamado #${chamado.numero} aberto. Uma pessoa da equipe Nexxiva vai responder por aqui.`
+              }
+            />
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
+              <Texto suave pequeno>
+                O assistente responde na hora. Se preferir, chame uma pessoa da equipe.
+              </Texto>
+              <Botao titulo="Falar com uma pessoa" variante="secundario" icone="pessoas" pequeno ocupado={pedindo} onPress={() => void chamarPessoa()} />
+            </View>
+          )}
         </View>
-      )}
+        <LimparConversa
+          titulo="Conversa com o Suporte Nexxiva"
+          quemContinuaVendo="A equipe Nexxiva continua com o histórico do atendimento."
+          clinica={{ id: clinica.id, nome: clinica.nome }}
+          mensagens={baloes}
+          aoLimpar={async (ate) => {
+            await limparSuporteDaClinica(clinica.id, ate);
+            await carregar();
+          }}
+        />
+      </View>
       <Conversa
-        baloes={mensagens.map((m) => ({
-          id: m.id,
-          minha: !m.deSuporte,
-          autor: m.deSuporte ? (m.automatica ? 'Suporte Nexxiva · resposta automática' : `Suporte Nexxiva${m.autor ? ` (${m.autor})` : ''}`) : `${m.autor ?? 'Clínica'} · ${clinica.nome}`,
-          texto: m.texto,
-          em: m.em,
-          suave: m.automatica,
-          extra: m.foto ? <PrintDaMensagem caminho={m.foto} /> : undefined,
-        }))}
+        baloes={baloes.map((b, i) => ({ ...b, extra: mensagens[i].foto ? <PrintDaMensagem caminho={mensagens[i].foto} /> : undefined }))}
         vazio="Escreva sua dúvida: a equipe Nexxiva responde aqui. O técnico e o administrativo da clínica veem a mesma conversa."
         altura={altura}
         podeEscrever={!!eu}
