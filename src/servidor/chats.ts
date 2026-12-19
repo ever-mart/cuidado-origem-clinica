@@ -158,8 +158,11 @@ export async function resumoDasMensagens(org: string): Promise<ResumoDasMensagen
   return { equipe: Number(o.equipe) || 0, suporte: Number(o.suporte) || 0 };
 }
 
-/** Não lidas da clínica (equipe + suporte), atualizado a cada minuto. null = não é técnico/administrativo. */
-export function useMensagensNaoLidas(org: string | null): ResumoDasMensagens | null {
+/**
+ * Não lidas da clínica (equipe + suporte), atualizado a cada minuto e sempre
+ * que `gatilho` muda (ex.: a tela atual). null = não é técnico/administrativo.
+ */
+export function useMensagensNaoLidas(org: string | null, gatilho?: string): ResumoDasMensagens | null {
   const [r, setR] = useState<ResumoDasMensagens | null>(null);
   useEffect(() => {
     if (!org) return;
@@ -175,6 +178,6 @@ export function useMensagensNaoLidas(org: string | null): ResumoDasMensagens | n
       vivo = false;
       clearInterval(t);
     };
-  }, [org]);
+  }, [org, gatilho]);
   return org ? r : null;
 }

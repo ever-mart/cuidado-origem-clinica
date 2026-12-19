@@ -2,7 +2,7 @@
  * (painel)/_layout.tsx — telas com login, dentro da Moldura (menu lateral e
  * barra superior). O menu mostra só o que a função da pessoa pode usar.
  */
-import { Redirect, router, Slot, type Href } from 'expo-router';
+import { Redirect, router, Slot, usePathname, type Href } from 'expo-router';
 
 import { TelaSenhaInicial } from '@/componentes/senha-inicial';
 import { Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
@@ -22,8 +22,10 @@ function funcoesDe(m: MinhaClinica | null): string {
 
 export default function LayoutDoPainel() {
   const { sessao, nome, clinica, sair } = useSessao();
+  const caminho = usePathname();
   // Mensagens não lidas (equipe + Suporte), só para o técnico e o administrativo.
-  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo) ? clinica.id : null);
+  // Relê ao trocar de tela, para o número sumir depois de abrir a conversa.
+  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo) ? clinica.id : null, caminho);
   if (sessao === undefined) {
     return (
       <Pagina estreita>
@@ -42,7 +44,17 @@ export default function LayoutDoPainel() {
   // Contratos: só o administrativo (cria o contrato e cadastra o paciente e a família).
   if (clinica?.administrativo) itens.push({ rotulo: 'Contratos', icone: 'arquivo', href: '/contratos' as Href });
   if (responsavel) {
-    itens.push({ rotulo: 'Mensagens', icone: 'convite', href: '/mensagens' as Href, contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined });
+    // Mensagens abre Equipe e Suporte Nexxiva no menu, como Relatórios (19/12/2026: antes eram abas).
+    itens.push({
+      rotulo: 'Mensagens',
+      icone: 'convite',
+      href: '/mensagens' as Href,
+      contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined,
+      subitens: [
+        { rotulo: 'Equipe', href: '/mensagens/equipe' as Href, contador: naoLidas?.equipe },
+        { rotulo: 'Suporte Nexxiva', href: '/mensagens/suporte' as Href, contador: naoLidas?.suporte },
+      ],
+    });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
     itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
   }
