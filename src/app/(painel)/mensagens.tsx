@@ -48,12 +48,25 @@ import { esp, fonte, quebra } from '@/tema/tokens';
 
 type Aba = 'equipe' | 'suporte';
 
+/**
+ * Altura da área das mensagens para que a conversa inteira (faixa, mensagens,
+ * caixa de escrever e o aviso de baixo) caiba na janela sem rolar a página:
+ * a altura da janela menos o que fica em volta (barra de cima, título da
+ * página, abas, título do cartão etc.). Só a lista de mensagens rola.
+ */
+const ALTURA_MINIMA = 220;
+function useAlturaDaConversa(emVolta: number) {
+  const { height } = useWindowDimensions();
+  return Math.max(ALTURA_MINIMA, Math.round(height - emVolta));
+}
+
 const funcaoDo = (m: ConversaDaEquipe) => (m.profissional && m.cuidador ? 'Profissional e cuidador' : m.profissional ? 'Profissional' : 'Cuidador');
 
 function ChatDaEquipe({ clinica }: { clinica: MinhaClinica }) {
   const avisar = useAvisos();
   const { width } = useWindowDimensions();
   const estreito = width < quebra.tablet;
+  const altura = useAlturaDaConversa(estreito ? 470 : 440);
   const [lista, setLista] = useState<ConversaDaEquipe[] | null>(null);
   const [membro, setMembro] = useState<string | null>(null);
   const [mensagens, setMensagens] = useState<MensagemDaEquipe[]>([]);
@@ -124,6 +137,7 @@ function ChatDaEquipe({ clinica }: { clinica: MinhaClinica }) {
           em: m.em,
         }))}
         vazio={`Nenhuma mensagem com ${atual.nome.split(' ')[0]} ainda.`}
+        altura={altura}
         podeEscrever
         placeholder={`Escreva para ${atual.nome.split(' ')[0]}…`}
         aoEnviar={async (texto) => {
@@ -181,6 +195,8 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
   const [print, setPrint] = useState<File | null>(null);
   const [chamado, setChamado] = useState<ChamadoDoSuporte | null>(null);
   const [pedindo, setPedindo] = useState(false);
+  const { width } = useWindowDimensions();
+  const altura = useAlturaDaConversa(width < quebra.celular ? 540 : 480);
   const entrada = useRef<HTMLInputElement | null>(null);
 
   const carregar = useCallback(async () => {
@@ -260,6 +276,7 @@ function SuporteNexxiva({ clinica }: { clinica: MinhaClinica }) {
           extra: m.foto ? <PrintDaMensagem caminho={m.foto} /> : undefined,
         }))}
         vazio="Escreva sua dúvida: a equipe Nexxiva responde aqui. O técnico e o administrativo da clínica veem a mesma conversa."
+        altura={altura}
         podeEscrever={!!eu}
         placeholder="Escreva para o Suporte Nexxiva…"
         temAnexo={!!print}
