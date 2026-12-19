@@ -153,13 +153,13 @@ export function Moldura(props: {
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: celular ? esp[3] : esp[5], backgroundColor: c.superficie, borderBottomWidth: 1, borderBottomColor: c.borda }}>
           {celular ? <BotaoIcone icone="menu" rotulo="Abrir menu" onPress={() => setGavetaAberta(true)} /> : null}
-          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: esp[3] }}>
             {props.clinica ? (
               <>
                 <Text style={{ color: c.texto, fontFamily: fonte.titulo, fontSize: celular ? 17 : 22, flexShrink: 1 }} numberOfLines={1}>
                   {props.clinica.nome}
                 </Text>
-                {!celular ? <Etiqueta texto={props.clinica.situacao} tom={props.clinica.tom} /> : null}
+                {!celular ? <Etiqueta texto={props.clinica.situacao} tom={props.clinica.tom} pequena /> : null}
               </>
             ) : null}
           </View>
