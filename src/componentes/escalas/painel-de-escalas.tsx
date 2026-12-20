@@ -13,6 +13,9 @@
  *   tela. "Voltar à escala fixa" desfaz as trocas do dia.
  * - Clique numa vaga: à direita, a lista de cuidadores (da equipe e livres
  *   primeiro, com as horas da semana; ocupados e fora da equipe avisados).
+ * - Mudança na escala fixa vale do dia clicado em diante; dias que já passaram
+ *   ficam como estavam e não se mexem mais (pedido do Everson em 20/12/2026;
+ *   migração 20270206120000).
  * - Pincel: escolha um cuidador na lista e clique nas vagas para escalar.
  * - Borracha (acima da lista): clique nas vagas para tirar quem está escalado
  *   (toda semana ou só no dia, como o resto da tela). Caixa de pesquisa por
@@ -109,9 +112,9 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
     if (!dados || ocupado) return;
     setOcupado(true);
     const p = dados.pacientes.find((x) => x.contrato === alvo.contrato);
-    const quando = alcance === 'fixa' ? `toda ${NOMES_DIAS[diaDaSemana(alvo.dia)].toLowerCase()}` : `só em ${ddmm(alvo.dia)}`;
+    const quando = alcance === 'fixa' ? `toda ${NOMES_DIAS[diaDaSemana(alvo.dia)].toLowerCase()} a partir de ${ddmm(alvo.dia)}` : `só em ${ddmm(alvo.dia)}`;
     try {
-      const entrou = await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia) } : { dia: alvo.dia });
+      const entrou = await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia), desde: alvo.dia } : { dia: alvo.dia });
       const quem = usuario ? `${primeiroNome(nome(usuario))} escalado(a)` : 'Vaga liberada';
       avisar(`${quem}: ${primeiroNome(p?.paciente ?? '')}, ${quando}.${entrou ? ' Entrou na equipe do paciente.' : ''}`);
       setSel(null);
@@ -138,6 +141,8 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
   }
 
   const clicarVaga = (alvo: Selecao) => {
+    // Dias que já passaram ficam como estavam (o banco também recusa).
+    if (dados && alvo.dia < dados.hoje) return;
     if (pincel === BORRACHA) {
       // Borracha: só apaga vaga preenchida; vaga vazia fica como está.
       const v = contas?.celulas.get(chaveDaCelula(alvo.contrato, alvo.turnoId, alvo.dia))?.find((x) => x.vaga === alvo.vaga);
@@ -183,7 +188,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
         <View style={{ flex: 1, minWidth: LARGURA_TURNO + 7 * LARGURA_MIN_DIA }}>
           <LinhaDoCabecalho dias={dias} titulo={visao === 'paciente' ? 'Turno' : 'Cuidador'} />
           {visao === 'paciente'
-            ? pacientes.map((p) => <BlocoDoPaciente key={p.contrato} p={p} dias={dias} contas={contas} sel={sel} pincel={pincel} nome={nome} aoClicar={clicarVaga} />)
+            ? pacientes.map((p) => <BlocoDoPaciente key={p.contrato} p={p} dias={dias} hoje={dados.hoje} contas={contas} sel={sel} pincel={pincel} nome={nome} aoClicar={clicarVaga} />)
             : <PorCuidador dados={dados} contas={contas} dias={dias} filtro={filtro} sel={sel} aoClicar={clicarVaga} />}
         </View>
       </ScrollView>
@@ -249,7 +254,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
               aoEscolher={setAlcance}
             />
             <Texto suave pequeno>
-              {alcance === 'fixa' ? 'Muda a escala fixa: vale para este dia da semana em todas as semanas.' : 'Troca pontual (falta, folga, férias): vale só para a data clicada.'}
+              {alcance === 'fixa' ? 'Muda a escala fixa do dia clicado em diante: vale para este dia da semana nas próximas semanas. As semanas que já passaram ficam como estavam.' : 'Troca pontual (falta, folga, férias): vale só para a data clicada.'}
             </Texto>
           </Cartao>
           {dados && contas && sel ? (
@@ -289,6 +294,7 @@ function LinhaDoCabecalho({ dias, titulo }: { dias: string[]; titulo: string }) 
 function BlocoDoPaciente(props: {
   p: PacienteDaEscala;
   dias: string[];
+  hoje: string;
   contas: ContasDaSemana;
   sel: Selecao | null;
   pincel: string | null;
@@ -323,6 +329,7 @@ function BlocoDoPaciente(props: {
                         key={v.vaga}
                         v={v}
                         marcada={marcada}
+                        passado={d < props.hoje}
                         rotulo={v.usuarioId ? primeiroNome(props.nome(v.usuarioId)) : props.pincel && props.pincel !== BORRACHA ? `+ ${primeiroNome(props.nome(props.pincel))}` : '+ Escalar'}
                         descricao={`${horarioDoTurno(t)}, ${SIGLA[diaDaSemana(d)]} ${ddmm(d)}: ${v.usuarioId ? props.nome(v.usuarioId) : 'sem cuidador'}`}
                         aoClicar={() => props.aoClicar(alvo)}
@@ -346,7 +353,7 @@ function BlocoDoPaciente(props: {
 }
 
 /** Uma vaga: azul (fixa), amarela (troca), vermelha tracejada (sem ninguém), borda vermelha (conflito). */
-function BotaoDaVaga({ v, marcada, rotulo, descricao, aoClicar, segundaLinha }: { v: Pick<CelulaDaVaga, 'usuarioId' | 'trocado' | 'conflito'>; marcada: boolean; rotulo: string; descricao: string; aoClicar: () => void; segundaLinha?: string }) {
+function BotaoDaVaga({ v, marcada, passado, rotulo, descricao, aoClicar, segundaLinha }: { v: Pick<CelulaDaVaga, 'usuarioId' | 'trocado' | 'conflito'>; marcada: boolean; passado?: boolean; rotulo: string; descricao: string; aoClicar: () => void; segundaLinha?: string }) {
   const c = useCores();
   const vazia = !v.usuarioId;
   const estilo = vazia
@@ -359,9 +366,12 @@ function BotaoDaVaga({ v, marcada, rotulo, descricao, aoClicar, segundaLinha }: 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={descricao}
+      accessibilityLabel={passado ? `${descricao} (dia que já passou)` : descricao}
+      accessibilityState={{ disabled: !!passado }}
+      disabled={passado}
       onPress={aoClicar}
       style={{
+        opacity: passado ? 0.5 : 1,
         minHeight: 34,
         flexDirection: 'row',
         alignItems: 'center',
@@ -430,6 +440,7 @@ function PorCuidador(props: { dados: DadosDaEscala; contas: ContasDaSemana; dias
                           key={`${o.contrato}|${o.turno.registroId}|${o.vaga}`}
                           v={{ usuarioId: id, trocado: !!v?.trocado, conflito: v?.conflito ?? null }}
                           marcada={marcada}
+                          passado={o.dia < props.dados.hoje}
                           rotulo={primeiroNome(o.paciente)}
                           segundaLinha={horarioCurto(o.turno)}
                           descricao={`${o.paciente}, ${horarioDoTurno(o.turno)}, ${ddmm(o.dia)}`}
@@ -466,6 +477,12 @@ function Legenda() {
           </Texto>
         </View>
       ))}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+        <View style={{ width: 14, height: 14, borderRadius: 4, backgroundColor: c.destaqueSuave, opacity: 0.5 }} />
+        <Texto suave pequeno>
+          Dia que já passou (fica como estava)
+        </Texto>
+      </View>
     </View>
   );
 }
@@ -540,7 +557,7 @@ function PainelDaVaga(props: {
         {temTroca ? <Botao titulo="Voltar à escala fixa" variante="discreto" pequeno desabilitado={props.ocupado} onPress={props.aoVoltar} /> : null}
       </View>
       <Texto suave pequeno peso="forte">
-        {`${v.usuarioId ? 'Trocar por' : 'Escalar'} (${props.alcance === 'fixa' ? `toda ${nomeDoDia.toLowerCase()}` : `só em ${ddmm(sel.dia)}`})`}
+        {`${v.usuarioId ? 'Trocar por' : 'Escalar'} (${props.alcance === 'fixa' ? `toda ${nomeDoDia.toLowerCase()} a partir de ${ddmm(sel.dia)}` : `só em ${ddmm(sel.dia)}`})`}
       </Texto>
       {candidatos.length === 0 ? (
         <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
