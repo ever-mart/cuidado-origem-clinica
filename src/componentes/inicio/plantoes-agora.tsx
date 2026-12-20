@@ -9,7 +9,8 @@
  * toda, "Plantões não iniciados" em cima e "De plantão agora" embaixo, as
  * duas no mesmo formato de lista.
  * Em espaço estreito a tabela vira lista, para nunca precisar de rolagem
- * para o lado.
+ * para o lado. Sem botão "Ver paciente": o nome do paciente já abre a tela
+ * dele; o último cuidador mostra telefone e WhatsApp (19/12/2026).
  *
  * Atualiza sozinho: a cada minuto (o atraso cresce) e quando chega registro
  * novo de algum paciente (canal ao vivo). Sem a função no banco, os cards não
@@ -19,7 +20,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
 
-import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
@@ -73,28 +73,13 @@ function TelefoneComWhatsApp({ telefone }: { telefone: Telefone }) {
   );
 }
 
-/** Ícone do WhatsApp ao lado do nome do cuidador (abre a conversa). */
-function BotaoWhatsApp({ telefone, nome }: { telefone: Telefone; nome: string }) {
-  const c = useCores();
-  return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`Chamar ${nome} no WhatsApp`}
-      onPress={() => void Linking.openURL(linkWhatsApp(telefone))}
-      hitSlop={6}
-      style={{ width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.borda }}>
-      <Icone nome="whatsapp" cor={c.sucesso} tamanho={17} />
-    </Pressable>
-  );
-}
-
-/** Nome do cuidador + WhatsApp (quando ele ainda é da clínica e tem telefone). */
+/** Nome do cuidador, telefone e WhatsApp (quando ele ainda é da clínica e tem telefone). */
 function NomeComWhatsApp({ cuidador }: { cuidador: CuidadorDoPlantao | null }) {
   if (!cuidador) return <Texto suave>—</Texto>;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap', minWidth: 0 }}>
       <Texto estilo={{ flexShrink: 1 }}>{cuidador.nome}</Texto>
-      {cuidador.telefone ? <BotaoWhatsApp telefone={cuidador.telefone} nome={cuidador.nome} /> : null}
+      {cuidador.telefone ? <TelefoneComWhatsApp telefone={cuidador.telefone} /> : null}
     </View>
   );
 }
@@ -165,7 +150,6 @@ function TabelaOuLista<T extends { chave: string }>({
   linhas,
   celulas,
   pilha,
-  acao,
 }: {
   colunas: Coluna[];
   linhas: T[];
@@ -173,8 +157,6 @@ function TabelaOuLista<T extends { chave: string }>({
   celulas: (l: T) => ReactNode[];
   /** A linha no modo lista (estreito). */
   pilha: (l: T) => ReactNode;
-  /** Botão no fim da linha (opcional). */
-  acao?: (l: T) => ReactNode;
 }) {
   const c = useCores();
   const [largura, setLargura] = useState(0);
@@ -190,7 +172,6 @@ function TabelaOuLista<T extends { chave: string }>({
                 {col.titulo}
               </Text>
             ))}
-            {acao ? <View style={{ width: 120 }} /> : null}
           </View>
           {linhas.map((l, i) => (
             <View key={l.chave} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingVertical: esp[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.borda }}>
@@ -199,7 +180,6 @@ function TabelaOuLista<T extends { chave: string }>({
                   {cel}
                 </View>
               ))}
-              {acao ? <View style={{ width: 120, alignItems: 'flex-end' }}>{acao(l)}</View> : null}
             </View>
           ))}
         </>
@@ -225,8 +205,6 @@ function LinhaVazia({ texto }: { texto: string }) {
     </View>
   );
 }
-
-const verPaciente = (contrato: string) => <Botao titulo="Ver paciente" variante="secundario" pequeno onPress={() => irParaPaciente(contrato)} />;
 
 /** "De plantão agora" em lista, na largura toda, abaixo dos não iniciados (19/12/2026). */
 export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
@@ -255,7 +233,6 @@ export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
               {p.atraso > TOLERANCIA_DO_PLANTAO_MIN ? <Etiqueta texto={`atraso de ${tempo(p.atraso)}`} tom="atencao" /> : null}
             </View>,
           ]}
-          acao={(p) => verPaciente(p.contrato)}
           pilha={(p) => (
             <>
               <CuidadorComTelefone cuidador={p.cuidador} />
@@ -307,7 +284,6 @@ export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
             <Texto key="i">{horario(p.previsto, r.agora)}</Texto>,
             <Etiqueta key="a" texto={tempo(p.atraso)} tom="perigo" />,
           ]}
-          acao={(p) => verPaciente(p.contrato)}
           pilha={(p) => (
             <>
               <LinkDoPaciente contrato={p.contrato} paciente={p.paciente} />
