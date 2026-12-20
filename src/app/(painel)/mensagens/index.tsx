@@ -1,13 +1,14 @@
 /**
  * mensagens/index.tsx — "Mensagens" sem subitem: escolher entre as mensagens
  * da Equipe e o Suporte Nexxiva, com as não lidas de cada um (como a lista de
- * Relatórios). Só o responsável técnico e o administrativo.
+ * Relatórios). Só o responsável técnico e o administrativo; o profissional,
+ * que só tem o Suporte Nexxiva (19/12/2026), vai direto para ele.
  */
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { Redirect, router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { SoGestao } from '@/componentes/chat/so-gestao';
+import { ehDaGestao, SoGestao } from '@/componentes/chat/so-gestao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
@@ -81,5 +82,5 @@ function ItemDaLista({ item }: { item: Item }) {
 }
 
 export default function TelaMensagens() {
-  return <SoGestao>{(clinica) => <Lista clinica={clinica} />}</SoGestao>;
+  return <SoGestao suporte>{(clinica) => (ehDaGestao(clinica) ? <Lista clinica={clinica} /> : <Redirect href={'/mensagens/suporte' as Href} />)}</SoGestao>;
 }
