@@ -11,8 +11,8 @@
  *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
  *   tela usa a largura toda; Eficiência é o primeiro card da faixa de cima,
  *   ao lado de Pacientes ativos e Membros da equipe (o número "De plantão
- *   agora" saiu do topo em 19/12/2026); embaixo, "Plantões não iniciados" em tabela e, à direita, "De
- *   plantão agora" compacto. Tudo quebra de linha em vez de rolar para o lado.
+ *   agora" saiu do topo em 19/12/2026); embaixo, na largura toda,
+ *   "Plantões não iniciados" e depois "De plantão agora", as duas em lista. Tudo quebra de linha em vez de rolar para o lado.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
@@ -32,7 +32,7 @@ import { Cartao, Indicador } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import type { NomeDoIcone } from '@/componentes/ui/icone';
-import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import {
@@ -223,34 +223,29 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               />
             ) : null}
           </View>
-          <DuasColunas
-            principal={
-              <>
-                {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
-                {!dados ? (
-                  <Cartao titulo="Precisa de atenção">
-                    <Esqueleto linhas={4} />
-                  </Cartao>
-                ) : pendencias.length > 0 ? (
-                  <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
-                    {pendencias.map((p, i) => (
-                      <Pendencia
-                        key={p.titulo}
-                        primeira={i === 0}
-                        tom={p.tom}
-                        icone={p.icone}
-                        titulo={p.titulo}
-                        detalhe={p.detalhe}
-                        acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
-                      />
-                    ))}
-                  </Cartao>
-                ) : null}
-                {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
-              </>
-            }
-            lateral={plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
-          />
+          {/* Largura toda: atenção, plantões não iniciados e, embaixo, de plantão agora (19/12/2026). */}
+          {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
+          {!dados ? (
+            <Cartao titulo="Precisa de atenção">
+              <Esqueleto linhas={4} />
+            </Cartao>
+          ) : pendencias.length > 0 ? (
+            <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
+              {pendencias.map((p, i) => (
+                <Pendencia
+                  key={p.titulo}
+                  primeira={i === 0}
+                  tom={p.tom}
+                  icone={p.icone}
+                  titulo={p.titulo}
+                  detalhe={p.detalhe}
+                  acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
+                />
+              ))}
+            </Cartao>
+          ) : null}
+          {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
+          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}
