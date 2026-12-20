@@ -10,8 +10,8 @@
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
  *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
  *   tela usa a largura toda; Eficiência é o primeiro card da faixa de cima,
- *   ao lado de Pacientes ativos, Membros da equipe e De plantão agora (o
- *   número); embaixo, "Plantões não iniciados" em tabela e, à direita, "De
+ *   ao lado de Pacientes ativos e Membros da equipe (o número "De plantão
+ *   agora" saiu do topo em 19/12/2026); embaixo, "Plantões não iniciados" em tabela e, à direita, "De
  *   plantão agora" compacto. Tudo quebra de linha em vez de rolar para o lado.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
@@ -208,14 +208,6 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               onPress={() => router.navigate({ pathname: '/pacientes', params: { filtro: 'ativos' } })}
             />
             <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" onPress={() => router.navigate('/equipe')} />
-            {plantoes !== undefined ? (
-              <Indicador
-                icone="relogio"
-                rotulo="De plantão agora"
-                valor={plantoes?.emAndamento.length ?? '—'}
-                detalhe={!plantoes ? ' ' : plantoes.emAndamento.length === 0 ? 'nenhum plantão aberto' : plantoes.emAndamento.length === 1 ? 'cuidador em plantão' : 'cuidadores em plantão'}
-              />
-            ) : null}
             {/* Convites e documentos só aparecem quando há algum (18/12/2026). */}
             {dados && convites.length > 0 ? (
               <Indicador icone="convite" rotulo="Convites em aberto" valor={convites.length} detalhe="aguardando resposta" onPress={() => router.navigate('/equipe')} />
