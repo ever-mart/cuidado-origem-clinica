@@ -16,7 +16,7 @@ import { Pressable, View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
-import { cpfValido } from '@/componentes/cpf-do-familiar';
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
 import { Cartao } from '@/componentes/ui/cartao';
@@ -40,7 +40,8 @@ import {
   type EquipeDoPaciente,
   type PessoaDaEquipe,
 } from '@/servidor/paciente-clinico';
-import { pessoaNaClinica } from '@/servidor/contas';
+import { DadosDeAcesso } from '@/componentes/equipe/cadastro-de-membro';
+import { dadosDeAcessoDaEquipe, type DadosDeAcessoDaPessoa } from '@/servidor/contas';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { nomeDoPaciente } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
@@ -85,7 +86,7 @@ function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; a
   );
 }
 
-export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: string }) {
+export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado; clinica: string; nomeDaClinica: string }) {
   const c = useCores();
   const avisar = useAvisos();
   const [dados, setDados] = useState<EquipeDoPaciente | null>(null);
@@ -97,33 +98,12 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
   const [tirando, setTirando] = useState<PessoaDaEquipe | null>(null);
   const [tirandoConvite, setTirandoConvite] = useState<ConvitePendente | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Depois de "Adicionar N pessoas": uma tela de convite (dados de acesso) para cada pessoa, uma de cada vez.
+  const [acessos, setAcessos] = useState<{ pessoa: PessoaDaEquipe; dados: DadosDeAcessoDaPessoa | null }[]>([]);
+  const [vez, setVez] = useState(0);
   // Busca na lista de quem pode entrar: pelo nome (na tela) ou pelo CPF (o servidor diz quem é).
   const [busca, setBusca] = useState('');
-  const [peloCpf, setPeloCpf] = useState<{ cpf: string; usuarioId: string | null; aviso: string | null } | null>(null);
-
-  async function buscarCpf(texto: string) {
-    const d = texto.replace(/\D/g, '');
-    try {
-      const r = await pessoaNaClinica(clinica, d);
-      setPeloCpf(
-        r.existe && r.membro
-          ? { cpf: d, usuarioId: r.usuarioId, aviso: null }
-          : {
-              cpf: d,
-              usuarioId: null,
-              aviso: r.cadastrado
-                ? 'Este CPF está cadastrado na Equipe, aguardando paciente. Procure pelo nome na lista.'
-                : r.conviteAberto
-                  ? 'Este CPF já tem convite da clínica em aberto. Procure pelo nome na lista.'
-                  : r.existe
-                    ? 'Este CPF não é da clínica. O administrativo cadastra em Equipe (menu).'
-                    : 'Nenhuma conta com este CPF. O administrativo cadastra em Equipe (menu).',
-            }
-      );
-    } catch (e) {
-      setPeloCpf({ cpf: d, usuarioId: null, aviso: e instanceof Error ? e.message : String(e) });
-    }
-  }
+  const peloCpf = useBuscaPorCpf(clinica, busca);
 
   const carregar = useCallback(async () => {
     try {
@@ -155,6 +135,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
 
   const adicionar = () =>
     executar(async () => {
+      const pessoas = escolhidos.map((k) => dados?.disponiveis.find((x) => chaveDe(x) === k)).filter((x): x is PessoaDaEquipe => !!x);
       const membros = escolhidos.filter((k) => k.startsWith('u:')).map((k) => k.slice(2));
       const convites = escolhidos.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
       const entraram = membros.length > 0 ? await adicionarAEquipe(p.contrato, membros) : 0;
@@ -167,6 +148,19 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
         convidados.somados > 0 ? (convidados.somados === 1 ? '1 pessoa já convidada entra ao aceitar' : `${convidados.somados} pessoas já convidadas entram ao aceitar`) : null,
       ].filter(Boolean);
       avisar(`${partes.join('. ')}.`);
+      // Os dados de acesso de cada pessoa (com nova senha inicial para quem ainda não fez o 1º acesso).
+      let lidos: (DadosDeAcessoDaPessoa | null)[] = pessoas.map(() => null);
+      try {
+        lidos = await dadosDeAcessoDaEquipe(
+          clinica,
+          p.contrato,
+          pessoas.map((x) => ({ convite: x.conviteId, usuario: x.conviteId ? null : x.usuarioId }))
+        );
+      } catch (e) {
+        avisar(`Não foi possível buscar os dados de acesso: ${e instanceof Error ? e.message : String(e)}`, 'erro');
+      }
+      setVez(0);
+      setAcessos(pessoas.map((pessoa, i) => ({ pessoa, dados: lidos[i] ?? null })));
       await carregar();
     });
 
@@ -189,7 +183,11 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
   if (!dados) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={4} />}</Cartao>;
   const termo = busca.trim().toLowerCase();
   const visiveis = dados.disponiveis.filter((x) =>
-    peloCpf ? peloCpf.usuarioId !== null && x.usuarioId === peloCpf.usuarioId : !termo || /^[\d.\-\s]+$/.test(termo) || x.nome.toLowerCase().includes(termo)
+    !termo
+      ? true
+      : peloCpf.ehCpf
+        ? !!peloCpf.achados && ((!!x.usuarioId && peloCpf.achados.usuarios.includes(x.usuarioId)) || (!!x.conviteId && peloCpf.achados.convites.includes(x.conviteId)))
+        : x.nome.toLowerCase().includes(termo)
   );
   const comecou = p.estado === 'ativo' || p.estado === 'em_aviso';
 
@@ -293,7 +291,6 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           setAdicionando(false);
           setEscolhidos([]);
           setBusca('');
-          setPeloCpf(null);
         }}
         rodape={
           <>
@@ -313,14 +310,9 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           icone="busca"
           placeholder="Buscar por nome ou CPF"
           value={busca}
-          onChangeText={(v) => {
-            setBusca(v);
-            const d = v.replace(/\D/g, '');
-            if (d.length === 11 && /^[\d.\-\s]+$/.test(v) && cpfValido(d)) void buscarCpf(d);
-            else setPeloCpf(null);
-          }}
+          onChangeText={setBusca}
+          ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
         />
-        {peloCpf?.aviso ? <Faixa tom="info" texto={peloCpf.aviso} /> : null}
         {dados.disponiveis.length === 0 ? (
           <EstadoVazio
             icone="pessoas"
@@ -328,9 +320,13 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
             texto="Aqui aparecem os profissionais e cuidadores da clínica (membros e cadastrados) que ainda não estão na equipe deste paciente. O administrativo cadastra em Equipe (menu)."
           />
         ) : null}
-        {visiveis.length === 0 && busca.trim() && !peloCpf?.aviso ? (
+        {visiveis.length === 0 && busca.trim() && !peloCpf.aviso && !peloCpf.carregando ? (
           <Texto suave>
-            {peloCpf?.usuarioId && dados.equipe.some((x) => x.usuarioId === peloCpf.usuarioId) ? 'Esta pessoa já está na equipe do paciente.' : 'Ninguém disponível com esta busca.'}
+            {peloCpf.achados?.usuarios.some((u) => dados.equipe.some((x) => x.usuarioId === u))
+              ? 'Esta pessoa já está na equipe do paciente.'
+              : peloCpf.ehCpf
+                ? 'Nenhum profissional ou cuidador disponível com este CPF. O administrativo cadastra em Equipe (menu).'
+                : 'Ninguém disponível com esta busca.'}
           </Texto>
         ) : null}
         {visiveis.map((x) => {
@@ -357,6 +353,63 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           Membro vê o paciente no app na próxima vez que abrir; quem recebeu convite, depois de aceitar. O papel vem da função na clínica.
         </Texto>
       </Gaveta>
+
+      {acessos.length > 0 ? <TelaDeConvite atual={acessos[Math.min(vez, acessos.length - 1)]} vez={Math.min(vez, acessos.length - 1)} total={acessos.length} nomeDaClinica={nomeDaClinica} aoSeguir={() => (vez + 1 < acessos.length ? setVez(vez + 1) : (setAcessos([]), setVez(0)))} /> : null}
     </>
+  );
+}
+
+/** A tela de convite de uma pessoa (igual à de "Adicionar membro"), com "Próxima pessoa" quando há mais de uma. */
+function TelaDeConvite({
+  atual,
+  vez,
+  total,
+  nomeDaClinica,
+  aoSeguir,
+}: {
+  atual: { pessoa: PessoaDaEquipe; dados: DadosDeAcessoDaPessoa | null };
+  vez: number;
+  total: number;
+  nomeDaClinica: string;
+  aoSeguir: () => void;
+}) {
+  const { pessoa, dados } = atual;
+  const nome = dados?.nome || pessoa.nome;
+  const ultima = vez + 1 >= total;
+  const membro = pessoa.situacao === 'membro';
+  return (
+    <Gaveta
+      aberta
+      titulo={membro ? 'Entrou na equipe' : 'Convite enviado'}
+      subtitulo={total > 1 ? `${nome} · ${vez + 1} de ${total}` : nome}
+      aoFechar={aoSeguir}
+      rodape={<Botao titulo={ultima ? 'Concluir' : 'Próxima pessoa'} onPress={aoSeguir} />}>
+      <Faixa
+        tom="sucesso"
+        texto={
+          membro
+            ? `${nome} entrou na equipe do paciente. Avise a pessoa.`
+            : `${nome} recebeu o convite da clínica. Ao aceitar, entra na equipe do paciente. Envie os dados de acesso.`
+        }
+      />
+      {!dados ? (
+        <Faixa tom="atencao" texto="Não foi possível buscar os dados de acesso desta pessoa. Ela pode entrar com o CPF e a senha que já tem." />
+      ) : !dados.ok ? (
+        <Faixa tom="atencao" texto={dados.motivo ?? 'Não foi possível buscar os dados de acesso desta pessoa.'} />
+      ) : !dados.temConta ? (
+        <Faixa tom="info" texto="Esta pessoa ainda não tem conta no Cuidado em Dia: ela cria a conta no app com o CPF e aceita o convite." />
+      ) : (
+        <DadosDeAcesso
+          key={`${pessoa.conviteId ?? pessoa.usuarioId}`}
+          nome={nome}
+          email={dados.email}
+          cpf={dados.cpf}
+          senha={dados.senha}
+          nomeDaClinica={nomeDaClinica}
+          telefone={dados.telefone}
+          momento={membro ? 'membro' : 'convite'}
+        />
+      )}
+    </Gaveta>
   );
 }

@@ -4,8 +4,10 @@
  * (HMAC); o painel nunca grava CPF.
  */
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 
-import type { Endereco } from '@/regras/campos/mascaras';
+import { lerTelefone } from '@/regras/cadastros/pessoas';
+import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
 
@@ -283,12 +285,14 @@ function corpoDaPessoa(p: PessoaDaEquipeNova): Record<string, unknown> {
 /**
  * Cadastra a pessoa na equipe, sem convite. Sem conta: cria a conta com os
  * dados e a senha inicial. Com conta: só o cadastro na clínica (nome, e-mail
- * e senha ficam como a pessoa deixou). O convite sai quando o responsável
- * técnico põe a pessoa na equipe de um paciente.
+ * e senha ficam como a pessoa deixou). Profissional: o convite sai quando o
+ * responsável técnico põe a pessoa na equipe de um paciente. Cuidador (só a
+ * função cuidador): já entra na clínica, sem convite (migração 20270207120000);
+ * quem cuida de quem é a escala.
  */
-export async function cadastrarNaEquipe(clinica: string, pessoa: PessoaDaEquipeNova, senha: string): Promise<{ contaNova: boolean }> {
-  const r = (await chamarContas({ acao: 'cadastrar_na_equipe_clinica', clinica, senha, ...corpoDaPessoa(pessoa) })) as Sucesso & { conta_nova?: boolean };
-  return { contaNova: r.conta_nova === true };
+export async function cadastrarNaEquipe(clinica: string, pessoa: PessoaDaEquipeNova, senha: string): Promise<{ contaNova: boolean; usuarioId: string | null }> {
+  const r = (await chamarContas({ acao: 'cadastrar_na_equipe_clinica', clinica, senha, ...corpoDaPessoa(pessoa) })) as Sucesso & { conta_nova?: boolean; usuario_id?: unknown };
+  return { contaNova: r.conta_nova === true, usuarioId: typeof r.usuario_id === 'string' ? r.usuario_id : null };
 }
 
 /** Situação de um CPF da planilha na clínica. */
@@ -344,4 +348,130 @@ export function gerarSenhaInicial(): string {
   const bytes = new Uint8Array(11);
   globalThis.crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => letras[b % letras.length]).join('') + '7';
+}
+
+// ------------------------------------------------ dados de acesso ao entrar no paciente (migração 20270203120000)
+
+/** Os dados de acesso de quem acabou de entrar (ou ser convidado) na equipe de um paciente. */
+export type DadosDeAcessoDaPessoa = {
+  ok: boolean;
+  /** Mensagem quando não deu certo para esta pessoa. */
+  motivo: string | null;
+  /** 'convite' = recebeu o convite agora (ou já tinha); 'membro' = já era da clínica. */
+  tipo: 'convite' | 'membro';
+  temConta: boolean;
+  nome: string;
+  email: string | null;
+  telefone: Telefone | null;
+  /** CPF completo (o usuário do login), só quando a senha inicial foi criada agora. */
+  cpf: string | null;
+  /** Nova senha inicial (conta criada pela clínica, ainda sem o 1º acesso); senão null. */
+  senha: string | null;
+};
+
+/**
+ * Depois de "Adicionar N pessoas" na equipe do paciente (responsável técnico):
+ * uma resposta por pessoa, na mesma ordem. Para conta criada pela clínica e
+ * ainda sem o 1º acesso, o servidor troca a senha inicial pela gerada aqui (a
+ * senha não fica guardada, então a do cadastro deixa de valer).
+ */
+export async function dadosDeAcessoDaEquipe(
+  clinica: string,
+  contrato: string,
+  pessoas: { convite: string | null; usuario: string | null }[]
+): Promise<DadosDeAcessoDaPessoa[]> {
+  const senhas = pessoas.map(() => gerarSenhaInicial());
+  const r = (await chamarContas({
+    acao: 'dados_de_acesso_equipe_clinica',
+    clinica,
+    contrato,
+    pessoas: pessoas.map((p, i) => ({ convite: p.convite, usuario: p.usuario, senha: senhas[i] })),
+  })) as Sucesso & { resultados?: unknown };
+  const lista = Array.isArray(r.resultados) ? (r.resultados as Record<string, unknown>[]) : [];
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return pessoas.map((_, i) => {
+    const x = lista[i] ?? {};
+    const ok = x.ok === true;
+    return {
+      ok,
+      motivo: ok ? null : x.ok === false ? mensagem({ ok: false, erro: String(x.erro ?? 'mensagem'), motivo: s(x.motivo) ?? undefined }) : 'Sem resposta do servidor.',
+      tipo: x.tipo === 'membro' ? 'membro' : 'convite',
+      temConta: x.tem_conta === true,
+      nome: s(x.nome) ?? '',
+      email: s(x.email),
+      telefone: lerTelefone(x.telefone),
+      cpf: s(x.cpf),
+      senha: s(x.senha),
+    };
+  });
+}
+
+// ------------------------------------------------ busca por CPF nas listas (migração 20270203120000)
+
+/** Os ids das listas que têm este CPF: membros e cadastros/convites da Equipe, e contratos (paciente ou familiar). */
+export type AchadosPeloCpf = { usuarios: string[]; convites: string[]; contratos: string[] };
+
+export async function buscarPorCpf(clinica: string, cpf: string): Promise<AchadosPeloCpf> {
+  const r = await chamarContas({ acao: 'buscar_cpf_clinica', clinica, cpf: cpf.replace(/\D/g, '') });
+  const o = (r.resultado ?? {}) as Record<string, unknown>;
+  if (o.limite) {
+    throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora(typeof o.liberado_em === 'string' ? o.liberado_em : undefined)}.`);
+  }
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  return { usuarios: ids(o.usuarios), convites: ids(o.convites), contratos: ids(o.contratos) };
+}
+
+// ------------------------------------------------ link de primeiro acesso (migração 20270207120000)
+
+/** Onde a pessoa abre o link: a página "primeiro-acesso" deste painel. */
+function enderecoDoLink(token: string): string {
+  const base =
+    Platform.OS === 'web' && typeof globalThis.location !== 'undefined'
+      ? `${globalThis.location.origin}/aplicativos/web/clinica`
+      : 'https://nexxiva.com.br/aplicativos/web/clinica';
+  return `${base}/primeiro-acesso?c=${encodeURIComponent(token)}`;
+}
+
+export type LinkDePrimeiroAcesso = {
+  url: string;
+  /** Até quando o link vale (24 horas). */
+  expiraEm: Date;
+  nome: string;
+  email: string | null;
+  telefone: Telefone | null;
+  /** CPF completo (é o usuário do login). */
+  cpf: string | null;
+};
+
+/**
+ * Gera o link de primeiro acesso (técnico ou administrativo) de quem tem conta
+ * criada pela clínica e ainda não fez o 1º acesso. Vale 24 horas; o link
+ * anterior da pessoa deixa de valer.
+ */
+export async function linkDePrimeiroAcesso(clinica: string, usuario: string): Promise<LinkDePrimeiroAcesso> {
+  const r = await chamarContas({ acao: 'link_primeiro_acesso_clinica', clinica, usuario });
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const token = s(r.token);
+  if (!token) throw new Error('O servidor ainda não tem esta função (falta publicar a versão nova da função "contas").');
+  const expira = new Date(s(r.expira_em) ?? Date.now() + 24 * 3600_000);
+  return { url: enderecoDoLink(token), expiraEm: expira, nome: s(r.nome) ?? '', email: s(r.email), telefone: lerTelefone(r.telefone), cpf: s(r.cpf) };
+}
+
+export type SituacaoDoLink =
+  | { situacao: 'valido'; nome: string; clinica: string; expiraEm: Date | null }
+  | { situacao: 'vencido' | 'usado' | 'invalido' };
+
+/** A página do link: ainda vale? */
+export async function conferirLinkDePrimeiroAcesso(token: string): Promise<SituacaoDoLink> {
+  const r = await chamarContas({ acao: 'primeiro_acesso_conferir', token });
+  if (r.situacao === 'valido') {
+    const exp = typeof r.expira_em === 'string' ? new Date(r.expira_em) : null;
+    return { situacao: 'valido', nome: typeof r.nome === 'string' ? r.nome : '', clinica: typeof r.clinica === 'string' ? r.clinica : '', expiraEm: exp };
+  }
+  return { situacao: r.situacao === 'vencido' || r.situacao === 'usado' ? r.situacao : 'invalido' };
+}
+
+/** A pessoa cria a senha dela pelo link. */
+export async function usarLinkDePrimeiroAcesso(token: string, senha: string): Promise<void> {
+  await chamarContas({ acao: 'primeiro_acesso_usar', token, senha });
 }

@@ -5,6 +5,7 @@
  * entra só pelo menu Contratos ("Novo contrato", do administrativo). O filtro pode vir no endereço
  * (/pacientes?filtro=ativos, usado pelos cartões do Início).
  */
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -127,7 +128,12 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
 
   const todos = lista ?? [];
   const termo = busca.trim().toLowerCase();
-  const visiveis = todos.filter((p) => passa(p, filtro) && (!termo || nomeDoPaciente(p).toLowerCase().includes(termo)));
+  const peloCpf = useBuscaPorCpf(clinica.id, busca);
+  const visiveis = todos.filter(
+    (p) =>
+      passa(p, filtro) &&
+      (!termo || (peloCpf.ehCpf ? !!peloCpf.achados?.contratos.includes(p.contrato) : nomeDoPaciente(p).toLowerCase().includes(termo)))
+  );
   const conta = (f: Filtro) => todos.filter((p) => passa(p, f)).length;
 
   return (
@@ -151,7 +157,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
             aoEscolher={setFiltro}
           />
           <View style={{ minWidth: 220, flexGrow: 1, maxWidth: 320 }}>
-            <Campo icone="busca" placeholder="Buscar pelo nome" value={busca} onChangeText={setBusca} />
+            <Campo icone="busca" placeholder="Buscar por nome ou CPF" value={busca} onChangeText={setBusca} ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)} />
           </View>
         </View>
         {lista === null ? (

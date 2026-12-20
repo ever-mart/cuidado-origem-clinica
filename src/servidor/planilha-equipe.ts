@@ -24,9 +24,9 @@ export const COLUNAS = {
   nome: { titulo: 'Nome completo', largura: 32, ajuda: 'Obrigatório.' },
   email: { titulo: 'E-mail', largura: 30, ajuda: 'Obrigatório. Para onde vão os dados de acesso.' },
   celular: { titulo: 'Celular com DDD', largura: 18, ajuda: 'Obrigatório. Ex.: (11) 91234-5678', texto: true },
-  funcao: { titulo: 'Função', largura: 16, ajuda: 'Obrigatório: Cuidador, Profissional ou As duas.' },
+  funcao: { titulo: 'Função', largura: 24, ajuda: 'Obrigatório: Cuidador, Profissional Responsável ou As duas.' },
   vinculo: { titulo: 'Vínculo', largura: 10, ajuda: 'Obrigatório: CLT ou PJ.' },
-  conselho: { titulo: 'Conselho', largura: 11, ajuda: 'Só para Profissional. Ex.: COREN, CRM.' },
+  conselho: { titulo: 'Conselho', largura: 11, ajuda: 'Só para Profissional Responsável. Ex.: COREN, CRM.' },
   conselhoUf: { titulo: 'UF do conselho', largura: 10, ajuda: 'Ex.: SP' },
   registro: { titulo: 'Nº do registro', largura: 14, ajuda: 'Opcional.', texto: true },
   cep: { titulo: 'CEP', largura: 11, ajuda: 'Endereço é opcional.', texto: true },
@@ -196,7 +196,7 @@ export function modeloDaPlanilha(nomeDaClinica: string): Uint8Array {
     `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
     `<sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols>` +
     `<sheetData><row r="1">${titulos}</row></sheetData>` +
-    `<dataValidations count="2">${lista('funcao', 'Cuidador,Profissional,As duas')}${lista('vinculo', 'CLT,PJ')}</dataValidations>` +
+    `<dataValidations count="2">${lista('funcao', 'Cuidador,Profissional Responsável,As duas')}${lista('vinculo', 'CLT,PJ')}</dataValidations>` +
     `</worksheet>`;
   const linhasInstr = [
     `Modelo de importação da equipe — ${nomeDaClinica}`,
@@ -396,7 +396,7 @@ export function conferirPlanilha(linhas: string[][]): LinhaDaPlanilha[] {
     const celularDigitos = soDigitos(val('celular')).replace(/^55(?=\d{10,11}$)/, '');
     if (celularDigitos.length < 10 || celularDigitos.length > 11) problemas.push('Celular com DDD inválido');
     const funcoes = FUNCOES_DA_PLANILHA[sem(val('funcao'))];
-    if (!funcoes) problemas.push('Função deve ser Cuidador, Profissional ou As duas');
+    if (!funcoes) problemas.push('Função deve ser Cuidador, Profissional Responsável ou As duas');
     const vinculo = sem(val('vinculo'));
     if (vinculo !== 'clt' && vinculo !== 'pj') problemas.push('Vínculo deve ser CLT ou PJ');
 

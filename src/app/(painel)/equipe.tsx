@@ -10,6 +10,8 @@
  * pessoa na equipe de um paciente. Até lá, ela fica em "Cadastrados". Técnico e
  * administrativo são trocados só pela Nexxiva. Desligar não apaga nada.
  */
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
+import { Campo } from '@/componentes/ui/campo';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -174,6 +176,9 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [visao, setVisao] = useState<Visao>('ativos');
   const [funcao, setFuncao] = useState<'todas' | Funcao>('todas');
+  // Busca por nome (na tela) ou por CPF (o servidor diz quem tem o CPF).
+  const [busca, setBusca] = useState('');
+  const peloCpf = useBuscaPorCpf(clinica.id, busca);
 
   const carregar = useCallback(async () => {
     try {
@@ -201,18 +206,27 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
     );
   }
 
-  const ativos = (membros ?? []).filter((m) => !m.desligadoEm);
-  const desligados = (membros ?? []).filter((m) => m.desligadoEm);
+  const termo = busca.trim().toLowerCase();
+  const passaBusca = (nome: string, ids: { usuario?: string; convite?: string }) =>
+    !termo ||
+    (peloCpf.ehCpf
+      ? !!peloCpf.achados && ((!!ids.usuario && peloCpf.achados.usuarios.includes(ids.usuario)) || (!!ids.convite && peloCpf.achados.convites.includes(ids.convite)))
+      : nome.toLowerCase().includes(termo));
+  const achados = (membros ?? []).filter((m) => passaBusca(m.nome, { usuario: m.usuarioId }));
+  const ativos = achados.filter((m) => !m.desligadoEm);
+  const desligados = achados.filter((m) => m.desligadoEm);
+  const convitesAchados = convites.filter((v) => passaBusca(v.rotulo, { convite: v.id }));
+  const cadastrosAchados = cadastros.filter((v) => passaBusca(v.nome, { convite: v.id }));
   const daVisao = visao === 'ativos' ? ativos : desligados;
   const temFuncao = (m: Membro, f: Funcao) => m[f];
-  const convitesVisiveis = convites.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
-  const cadastrosVisiveis = cadastros.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
+  const convitesVisiveis = convitesAchados.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
+  const cadastrosVisiveis = cadastrosAchados.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
   const contarLista = (l: { funcoes: string[] }[], f: 'todas' | Funcao) => (f === 'todas' ? l.length : l.filter((v) => v.funcoes.includes(f)).length);
   const contar = (f: 'todas' | Funcao) =>
     visao === 'convites'
-      ? contarLista(convites, f)
+      ? contarLista(convitesAchados, f)
       : visao === 'cadastros'
-        ? contarLista(cadastros, f)
+        ? contarLista(cadastrosAchados, f)
         : f === 'todas'
           ? daVisao.length
           : daVisao.filter((m) => temFuncao(m, f)).length;
@@ -253,8 +267,8 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
           <Filtros
             opcoes={[
               { rotulo: 'Ativos', valor: 'ativos' as const, contagem: ativos.length },
-              { rotulo: 'Cadastrados (aguardando paciente)', valor: 'cadastros' as const, contagem: cadastros.length },
-              { rotulo: 'Convites enviados', valor: 'convites' as const, contagem: convites.length },
+              { rotulo: 'Cadastrados (aguardando paciente)', valor: 'cadastros' as const, contagem: cadastrosAchados.length },
+              { rotulo: 'Convites enviados', valor: 'convites' as const, contagem: convitesAchados.length },
               { rotulo: 'Desligados', valor: 'desligados' as const, contagem: desligados.length },
             ]}
             valor={visao}
@@ -271,6 +285,15 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
             valor={funcao}
             aoEscolher={setFuncao}
           />
+          <View style={{ maxWidth: 360 }}>
+            <Campo
+              icone="busca"
+              placeholder="Buscar por nome ou CPF"
+              value={busca}
+              onChangeText={setBusca}
+              ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
+            />
+          </View>
         </View>
         {membros === null ? (
           <View style={{ padding: esp[5] }}>

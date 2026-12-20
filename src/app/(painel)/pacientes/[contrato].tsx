@@ -548,7 +548,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       ) : abaAtual === 'plano' ? (
         <AbaPlano p={p} />
       ) : abaAtual === 'equipe' ? (
-        <AbaEquipe p={p} clinica={clinica.id} />
+        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} />
       ) : abaAtual === 'escala' ? (
         <PainelDeEscalas org={clinica.id} contrato={p.contrato} />
       ) : abaAtual === 'chat' ? (
