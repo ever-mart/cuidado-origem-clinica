@@ -11,7 +11,7 @@ import { Icone } from '@/componentes/ui/icone';
 import { useCores } from '@/tema/tema';
 import { esp, fonte, raio, tamanho } from '@/tema/tokens';
 
-const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 export function SelecaoDigitavel<T extends string>(props: {
   rotulo: string;
