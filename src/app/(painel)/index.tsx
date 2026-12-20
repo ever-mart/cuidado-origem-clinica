@@ -8,7 +8,11 @@
  *   item), "De plantão agora" e "Plantões não iniciados". A validação da
  *   clínica foi para a tela Clínica (18/12/2026).
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
- *   administrativo e profissional.
+ *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
+ *   tela usa a largura toda; Eficiência é o primeiro card da faixa de cima,
+ *   ao lado de Pacientes ativos e Membros da equipe (o número "De plantão
+ *   agora" saiu do topo em 19/12/2026); embaixo, na largura toda,
+ *   "Plantões não iniciados" e depois "De plantão agora", as duas em lista. Tudo quebra de linha em vez de rolar para o lado.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
@@ -19,7 +23,7 @@ import { View } from 'react-native';
 import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
 import { CartaoEficienciaDaClinica } from '@/componentes/eficiencia/cartao-da-clinica';
 import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
-import { PlantoesAgora } from '@/componentes/inicio/plantoes-agora';
+import { CartaoDePlantaoAgora, CartaoPlantoesNaoIniciados, usePlantoesAgora } from '@/componentes/inicio/plantoes-agora';
 import { TOM_DA_SITUACAO } from '@/componentes/clinica/validacao';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -28,7 +32,7 @@ import { Cartao, Indicador } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import type { NomeDoIcone } from '@/componentes/ui/icone';
-import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import {
@@ -163,9 +167,10 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
   const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
+  const plantoes = usePlantoesAgora(clinica.id, responsavel ? contratosAtivos : []);
 
   return (
-    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()}>
+    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()} larga={responsavel}>
       {clinica.situacao === 'suspensa' ? <Faixa tom="perigo" texto="A clínica está suspensa pela Nexxiva. Fale com o suporte: contato@nexxiva.com.br." /> : null}
       {clinica.cobranca === 'somente_leitura' ? (
         <Faixa tom="perigo" texto="Acesso somente leitura por pagamento em atraso: novos cadastros estão bloqueados. Os registros do dia a dia continuam." />
@@ -190,7 +195,11 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
         )
       ) : (
         <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4], alignItems: 'stretch' }}>
+            {/* Eficiência é o primeiro card (19/12/2026); some sozinho se a nota não carregar. */}
+            <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 300 }}>
+              <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />
+            </View>
             <Indicador
               icone="paciente"
               rotulo="Pacientes ativos"
@@ -214,35 +223,29 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               />
             ) : null}
           </View>
-          <DuasColunas
-            principal={
-              <>
-                {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
-                {!dados ? (
-                  <Cartao titulo="Precisa de atenção">
-                    <Esqueleto linhas={4} />
-                  </Cartao>
-                ) : pendencias.length > 0 ? (
-                  <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
-                    {pendencias.map((p, i) => (
-                      <Pendencia
-                        key={p.titulo}
-                        primeira={i === 0}
-                        tom={p.tom}
-                        icone={p.icone}
-                        titulo={p.titulo}
-                        detalhe={p.detalhe}
-                        acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
-                      />
-                    ))}
-                  </Cartao>
-                ) : null}
-                <PlantoesAgora org={clinica.id} contratos={contratosAtivos} />
-              </>
-            }
-            lateral={
-<CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />}
-          />
+          {/* Largura toda: atenção, plantões não iniciados e, embaixo, de plantão agora (19/12/2026). */}
+          {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
+          {!dados ? (
+            <Cartao titulo="Precisa de atenção">
+              <Esqueleto linhas={4} />
+            </Cartao>
+          ) : pendencias.length > 0 ? (
+            <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
+              {pendencias.map((p, i) => (
+                <Pendencia
+                  key={p.titulo}
+                  primeira={i === 0}
+                  tom={p.tom}
+                  icone={p.icone}
+                  titulo={p.titulo}
+                  detalhe={p.detalhe}
+                  acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
+                />
+              ))}
+            </Cartao>
+          ) : null}
+          {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
+          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}

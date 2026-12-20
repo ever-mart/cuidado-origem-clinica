@@ -2,7 +2,7 @@
  * aba-relatorios.tsx — página do paciente → aba Indicadores (etapa 2 dos relatórios,
  * proposta aprovada em 12/12/2026).
  *
- * O relatório de cuidados do paciente no período (7 dias, 30 dias ou 3 meses;
+ * O relatório de cuidados do paciente no período (7 dias por padrão desde 20/12/2026, 30 dias ou 3 meses;
  * contrato encerrado: todo o período do contrato): os indicadores (comparados
  * com o período anterior), um gráfico por medição com a faixa de referência e
  * os pontos fora em destaque, o resumo e a lista das medições fora da faixa,
@@ -58,7 +58,7 @@ function intervaloDo(p: Paciente, periodo: Periodo, encerrado: boolean): { atual
 
 export function AbaRelatorios({ p, encerrado = false }: { p: Paciente; encerrado?: boolean }) {
   const c = useCores();
-  const [periodo, setPeriodo] = useState<Periodo>('30');
+  const [periodo, setPeriodo] = useState<Periodo>('7');
   const [dados, setDados] = useState<{ chave: string; d: DadosDoRelatorio } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const { atual, anterior } = intervaloDo(p, periodo, encerrado);
