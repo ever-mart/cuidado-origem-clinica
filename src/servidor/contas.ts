@@ -4,6 +4,7 @@
  * (HMAC); o painel nunca grava CPF.
  */
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
 
 import { lerTelefone } from '@/regras/cadastros/pessoas';
 import type { Endereco, Telefone } from '@/regras/campos/mascaras';
@@ -284,12 +285,14 @@ function corpoDaPessoa(p: PessoaDaEquipeNova): Record<string, unknown> {
 /**
  * Cadastra a pessoa na equipe, sem convite. Sem conta: cria a conta com os
  * dados e a senha inicial. Com conta: só o cadastro na clínica (nome, e-mail
- * e senha ficam como a pessoa deixou). O convite sai quando o responsável
- * técnico põe a pessoa na equipe de um paciente.
+ * e senha ficam como a pessoa deixou). Profissional: o convite sai quando o
+ * responsável técnico põe a pessoa na equipe de um paciente. Cuidador (só a
+ * função cuidador): já entra na clínica, sem convite (migração 20270207120000);
+ * quem cuida de quem é a escala.
  */
-export async function cadastrarNaEquipe(clinica: string, pessoa: PessoaDaEquipeNova, senha: string): Promise<{ contaNova: boolean }> {
-  const r = (await chamarContas({ acao: 'cadastrar_na_equipe_clinica', clinica, senha, ...corpoDaPessoa(pessoa) })) as Sucesso & { conta_nova?: boolean };
-  return { contaNova: r.conta_nova === true };
+export async function cadastrarNaEquipe(clinica: string, pessoa: PessoaDaEquipeNova, senha: string): Promise<{ contaNova: boolean; usuarioId: string | null }> {
+  const r = (await chamarContas({ acao: 'cadastrar_na_equipe_clinica', clinica, senha, ...corpoDaPessoa(pessoa) })) as Sucesso & { conta_nova?: boolean; usuario_id?: unknown };
+  return { contaNova: r.conta_nova === true, usuarioId: typeof r.usuario_id === 'string' ? r.usuario_id : null };
 }
 
 /** Situação de um CPF da planilha na clínica. */
@@ -416,4 +419,59 @@ export async function buscarPorCpf(clinica: string, cpf: string): Promise<Achado
   }
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
   return { usuarios: ids(o.usuarios), convites: ids(o.convites), contratos: ids(o.contratos) };
+}
+
+// ------------------------------------------------ link de primeiro acesso (migração 20270207120000)
+
+/** Onde a pessoa abre o link: a página "primeiro-acesso" deste painel. */
+function enderecoDoLink(token: string): string {
+  const base =
+    Platform.OS === 'web' && typeof globalThis.location !== 'undefined'
+      ? `${globalThis.location.origin}/aplicativos/web/clinica`
+      : 'https://nexxiva.com.br/aplicativos/web/clinica';
+  return `${base}/primeiro-acesso?c=${encodeURIComponent(token)}`;
+}
+
+export type LinkDePrimeiroAcesso = {
+  url: string;
+  /** Até quando o link vale (24 horas). */
+  expiraEm: Date;
+  nome: string;
+  email: string | null;
+  telefone: Telefone | null;
+  /** CPF completo (é o usuário do login). */
+  cpf: string | null;
+};
+
+/**
+ * Gera o link de primeiro acesso (técnico ou administrativo) de quem tem conta
+ * criada pela clínica e ainda não fez o 1º acesso. Vale 24 horas; o link
+ * anterior da pessoa deixa de valer.
+ */
+export async function linkDePrimeiroAcesso(clinica: string, usuario: string): Promise<LinkDePrimeiroAcesso> {
+  const r = await chamarContas({ acao: 'link_primeiro_acesso_clinica', clinica, usuario });
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const token = s(r.token);
+  if (!token) throw new Error('O servidor ainda não tem esta função (falta publicar a versão nova da função "contas").');
+  const expira = new Date(s(r.expira_em) ?? Date.now() + 24 * 3600_000);
+  return { url: enderecoDoLink(token), expiraEm: expira, nome: s(r.nome) ?? '', email: s(r.email), telefone: lerTelefone(r.telefone), cpf: s(r.cpf) };
+}
+
+export type SituacaoDoLink =
+  | { situacao: 'valido'; nome: string; clinica: string; expiraEm: Date | null }
+  | { situacao: 'vencido' | 'usado' | 'invalido' };
+
+/** A página do link: ainda vale? */
+export async function conferirLinkDePrimeiroAcesso(token: string): Promise<SituacaoDoLink> {
+  const r = await chamarContas({ acao: 'primeiro_acesso_conferir', token });
+  if (r.situacao === 'valido') {
+    const exp = typeof r.expira_em === 'string' ? new Date(r.expira_em) : null;
+    return { situacao: 'valido', nome: typeof r.nome === 'string' ? r.nome : '', clinica: typeof r.clinica === 'string' ? r.clinica : '', expiraEm: exp };
+  }
+  return { situacao: r.situacao === 'vencido' || r.situacao === 'usado' ? r.situacao : 'invalido' };
+}
+
+/** A pessoa cria a senha dela pelo link. */
+export async function usarLinkDePrimeiroAcesso(token: string, senha: string): Promise<void> {
+  await chamarContas({ acao: 'primeiro_acesso_usar', token, senha });
 }

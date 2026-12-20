@@ -27,7 +27,7 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { dadosDoMembro, desligarMembro, mudarContatoDoMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
-import { gerarSenhaInicial, novaSenhaInicialDoMembro } from '@/servidor/contas';
+import { gerarSenhaInicial, linkDePrimeiroAcesso, novaSenhaInicialDoMembro, type LinkDePrimeiroAcesso } from '@/servidor/contas';
 import { definirEspecialidade, especialidadesDaClinica } from '@/servidor/paciente-clinico';
 import { esp } from '@/tema/tokens';
 
@@ -75,6 +75,8 @@ export function FichaDoMembro({
   const [ocupado, setOcupado] = useState(false);
   // Nova senha inicial (acesso bloqueado ou sem o 1º acesso): 'pedir' mostra o campo; 'pronta' mostra os dados de acesso.
   const [senha, setSenha] = useState<{ etapa: 'pedir' | 'pronta'; valor: string; de: string } | null>(null);
+  // Link de primeiro acesso do cuidador (24 horas), guardado com o id de quem está aberto.
+  const [link, setLink] = useState<{ de: string; dados: LinkDePrimeiroAcesso } | null>(null);
   // Edição do telefone e do endereço (conta criada pela clínica), guardada com o id de quem está aberto.
   const [contato, setContato] = useState<{ de: string; telefone: Telefone; endereco: Endereco } | null>(null);
 
@@ -153,7 +155,17 @@ export function FichaDoMembro({
       await aoMudar();
     });
   const senhaAtual = senha && atual && senha.de === atual.usuarioId ? senha : null;
-  const podeReiniciar = adm && ativo && !!atual && !atual.tecnico && !atual.administrativo && (atual.acesso.bloqueado || atual.acesso.senhaInicial);
+  // Cuidador com conta criada pela clínica, sem o 1º acesso: link de primeiro acesso (sem convite; migração 20270207120000).
+  const soCuidador = !!atual && atual.cuidador && !atual.profissional && !atual.tecnico && !atual.administrativo;
+  const podeLink = podeMudarContato && ativo && !!atual && soCuidador && atual.contaDaClinica && atual.acesso.senhaInicial;
+  const linkAtual = link && atual && link.de === atual.usuarioId ? link.dados : null;
+  const gerarLink = () =>
+    executar(async () => {
+      if (!atual) return;
+      setLink({ de: atual.usuarioId, dados: await linkDePrimeiroAcesso(clinica, atual.usuarioId) });
+      avisar(`Link de primeiro acesso criado para ${atual.nome}. Vale 24 horas; o link anterior deixou de valer.`);
+    });
+  const podeReiniciar = adm && ativo && !!atual && !atual.tecnico && !atual.administrativo && (atual.acesso.bloqueado || (atual.acesso.senhaInicial && !podeLink));
   const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 
   const contatoAtual = contato && atual && contato.de === atual.usuarioId ? contato : null;
@@ -241,6 +253,21 @@ export function FichaDoMembro({
             <Faixa tom="perigo" texto={`Acesso bloqueado por 5 tentativas de senha erradas. Libera sozinho às ${hora(atual.acesso.liberadoEm)}.`} />
           ) : atual.acesso.senhaInicial ? (
             <Faixa tom="info" texto="Ainda não fez o primeiro acesso (a senha inicial não foi trocada)." />
+          ) : null}
+          {podeLink && !linkAtual ? (
+            <Botao titulo="Enviar link de primeiro acesso" icone="convite" variante="secundario" ocupado={ocupado} onPress={() => void gerarLink()} />
+          ) : null}
+          {linkAtual && atual ? (
+            <DadosDeAcesso
+              nome={linkAtual.nome || atual.nome}
+              email={linkAtual.email ?? atual.email ?? null}
+              cpf={linkAtual.cpf}
+              senha={null}
+              nomeDaClinica={nomeDaClinica}
+              telefone={linkAtual.telefone ?? atual.telefone ?? null}
+              momento="cuidador"
+              link={{ url: linkAtual.url, expiraEm: linkAtual.expiraEm }}
+            />
           ) : null}
           {podeReiniciar && !senhaAtual ? (
             <Botao titulo="Criar nova senha inicial" variante="secundario" onPress={() => setSenha({ etapa: 'pedir', valor: gerarSenhaInicial(), de: atual.usuarioId })} />
