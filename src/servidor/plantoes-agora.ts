@@ -11,8 +11,10 @@
  * plantão dos últimos 2 dias de cada paciente com contrato ativo. As contas
  * usam as MESMAS regras do app (regras/plantao, do submódulo).
  *
- * O turno não diz qual cuidador está escalado: o plantão não iniciado mostra
- * só o paciente e o turno, sem cuidador (decisão do Everson em 18/12/2026).
+ * O turno não diz qual cuidador está escalado. Por isso o plantão não
+ * iniciado mostra quem fez aquele turno da última vez, com o WhatsApp
+ * (pedido do Everson em 19/12/2026; lista "ultimos" da migração 20270203120000
+ * do Cuidado em Dia). Sem essa migração no banco, a coluna fica vazia.
  */
 import { chaveDoDia, somarDias } from '@/regras/agenda/dia';
 import { turnosEntre, type TurnoBase } from '@/regras/plantao/janela';
@@ -45,9 +47,19 @@ export type PlantaoNaoIniciado = {
   atraso: number;
   /** Quantos plantões do turno ainda não foram abertos. */
   faltam: number;
+  /** Quem fez esse turno da última vez (outro dia), se houver. */
+  ultimoCuidador: CuidadorDoPlantao | null;
 };
 
-export type DadosDosPlantoes = { pacientes: { contrato: string; paciente: string; eventos: Registro[] }[]; telefones: Map<string, Telefone> };
+/** Uma abertura recente de plantão de um turno (lista "ultimos" do banco). */
+type UltimaAbertura = { turnoId: string; dia: string; cuidadorId: string; nome: string; quando: string };
+
+export type DadosDosPlantoes = {
+  pacientes: { contrato: string; paciente: string; eventos: Registro[] }[];
+  telefones: Map<string, Telefone>;
+  /** Por contrato: as aberturas mais recentes de cada turno, da mais nova para a mais antiga. */
+  ultimos: Map<string, UltimaAbertura[]>;
+};
 
 export async function lerPlantoesDaClinica(org: string): Promise<DadosDosPlantoes> {
   const r = (await chamar<Record<string, unknown>>('clinica_plantoes_agora', { p_org: org })) ?? {};
@@ -64,7 +76,16 @@ export async function lerPlantoesDaClinica(org: string): Promise<DadosDosPlantoe
     const tel = lerTelefone(t);
     if (tel) telefones.set(id, tel);
   }
-  return { pacientes: [...porContrato.values()], telefones };
+  const ultimos = new Map<string, UltimaAbertura[]>();
+  const txt = (v: unknown) => (typeof v === 'string' ? v : '');
+  for (const o of Array.isArray(r.ultimos) ? (r.ultimos as Record<string, unknown>[]) : []) {
+    const contrato = txt(o.contrato);
+    const a: UltimaAbertura = { turnoId: txt(o.turno_id), dia: txt(o.dia), cuidadorId: txt(o.autor_id), nome: txt(o.autor) || '(sem nome)', quando: txt(o.ocorrido_em_utc) };
+    if (!contrato || !a.turnoId || !a.cuidadorId) continue;
+    ultimos.set(contrato, [...(ultimos.get(contrato) ?? []), a]);
+  }
+  for (const lista of ultimos.values()) lista.sort((a, b) => b.quando.localeCompare(a.quando));
+  return { pacientes: [...porContrato.values()], telefones, ultimos };
 }
 
 const minutos = (de: Date, ate: Date) => Math.max(0, Math.round((ate.getTime() - de.getTime()) / 60_000));
@@ -109,6 +130,11 @@ export function calcularPlantoesAgora(dados: DadosDosPlantoes, agora: Date): { e
       const abertos = plantoesDoTurno(plantoes, t);
       const faltam = t.turno.qtdCuidadores - abertos.length;
       if (faltam <= 0) continue;
+      // Quem fez esse turno da última vez: a abertura mais recente de outro dia, de quem não está neste plantão.
+      const jaAbriram = new Set(abertos.map((p) => p.cuidadorId));
+      const ultima = (dados.ultimos.get(d.contrato) ?? []).find(
+        (a) => a.turnoId === t.turno.id && (!a.dia || a.dia < t.dia) && !jaAbriram.has(a.cuidadorId)
+      );
       naoIniciados.push({
         chave: `${d.contrato}|${t.turno.id}|${t.dia}`,
         contrato: d.contrato,
@@ -116,6 +142,7 @@ export function calcularPlantoesAgora(dados: DadosDosPlantoes, agora: Date): { e
         previsto: t.inicio,
         atraso: minutos(t.inicio, agora),
         faltam,
+        ultimoCuidador: ultima ? { id: ultima.cuidadorId, nome: ultima.nome, telefone: dados.telefones.get(ultima.cuidadorId) ?? null } : null,
       });
     }
   }

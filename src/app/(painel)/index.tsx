@@ -8,7 +8,11 @@
  *   item), "De plantão agora" e "Plantões não iniciados". A validação da
  *   clínica foi para a tela Clínica (18/12/2026).
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
- *   administrativo e profissional.
+ *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
+ *   tela usa a largura toda; Eficiência é o primeiro card da faixa de cima,
+ *   ao lado de Pacientes ativos, Membros da equipe e De plantão agora (o
+ *   número); embaixo, "Plantões não iniciados" em tabela e, à direita, "De
+ *   plantão agora" compacto. Tudo quebra de linha em vez de rolar para o lado.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
@@ -19,7 +23,7 @@ import { View } from 'react-native';
 import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
 import { CartaoEficienciaDaClinica } from '@/componentes/eficiencia/cartao-da-clinica';
 import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
-import { PlantoesAgora } from '@/componentes/inicio/plantoes-agora';
+import { CartaoDePlantaoAgora, CartaoPlantoesNaoIniciados, usePlantoesAgora } from '@/componentes/inicio/plantoes-agora';
 import { TOM_DA_SITUACAO } from '@/componentes/clinica/validacao';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -163,9 +167,10 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
   const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
+  const plantoes = usePlantoesAgora(clinica.id, responsavel ? contratosAtivos : []);
 
   return (
-    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()}>
+    <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()} larga={responsavel}>
       {clinica.situacao === 'suspensa' ? <Faixa tom="perigo" texto="A clínica está suspensa pela Nexxiva. Fale com o suporte: contato@nexxiva.com.br." /> : null}
       {clinica.cobranca === 'somente_leitura' ? (
         <Faixa tom="perigo" texto="Acesso somente leitura por pagamento em atraso: novos cadastros estão bloqueados. Os registros do dia a dia continuam." />
@@ -190,7 +195,11 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
         )
       ) : (
         <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4], alignItems: 'stretch' }}>
+            {/* Eficiência é o primeiro card (19/12/2026); some sozinho se a nota não carregar. */}
+            <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 0, minWidth: 300 }}>
+              <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />
+            </View>
             <Indicador
               icone="paciente"
               rotulo="Pacientes ativos"
@@ -199,6 +208,14 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               onPress={() => router.navigate({ pathname: '/pacientes', params: { filtro: 'ativos' } })}
             />
             <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" onPress={() => router.navigate('/equipe')} />
+            {plantoes !== undefined ? (
+              <Indicador
+                icone="relogio"
+                rotulo="De plantão agora"
+                valor={plantoes?.emAndamento.length ?? '—'}
+                detalhe={!plantoes ? ' ' : plantoes.emAndamento.length === 0 ? 'nenhum plantão aberto' : plantoes.emAndamento.length === 1 ? 'cuidador em plantão' : 'cuidadores em plantão'}
+              />
+            ) : null}
             {/* Convites e documentos só aparecem quando há algum (18/12/2026). */}
             {dados && convites.length > 0 ? (
               <Indicador icone="convite" rotulo="Convites em aberto" valor={convites.length} detalhe="aguardando resposta" onPress={() => router.navigate('/equipe')} />
@@ -237,11 +254,10 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
                     ))}
                   </Cartao>
                 ) : null}
-                <PlantoesAgora org={clinica.id} contratos={contratosAtivos} />
+                {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
               </>
             }
-            lateral={
-<CartaoEficienciaDaClinica org={clinica.id} abreRelatorio={clinica.tecnico || clinica.profissional} />}
+            lateral={plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
           />
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
