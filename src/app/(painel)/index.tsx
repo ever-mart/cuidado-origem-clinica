@@ -10,9 +10,9 @@
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
  *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
  *   tela usa a largura toda; Eficiência é o primeiro card da faixa de cima,
- *   ao lado de Pacientes ativos, Membros da equipe e De plantão agora (o
- *   número); embaixo, "Plantões não iniciados" em tabela e, à direita, "De
- *   plantão agora" compacto. Tudo quebra de linha em vez de rolar para o lado.
+ *   ao lado de Pacientes ativos e Membros da equipe (o número "De plantão
+ *   agora" saiu do topo em 19/12/2026); embaixo, na largura toda,
+ *   "Plantões não iniciados" e depois "De plantão agora", as duas em lista. Tudo quebra de linha em vez de rolar para o lado.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
@@ -32,7 +32,7 @@ import { Cartao, Indicador } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import type { NomeDoIcone } from '@/componentes/ui/icone';
-import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import {
@@ -208,14 +208,6 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               onPress={() => router.navigate({ pathname: '/pacientes', params: { filtro: 'ativos' } })}
             />
             <Indicador icone="pessoas" rotulo="Membros da equipe" valor={membrosAtivos ?? '—'} detalhe="ativos na clínica" onPress={() => router.navigate('/equipe')} />
-            {plantoes !== undefined ? (
-              <Indicador
-                icone="relogio"
-                rotulo="De plantão agora"
-                valor={plantoes?.emAndamento.length ?? '—'}
-                detalhe={!plantoes ? ' ' : plantoes.emAndamento.length === 0 ? 'nenhum plantão aberto' : plantoes.emAndamento.length === 1 ? 'cuidador em plantão' : 'cuidadores em plantão'}
-              />
-            ) : null}
             {/* Convites e documentos só aparecem quando há algum (18/12/2026). */}
             {dados && convites.length > 0 ? (
               <Indicador icone="convite" rotulo="Convites em aberto" valor={convites.length} detalhe="aguardando resposta" onPress={() => router.navigate('/equipe')} />
@@ -231,34 +223,29 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               />
             ) : null}
           </View>
-          <DuasColunas
-            principal={
-              <>
-                {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
-                {!dados ? (
-                  <Cartao titulo="Precisa de atenção">
-                    <Esqueleto linhas={4} />
-                  </Cartao>
-                ) : pendencias.length > 0 ? (
-                  <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
-                    {pendencias.map((p, i) => (
-                      <Pendencia
-                        key={p.titulo}
-                        primeira={i === 0}
-                        tom={p.tom}
-                        icone={p.icone}
-                        titulo={p.titulo}
-                        detalhe={p.detalhe}
-                        acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
-                      />
-                    ))}
-                  </Cartao>
-                ) : null}
-                {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
-              </>
-            }
-            lateral={plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
-          />
+          {/* Largura toda: atenção, plantões não iniciados e, embaixo, de plantão agora (19/12/2026). */}
+          {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
+          {!dados ? (
+            <Cartao titulo="Precisa de atenção">
+              <Esqueleto linhas={4} />
+            </Cartao>
+          ) : pendencias.length > 0 ? (
+            <Cartao titulo="Precisa de atenção" acao={<Texto suave>{pendencias.length === 1 ? '1 item' : `${pendencias.length} itens`}</Texto>} gap={0}>
+              {pendencias.map((p, i) => (
+                <Pendencia
+                  key={p.titulo}
+                  primeira={i === 0}
+                  tom={p.tom}
+                  icone={p.icone}
+                  titulo={p.titulo}
+                  detalhe={p.detalhe}
+                  acao={p.acao ? <Botao titulo={p.acao.titulo} variante="secundario" pequeno onPress={p.acao.ir} /> : undefined}
+                />
+              ))}
+            </Cartao>
+          ) : null}
+          {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
+          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}

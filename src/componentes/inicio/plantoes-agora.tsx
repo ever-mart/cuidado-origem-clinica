@@ -5,7 +5,9 @@
  *
  * Novo Início (aprovado pelo Everson em 19/12/2026): "Plantões não iniciados"
  * é uma tabela (paciente, último cuidador do turno com o WhatsApp, início
- * previsto, atraso) e "De plantão agora" fica compacto na coluna da direita.
+ * previsto, atraso). Ajuste de 19/12/2026: as duas listas usam a largura
+ * toda, "Plantões não iniciados" em cima e "De plantão agora" embaixo, as
+ * duas no mesmo formato de lista.
  * Em espaço estreito a tabela vira lista, para nunca precisar de rolagem
  * para o lado.
  *
@@ -14,7 +16,7 @@
  * aparecem.
  */
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { Botao } from '@/componentes/ui/botao';
@@ -149,108 +151,167 @@ export function usePlantoesAgora(org: string, contratos: string[]): PlantoesDeAg
 
 const contagem = (n: number) => (n === 1 ? '1 plantão' : `${n} plantões`);
 
-/** "De plantão agora", compacto: uma linha quando não há plantão aberto. */
-export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
+/** Abaixo desta largura (do card) a tabela vira lista, sem rolagem para o lado. */
+const LARGURA_DA_TABELA = 640;
+
+type Coluna = { titulo: string; flex: number };
+
+/**
+ * Tabela de linhas (mede a própria largura): no espaço largo, colunas lado a
+ * lado; no estreito, cada linha vira um bloco empilhado. Nunca rola para o lado.
+ */
+function TabelaOuLista<T extends { chave: string }>({
+  colunas,
+  linhas,
+  celulas,
+  pilha,
+  acao,
+}: {
+  colunas: Coluna[];
+  linhas: T[];
+  /** Uma célula por coluna, na mesma ordem. */
+  celulas: (l: T) => ReactNode[];
+  /** A linha no modo lista (estreito). */
+  pilha: (l: T) => ReactNode;
+  /** Botão no fim da linha (opcional). */
+  acao?: (l: T) => ReactNode;
+}) {
   const c = useCores();
+  const [largura, setLargura] = useState(0);
+  const tabela = largura >= LARGURA_DA_TABELA;
+  const aoMedir = (e: LayoutChangeEvent) => setLargura(e.nativeEvent.layout.width);
   return (
-    <Cartao titulo="De plantão agora" acao={r && r.emAndamento.length > 0 ? <Texto suave>{contagem(r.emAndamento.length)}</Texto> : null} gap={0}>
-      {!r ? (
-        <Esqueleto linhas={2} />
-      ) : r.emAndamento.length === 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingTop: esp[2] }}>
-          <Icone nome="relogio" cor={c.textoSuave} tamanho={16} />
-          <Texto suave estilo={{ flex: 1 }}>
-            Nenhum plantão aberto agora
-          </Texto>
-        </View>
-      ) : (
-        r.emAndamento.map((p, i) => (
-          <View key={p.chave} style={{ gap: esp[1], paddingVertical: esp[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.borda }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
-              <Texto peso="forte">{p.cuidador.nome}</Texto>
-              {p.cuidador.telefone ? <TelefoneComWhatsApp telefone={p.cuidador.telefone} /> : null}
+    <View onLayout={aoMedir} style={{ minWidth: 0 }}>
+      {tabela ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingTop: esp[3], paddingBottom: esp[2], borderBottomWidth: 1, borderBottomColor: c.borda }}>
+            {colunas.map((col) => (
+              <Text key={col.titulo} style={{ flex: col.flex, minWidth: 0, fontFamily: fonte.textoMedio, fontSize: 12, color: c.textoSuave }}>
+                {col.titulo}
+              </Text>
+            ))}
+            {acao ? <View style={{ width: 120 }} /> : null}
+          </View>
+          {linhas.map((l, i) => (
+            <View key={l.chave} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingVertical: esp[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.borda }}>
+              {celulas(l).map((cel, j) => (
+                <View key={colunas[j].titulo} style={{ flex: colunas[j].flex, minWidth: 0, alignItems: 'flex-start' }}>
+                  {cel}
+                </View>
+              ))}
+              {acao ? <View style={{ width: 120, alignItems: 'flex-end' }}>{acao(l)}</View> : null}
             </View>
-            <Texto suave pequeno>
-              {`com ${p.paciente} · desde ${horario(p.iniciado, r.agora)}`}
-            </Texto>
-            {p.atraso > TOLERANCIA_DO_PLANTAO_MIN ? <Etiqueta texto={`Iniciado com atraso de ${tempo(p.atraso)}`} tom="atencao" /> : null}
+          ))}
+        </>
+      ) : (
+        linhas.map((l, i) => (
+          <View key={l.chave} style={{ gap: esp[1], paddingVertical: esp[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.borda }}>
+            {pilha(l)}
           </View>
         ))
+      )}
+    </View>
+  );
+}
+
+function LinhaVazia({ texto }: { texto: string }) {
+  const c = useCores();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingTop: esp[2] }}>
+      <Icone nome="relogio" cor={c.textoSuave} tamanho={16} />
+      <Texto suave estilo={{ flex: 1 }}>
+        {texto}
+      </Texto>
+    </View>
+  );
+}
+
+const verPaciente = (contrato: string) => <Botao titulo="Ver paciente" variante="secundario" pequeno onPress={() => irParaPaciente(contrato)} />;
+
+/** "De plantão agora" em lista, na largura toda, abaixo dos não iniciados (19/12/2026). */
+export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
+  const n = r?.emAndamento.length ?? 0;
+  return (
+    <Cartao titulo="De plantão agora" acao={n > 0 ? <Texto suave>{contagem(n)}</Texto> : null} gap={0}>
+      {!r ? (
+        <Esqueleto linhas={2} />
+      ) : n === 0 ? (
+        <LinhaVazia texto="Nenhum plantão aberto agora" />
+      ) : (
+        <TabelaOuLista
+          colunas={[
+            { titulo: 'Cuidador', flex: 1.6 },
+            { titulo: 'Paciente', flex: 1.3 },
+            { titulo: 'Início previsto', flex: 0.9 },
+            { titulo: 'Iniciado', flex: 1.2 },
+          ]}
+          linhas={r.emAndamento}
+          celulas={(p) => [
+            <CuidadorComTelefone key="c" cuidador={p.cuidador} />,
+            <LinkDoPaciente key="p" contrato={p.contrato} paciente={p.paciente} />,
+            <Texto key="i">{horario(p.previsto, r.agora)}</Texto>,
+            <View key="s" style={{ gap: esp[1], alignItems: 'flex-start' }}>
+              <Texto>{horario(p.iniciado, r.agora)}</Texto>
+              {p.atraso > TOLERANCIA_DO_PLANTAO_MIN ? <Etiqueta texto={`atraso de ${tempo(p.atraso)}`} tom="atencao" /> : null}
+            </View>,
+          ]}
+          acao={(p) => verPaciente(p.contrato)}
+          pilha={(p) => (
+            <>
+              <CuidadorComTelefone cuidador={p.cuidador} />
+              <LinkDoPaciente contrato={p.contrato} paciente={p.paciente} />
+              <Texto suave pequeno>{`Início previsto: ${horario(p.previsto, r.agora)} · Iniciado: ${horario(p.iniciado, r.agora)}`}</Texto>
+              {p.atraso > TOLERANCIA_DO_PLANTAO_MIN ? <Etiqueta texto={`Iniciado com atraso de ${tempo(p.atraso)}`} tom="atencao" /> : null}
+            </>
+          )}
+        />
       )}
     </Cartao>
   );
 }
 
-/** Abaixo desta largura (do card) a tabela vira lista, sem rolagem para o lado. */
-const LARGURA_DA_TABELA = 640;
-
-const COLUNAS = { paciente: 1.3, cuidador: 1.5, inicio: 0.9, atraso: 1 } as const;
+/** Nome do cuidador em destaque, com o telefone e o WhatsApp. */
+function CuidadorComTelefone({ cuidador }: { cuidador: CuidadorDoPlantao }) {
+  return (
+    <View style={{ gap: esp[1], minWidth: 0 }}>
+      <Texto peso="forte">{cuidador.nome}</Texto>
+      {cuidador.telefone ? <TelefoneComWhatsApp telefone={cuidador.telefone} /> : null}
+    </View>
+  );
+}
 
 /** "Plantões não iniciados" como tabela, do mais atrasado para o menos. */
 export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
-  const c = useCores();
-  const [largura, setLargura] = useState(0);
-  const tabela = largura >= LARGURA_DA_TABELA;
-  const aoMedir = (e: LayoutChangeEvent) => setLargura(e.nativeEvent.layout.width);
   const n = r?.naoIniciados.length ?? 0;
-  const cabecalho = (t: string, flex: number, direita?: boolean) => (
-    <Text style={{ flex, minWidth: 0, fontFamily: fonte.textoMedio, fontSize: 12, color: c.textoSuave, textAlign: direita ? 'right' : 'left' }}>{t}</Text>
-  );
-
   return (
-    <Cartao
-      titulo="Plantões não iniciados"
-      acao={n > 0 ? <Etiqueta texto={String(n)} tom="perigo" /> : null}
-      gap={0}>
-      <View onLayout={aoMedir} style={{ minWidth: 0 }}>
-        {!r ? (
-          <Esqueleto linhas={3} />
-        ) : n === 0 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingTop: esp[2] }}>
-            <Icone nome="relogio" cor={c.textoSuave} tamanho={16} />
-            <Texto suave estilo={{ flex: 1 }}>
-              Todos os plantões deste horário foram iniciados
-            </Texto>
-          </View>
-        ) : tabela ? (
-          <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingTop: esp[3], paddingBottom: esp[2], borderBottomWidth: 1, borderBottomColor: c.borda }}>
-              {cabecalho('Paciente', COLUNAS.paciente)}
-              {cabecalho('Último cuidador do turno', COLUNAS.cuidador)}
-              {cabecalho('Início previsto', COLUNAS.inicio)}
-              {cabecalho('Atraso', COLUNAS.atraso)}
-              <View style={{ width: 120 }} />
-            </View>
-            {r.naoIniciados.map((p, i) => (
-              <View
-                key={p.chave}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingVertical: esp[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.borda }}>
-                <View style={{ flex: COLUNAS.paciente, minWidth: 0 }}>
-                  <LinkDoPaciente contrato={p.contrato} paciente={p.paciente} />
-                  {p.faltam > 1 ? <Texto suave pequeno>{`faltam ${p.faltam} cuidadores`}</Texto> : null}
-                </View>
-                <View style={{ flex: COLUNAS.cuidador, minWidth: 0 }}>
-                  <NomeComWhatsApp cuidador={p.ultimoCuidador} />
-                </View>
-                <View style={{ flex: COLUNAS.inicio, minWidth: 0 }}>
-                  <Texto>{horario(p.previsto, r.agora)}</Texto>
-                </View>
-                <View style={{ flex: COLUNAS.atraso, minWidth: 0, alignItems: 'flex-start' }}>
-                  <Etiqueta texto={tempo(p.atraso)} tom="perigo" />
-                </View>
-                <View style={{ width: 120, alignItems: 'flex-end' }}>
-                  <Botao titulo="Ver paciente" variante="secundario" pequeno onPress={() => irParaPaciente(p.contrato)} />
-                </View>
-              </View>
-            ))}
-          </>
-        ) : (
-          r.naoIniciados.map((p, i) => (
-            <View key={p.chave} style={{ gap: esp[1], paddingVertical: esp[3], borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.borda }}>
+    <Cartao titulo="Plantões não iniciados" acao={n > 0 ? <Etiqueta texto={String(n)} tom="perigo" /> : null} gap={0}>
+      {!r ? (
+        <Esqueleto linhas={3} />
+      ) : n === 0 ? (
+        <LinhaVazia texto="Todos os plantões deste horário foram iniciados" />
+      ) : (
+        <TabelaOuLista
+          colunas={[
+            { titulo: 'Paciente', flex: 1.3 },
+            { titulo: 'Último cuidador do turno', flex: 1.6 },
+            { titulo: 'Início previsto', flex: 0.9 },
+            { titulo: 'Atraso', flex: 1.2 },
+          ]}
+          linhas={r.naoIniciados}
+          celulas={(p) => [
+            <View key="p" style={{ minWidth: 0 }}>
               <LinkDoPaciente contrato={p.contrato} paciente={p.paciente} />
-              <Texto suave pequeno>
-                {`Início previsto: ${horario(p.previsto, r.agora)}${p.faltam > 1 ? ` · faltam ${p.faltam} cuidadores` : ''}`}
-              </Texto>
+              {p.faltam > 1 ? <Texto suave pequeno>{`faltam ${p.faltam} cuidadores`}</Texto> : null}
+            </View>,
+            <NomeComWhatsApp key="c" cuidador={p.ultimoCuidador} />,
+            <Texto key="i">{horario(p.previsto, r.agora)}</Texto>,
+            <Etiqueta key="a" texto={tempo(p.atraso)} tom="perigo" />,
+          ]}
+          acao={(p) => verPaciente(p.contrato)}
+          pilha={(p) => (
+            <>
+              <LinkDoPaciente contrato={p.contrato} paciente={p.paciente} />
+              <Texto suave pequeno>{`Início previsto: ${horario(p.previsto, r.agora)}${p.faltam > 1 ? ` · faltam ${p.faltam} cuidadores` : ''}`}</Texto>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
                 <Texto suave pequeno>
                   Último cuidador do turno:
@@ -258,10 +319,10 @@ export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
                 <NomeComWhatsApp cuidador={p.ultimoCuidador} />
               </View>
               <Etiqueta texto={`Atraso de ${tempo(p.atraso)}`} tom="perigo" />
-            </View>
-          ))
-        )}
-      </View>
+            </>
+          )}
+        />
+      )}
     </Cartao>
   );
 }
