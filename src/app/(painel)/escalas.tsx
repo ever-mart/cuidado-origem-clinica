@@ -28,6 +28,7 @@ import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
+import { SelecaoDigitavel } from '@/componentes/ui/selecao-digitavel';
 import { Texto } from '@/componentes/ui/texto';
 import { turnoNoDia } from '@/regras/plantao/janela';
 import { NOMES_DIAS } from '@/regras/turnos/horario';
@@ -175,7 +176,7 @@ export default function TelaEscalas() {
 
   return (
     <Pagina titulo="Escalas" subtitulo="Quem cuida de cada paciente em cada turno. A escala fixa se repete toda semana; trocas valem só para o dia." larga>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[3], backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, padding: esp[3] }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[3], backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, padding: esp[3], zIndex: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
           <BotaoIcone icone="anterior" rotulo="Semana anterior" onPress={() => irParaSemana(semana - 1)} cor={c.texto} />
           <Text style={{ fontFamily: fonte.textoForte, fontSize: 14, color: c.texto, minWidth: 190, textAlign: 'center' }}>{rotuloDaSemana(dias)}</Text>
@@ -183,6 +184,17 @@ export default function TelaEscalas() {
           {semana !== 0 ? <Botao titulo="Esta semana" variante="discreto" pequeno onPress={() => irParaSemana(0)} /> : null}
         </View>
         <View style={{ flex: 1 }} />
+        {dados && dados.pacientes.length > 1 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], zIndex: 10 }}>
+            <Texto suave>Paciente</Texto>
+            <SelecaoDigitavel
+              rotulo="Paciente"
+              opcoes={[{ rotulo: 'Todos os pacientes', valor: 'todos' }, ...dados.pacientes.map((p) => ({ rotulo: p.paciente, valor: p.contrato }))]}
+              valor={filtro}
+              aoEscolher={setFiltro}
+            />
+          </View>
+        ) : null}
         <Filtros
           opcoes={[
             { rotulo: 'Por paciente', valor: 'paciente' },
@@ -192,10 +204,6 @@ export default function TelaEscalas() {
           aoEscolher={setVisao}
         />
       </View>
-
-      {dados && dados.pacientes.length > 1 ? (
-        <Filtros opcoes={[{ rotulo: 'Todos os pacientes', valor: 'todos' }, ...dados.pacientes.map((p) => ({ rotulo: p.paciente, valor: p.contrato }))]} valor={filtro} aoEscolher={setFiltro} />
-      ) : null}
 
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
 
