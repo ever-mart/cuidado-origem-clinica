@@ -41,6 +41,8 @@ export default function LayoutDoPainel() {
   const itens: ItemDoMenu[] = [{ rotulo: 'Início', icone: 'caixa', href: '/' }];
   // Etapa 5: profissionais veem os pacientes de que são da equipe (cuidadores não usam o painel).
   if (clinica) itens.push({ rotulo: 'Pacientes', icone: 'paciente', href: '/pacientes' });
+  // Escalas de cuidadores por turno: técnico e administrativo (20/12/2026).
+  if (responsavel) itens.push({ rotulo: 'Escalas', icone: 'calendario', href: '/escalas' as Href });
   // Contratos: só o administrativo (cria o contrato e cadastra o paciente e a família).
   if (clinica?.administrativo) itens.push({ rotulo: 'Contratos', icone: 'arquivo', href: '/contratos' as Href });
   if (responsavel) {

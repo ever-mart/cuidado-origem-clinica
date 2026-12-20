@@ -4,13 +4,14 @@
  * src/servidor/plantoes-agora.ts.
  *
  * Novo Início (aprovado pelo Everson em 19/12/2026): "Plantões não iniciados"
- * é uma tabela (paciente, último cuidador do turno com o WhatsApp, início
- * previsto, atraso). Ajuste de 19/12/2026: as duas listas usam a largura
+ * é uma tabela (paciente, quem está escalado para o turno com o WhatsApp,
+ * início previsto, atraso). Desde 20/12/2026 a coluna mostra o cuidador da
+ * ESCALA (tela Escalas), no lugar do último cuidador do turno. Ajuste de 19/12/2026: as duas listas usam a largura
  * toda, "Plantões não iniciados" em cima e "De plantão agora" embaixo, as
  * duas no mesmo formato de lista.
  * Em espaço estreito a tabela vira lista, para nunca precisar de rolagem
  * para o lado. Sem botão "Ver paciente": o nome do paciente já abre a tela
- * dele; o último cuidador mostra telefone e WhatsApp (19/12/2026).
+ * dele; o cuidador escalado mostra telefone e WhatsApp.
  *
  * Atualiza sozinho: a cada minuto (o atraso cresce) e quando chega registro
  * novo de algum paciente (canal ao vivo). Sem a função no banco, os cards não
@@ -74,8 +75,7 @@ function TelefoneComWhatsApp({ telefone }: { telefone: Telefone }) {
 }
 
 /** Nome do cuidador, telefone e WhatsApp (quando ele ainda é da clínica e tem telefone). */
-function NomeComWhatsApp({ cuidador }: { cuidador: CuidadorDoPlantao | null }) {
-  if (!cuidador) return <Texto suave>—</Texto>;
+function NomeComWhatsApp({ cuidador }: { cuidador: CuidadorDoPlantao }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap', minWidth: 0 }}>
       <Texto estilo={{ flexShrink: 1 }}>{cuidador.nome}</Texto>
@@ -257,6 +257,28 @@ function CuidadorComTelefone({ cuidador }: { cuidador: CuidadorDoPlantao }) {
   );
 }
 
+/** Quem está escalado e não abriu o plantão; sem ninguém, o link para a tela Escalas. */
+function Escalados({ p }: { p: PlantaoNaoIniciado }) {
+  const c = useCores();
+  if (p.escalados.length === 0) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
+        <Texto suave>Ninguém escalado</Texto>
+        <Pressable accessibilityRole="link" onPress={() => router.push('/escalas')}>
+          <Text style={{ fontFamily: fonte.textoMedio, fontSize: 13, color: c.destaque, textDecorationLine: 'underline' }}>Escalar</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: esp[1], minWidth: 0 }}>
+      {p.escalados.map((e) => (
+        <NomeComWhatsApp key={e.id} cuidador={e} />
+      ))}
+    </View>
+  );
+}
+
 /** "Plantões não iniciados" como tabela, do mais atrasado para o menos. */
 export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
   const n = r?.naoIniciados.length ?? 0;
@@ -270,7 +292,7 @@ export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
         <TabelaOuLista
           colunas={[
             { titulo: 'Paciente', flex: 1.3 },
-            { titulo: 'Último cuidador do turno', flex: 1.6 },
+            { titulo: 'Escalado para o turno', flex: 1.6 },
             { titulo: 'Início previsto', flex: 0.9 },
             { titulo: 'Atraso', flex: 1.2 },
           ]}
@@ -280,7 +302,7 @@ export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
               <LinkDoPaciente contrato={p.contrato} paciente={p.paciente} />
               {p.faltam > 1 ? <Texto suave pequeno>{`faltam ${p.faltam} cuidadores`}</Texto> : null}
             </View>,
-            <NomeComWhatsApp key="c" cuidador={p.ultimoCuidador} />,
+            <Escalados key="c" p={p} />,
             <Texto key="i">{horario(p.previsto, r.agora)}</Texto>,
             <Etiqueta key="a" texto={tempo(p.atraso)} tom="perigo" />,
           ]}
@@ -290,9 +312,9 @@ export function CartaoPlantoesNaoIniciados({ r }: { r: PlantoesDeAgora }) {
               <Texto suave pequeno>{`Início previsto: ${horario(p.previsto, r.agora)}${p.faltam > 1 ? ` · faltam ${p.faltam} cuidadores` : ''}`}</Texto>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
                 <Texto suave pequeno>
-                  Último cuidador do turno:
+                  Escalado:
                 </Texto>
-                <NomeComWhatsApp cuidador={p.ultimoCuidador} />
+                <Escalados p={p} />
               </View>
               <Etiqueta texto={`Atraso de ${tempo(p.atraso)}`} tom="perigo" />
             </>

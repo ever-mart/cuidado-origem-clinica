@@ -1,0 +1,608 @@
+/**
+ * escalas.tsx — Escalas: quem cuida de cada paciente em cada turno (pedido do
+ * Everson em 20/12/2026; protótipo aprovado no mesmo dia).
+ *
+ * - Grade da semana: pacientes e turnos nas linhas, segunda a domingo nas
+ *   colunas, uma vaga por cuidador que o turno pede.
+ * - Escala fixa (azul) se repete toda semana; troca (amarela) vale só para o
+ *   dia. A escolha "Toda semana / Só neste dia" vale para tudo que se faz na
+ *   tela. "Voltar à escala fixa" desfaz as trocas do dia.
+ * - Clique numa vaga: à direita, a lista de cuidadores (da equipe e livres
+ *   primeiro, com as horas da semana; ocupados e fora da equipe avisados).
+ * - Pincel: escolha um cuidador na lista e clique nas vagas para escalar.
+ * - Visão "Por cuidador": a semana de cada pessoa, com as horas.
+ * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
+ * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
+ * (migração 20270205120000 do Cuidado em Dia).
+ */
+import { Redirect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+
+import { baseDoTurno, chaveDaCelula, contarSemana, diasDaSemana, formatarHoras, horarioCurto, horarioDoTurno, HORAS_NA_SEMANA, ocupadoEm, segundaDaSemana, type CelulaDaVaga, type ContasDaSemana } from '@/componentes/escalas/semana';
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { Avatar } from '@/componentes/ui/avatar';
+import { Botao, BotaoIcone } from '@/componentes/ui/botao';
+import { Cartao, Indicador } from '@/componentes/ui/cartao';
+import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Filtros } from '@/componentes/ui/filtros';
+import { Icone } from '@/componentes/ui/icone';
+import { Pagina } from '@/componentes/ui/pagina';
+import { Texto } from '@/componentes/ui/texto';
+import { turnoNoDia } from '@/regras/plantao/janela';
+import { NOMES_DIAS } from '@/regras/turnos/horario';
+import { mensagemDoErro } from '@/servidor/cliente';
+import { diaDaSemana, escalar, lerEscala, voltarEscalaFixa, type DadosDaEscala, type PacienteDaEscala } from '@/servidor/escalas';
+import type { TurnoDoPlano } from '@/servidor/paciente-clinico';
+import { useSessao } from '@/sessao/sessao';
+import { useCores } from '@/tema/tema';
+import { esp, fonte, quebra, raio } from '@/tema/tokens';
+
+type Alcance = 'fixa' | 'dia';
+type Visao = 'paciente' | 'cuidador';
+type Selecao = { contrato: string; turnoId: string; dia: string; vaga: number };
+
+const SIGLA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+const primeiroNome = (n: string) => n.split(' ')[0];
+const LARGURA_TURNO = 150;
+const LARGURA_MIN_DIA = 80;
+
+function rotuloDaSemana(dias: string[]): string {
+  const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const [a, b] = [dias[0], dias[6]];
+  const dA = Number(a.slice(8, 10));
+  const dB = Number(b.slice(8, 10));
+  const mA = meses[Number(a.slice(5, 7)) - 1];
+  const mB = meses[Number(b.slice(5, 7)) - 1];
+  return mA === mB ? `${dA} a ${dB} de ${mB}` : `${dA} de ${mA} a ${dB} de ${mB}`;
+}
+
+export default function TelaEscalas() {
+  const { clinica } = useSessao();
+  const c = useCores();
+  const avisar = useAvisos();
+  const { width } = useWindowDimensions();
+  const [semana, setSemana] = useState(0);
+  const [dados, setDados] = useState<DadosDaEscala | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [alcance, setAlcance] = useState<Alcance>('fixa');
+  const [visao, setVisao] = useState<Visao>('paciente');
+  const [filtro, setFiltro] = useState('todos');
+  const [sel, setSel] = useState<Selecao | null>(null);
+  const [pincel, setPincel] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const org = clinica?.id ?? '';
+  const segunda = useMemo(() => segundaDaSemana(new Date(), semana), [semana]);
+  const dias = useMemo(() => diasDaSemana(segunda), [segunda]);
+
+  const busca = useRef(0);
+  const carregar = useCallback(() => {
+    if (!org) return;
+    const n = ++busca.current;
+    lerEscala(org, dias[0], dias[6]).then(
+      (d) => n === busca.current && (setDados(d), setErro(null)),
+      (e) => n === busca.current && setErro(mensagemDoErro(e))
+    );
+  }, [org, dias]);
+  useEffect(carregar, [carregar]);
+  const irParaSemana = (n: number) => {
+    setSemana(n);
+    setDados(null);
+    setSel(null);
+  };
+
+  const contas = useMemo(() => (dados ? contarSemana(dados, dias) : null), [dados, dias]);
+
+  if (!clinica) return <Redirect href="/" />;
+  if (!clinica.tecnico && !clinica.administrativo) return <Redirect href="/" />;
+
+  const nome = (id: string) => dados?.nomes.get(id) ?? '(sem nome)';
+
+  async function mudar(alvo: Selecao, usuario: string | null) {
+    if (!dados || ocupado) return;
+    setOcupado(true);
+    const p = dados.pacientes.find((x) => x.contrato === alvo.contrato);
+    const quando = alcance === 'fixa' ? `toda ${NOMES_DIAS[diaDaSemana(alvo.dia)].toLowerCase()}` : `só em ${ddmm(alvo.dia)}`;
+    try {
+      const entrou = await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia) } : { dia: alvo.dia });
+      const quem = usuario ? `${primeiroNome(nome(usuario))} escalado(a)` : 'Vaga liberada';
+      avisar(`${quem}: ${primeiroNome(p?.paciente ?? '')}, ${quando}.${entrou ? ' Entrou na equipe do paciente.' : ''}`);
+      setSel(null);
+      carregar();
+    } catch (e) {
+      avisar(mensagemDoErro(e), 'erro');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function voltar(alvo: Selecao) {
+    setOcupado(true);
+    try {
+      await voltarEscalaFixa(alvo.contrato, alvo.turnoId, alvo.dia);
+      avisar(`Voltou à escala fixa em ${ddmm(alvo.dia)}.`);
+      setSel(null);
+      carregar();
+    } catch (e) {
+      avisar(mensagemDoErro(e), 'erro');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const clicarVaga = (alvo: Selecao) => {
+    if (pincel) void mudar(alvo, pincel);
+    else setSel(alvo);
+  };
+
+  const pacientes = (dados?.pacientes ?? []).filter((p) => filtro === 'todos' || p.contrato === filtro);
+  const estreito = width < quebra.tablet;
+
+  const grade = !dados || !contas ? (
+    <Cartao>
+      <Esqueleto linhas={6} />
+    </Cartao>
+  ) : dados.pacientes.length === 0 ? (
+    <Cartao>
+      <EstadoVazio icone="relogio" titulo="Nenhum turno para escalar" texto="Os turnos aparecem aqui quando o plano de cuidados do paciente tem turnos ativos." />
+    </Cartao>
+  ) : (
+    <View style={{ backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, overflow: 'hidden' }}>
+      {pincel ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], padding: esp[3], backgroundColor: c.destaqueSuave, borderBottomWidth: 1, borderBottomColor: c.borda, flexWrap: 'wrap' }}>
+          <Icone nome="pessoas" cor={c.destaque} />
+          <Texto estilo={{ flex: 1, minWidth: 200 }}>
+            <Text style={{ fontFamily: fonte.textoForte }}>{`Pincel: ${nome(pincel)}. `}</Text>
+            {`Clique nas vagas para escalar (${alcance === 'fixa' ? 'toda semana' : 'só no dia'}).`}
+          </Texto>
+          <Botao titulo="Parar" variante="secundario" pequeno onPress={() => setPincel(null)} />
+        </View>
+      ) : null}
+      {/* Rolagem para o lado só em tela estreita (celular/tablet); no computador a grade cabe. */}
+      <ScrollView horizontal scrollEnabled={estreito} contentContainerStyle={{ flexGrow: 1, width: estreito ? undefined : '100%' }}>
+        <View style={{ flex: 1, minWidth: LARGURA_TURNO + 7 * LARGURA_MIN_DIA }}>
+          <LinhaDoCabecalho dias={dias} titulo={visao === 'paciente' ? 'Turno' : 'Cuidador'} />
+          {visao === 'paciente'
+            ? pacientes.map((p) => <BlocoDoPaciente key={p.contrato} p={p} dias={dias} contas={contas} sel={sel} pincel={pincel} nome={nome} aoClicar={clicarVaga} />)
+            : <PorCuidador dados={dados} contas={contas} dias={dias} filtro={filtro} sel={sel} aoClicar={clicarVaga} />}
+        </View>
+      </ScrollView>
+      <Legenda />
+    </View>
+  );
+
+  return (
+    <Pagina titulo="Escalas" subtitulo="Quem cuida de cada paciente em cada turno. A escala fixa se repete toda semana; trocas valem só para o dia." larga>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[3], backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, padding: esp[3] }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+          <BotaoIcone icone="anterior" rotulo="Semana anterior" onPress={() => irParaSemana(semana - 1)} cor={c.texto} />
+          <Text style={{ fontFamily: fonte.textoForte, fontSize: 14, color: c.texto, minWidth: 190, textAlign: 'center' }}>{rotuloDaSemana(dias)}</Text>
+          <BotaoIcone icone="seta" rotulo="Próxima semana" onPress={() => irParaSemana(semana + 1)} cor={c.texto} />
+          {semana !== 0 ? <Botao titulo="Esta semana" variante="discreto" pequeno onPress={() => irParaSemana(0)} /> : null}
+        </View>
+        <View style={{ flex: 1 }} />
+        <Filtros
+          opcoes={[
+            { rotulo: 'Por paciente', valor: 'paciente' },
+            { rotulo: 'Por cuidador', valor: 'cuidador' },
+          ]}
+          valor={visao}
+          aoEscolher={setVisao}
+        />
+      </View>
+
+      {dados && dados.pacientes.length > 1 ? (
+        <Filtros opcoes={[{ rotulo: 'Todos os pacientes', valor: 'todos' }, ...dados.pacientes.map((p) => ({ rotulo: p.paciente, valor: p.contrato }))]} valor={filtro} aoEscolher={setFiltro} />
+      ) : null}
+
+      {erro ? <Faixa tom="perigo" texto={erro} /> : null}
+
+      {contas ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
+          <Indicador icone="alerta" rotulo="Vagas sem cuidador" valor={contas.semCuidador} tom={contas.semCuidador ? 'perigo' : 'sucesso'} />
+          <Indicador icone="relogio" rotulo="Conflitos de horário" valor={contas.conflitos} tom={contas.conflitos ? 'perigo' : 'sucesso'} />
+          <Indicador icone="arquivo" rotulo="Trocas nesta semana" valor={contas.trocas} tom={contas.trocas ? 'atencao' : undefined} />
+          <Indicador icone="pessoas" rotulo="Cuidadores escalados" valor={`${new Set(contas.ocupacoes.map((o) => o.usuarioId)).size} de ${dados?.pessoas.length ?? 0}`} />
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: estreito ? 'column' : 'row', gap: esp[4], alignItems: estreito ? 'stretch' : 'flex-start' }}>
+        <View style={{ flex: estreito ? undefined : 1, minWidth: 0 }}>{grade}</View>
+        <View style={{ width: estreito ? undefined : 330, gap: esp[3] }}>
+          <Cartao gap={esp[2]}>
+            <Texto suave pequeno>
+              Ao escalar ou tirar, a mudança vale para
+            </Texto>
+            <Filtros
+              opcoes={[
+                { rotulo: 'Toda semana', valor: 'fixa' },
+                { rotulo: 'Só neste dia', valor: 'dia' },
+              ]}
+              valor={alcance}
+              aoEscolher={setAlcance}
+            />
+            <Texto suave pequeno>
+              {alcance === 'fixa' ? 'Muda a escala fixa: vale para este dia da semana em todas as semanas.' : 'Troca pontual (falta, folga, férias): vale só para a data clicada.'}
+            </Texto>
+          </Cartao>
+          {dados && contas && sel ? (
+            <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
+          ) : dados && contas ? (
+            <ListaDeCuidadores dados={dados} contas={contas} pincel={pincel} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
+          ) : null}
+        </View>
+      </View>
+    </Pagina>
+  );
+}
+
+function LinhaDoCabecalho({ dias, titulo }: { dias: string[]; titulo: string }) {
+  const c = useCores();
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: c.superficie2, borderBottomWidth: 1, borderBottomColor: c.borda }}>
+      <View style={{ width: LARGURA_TURNO, padding: esp[3] }}>
+        <Texto suave pequeno peso="forte">
+          {titulo}
+        </Texto>
+      </View>
+      {dias.map((d) => (
+        <View key={d} style={{ flex: 1, flexBasis: 0, minWidth: LARGURA_MIN_DIA, paddingVertical: esp[2], paddingHorizontal: esp[2], borderLeftWidth: 1, borderLeftColor: c.borda }}>
+          <Texto pequeno peso="forte">
+            {SIGLA[diaDaSemana(d)]}
+          </Texto>
+          <Texto pequeno suave>
+            {ddmm(d)}
+          </Texto>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function BlocoDoPaciente(props: {
+  p: PacienteDaEscala;
+  dias: string[];
+  contas: ContasDaSemana;
+  sel: Selecao | null;
+  pincel: string | null;
+  nome: (id: string) => string;
+  aoClicar: (s: Selecao) => void;
+}) {
+  const c = useCores();
+  const { p } = props;
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: c.borda }}>
+      <View style={{ paddingHorizontal: esp[3], paddingTop: esp[3], paddingBottom: esp[1] }}>
+        <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 14, color: c.texto }}>{p.paciente}</Text>
+      </View>
+      {p.turnos.map((t) => (
+        <View key={t.registroId} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.superficie2 }}>
+          <View style={{ width: LARGURA_TURNO, paddingVertical: esp[2], paddingHorizontal: esp[3] }}>
+            <Texto peso="forte">{horarioDoTurno(t)}</Texto>
+            <Texto suave pequeno>
+              {t.qtdCuidadores > 1 ? `${t.qtdCuidadores} cuidadores` : '1 cuidador'}
+            </Texto>
+          </View>
+          {props.dias.map((d) => {
+            const vagas = props.contas.celulas.get(chaveDaCelula(p.contrato, t.registroId, d));
+            return (
+              <View key={d} style={{ flex: 1, flexBasis: 0, minWidth: LARGURA_MIN_DIA, padding: esp[1], gap: esp[1], borderLeftWidth: 1, borderLeftColor: c.superficie2 }}>
+                {vagas ? (
+                  vagas.map((v) => {
+                    const alvo = { contrato: p.contrato, turnoId: t.registroId, dia: d, vaga: v.vaga };
+                    const marcada = !!props.sel && props.sel.contrato === alvo.contrato && props.sel.turnoId === alvo.turnoId && props.sel.dia === d && props.sel.vaga === v.vaga;
+                    return (
+                      <BotaoDaVaga
+                        key={v.vaga}
+                        v={v}
+                        marcada={marcada}
+                        rotulo={v.usuarioId ? primeiroNome(props.nome(v.usuarioId)) : props.pincel ? `+ ${primeiroNome(props.nome(props.pincel))}` : '+ Escalar'}
+                        descricao={`${horarioDoTurno(t)}, ${SIGLA[diaDaSemana(d)]} ${ddmm(d)}: ${v.usuarioId ? props.nome(v.usuarioId) : 'sem cuidador'}`}
+                        aoClicar={() => props.aoClicar(alvo)}
+                      />
+                    );
+                  })
+                ) : (
+                  <View style={{ minHeight: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: c.fundo, borderRadius: raio.p }}>
+                    <Texto suave pequeno>
+                      sem turno
+                    </Texto>
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Uma vaga: azul (fixa), amarela (troca), vermelha tracejada (sem ninguém), borda vermelha (conflito). */
+function BotaoDaVaga({ v, marcada, rotulo, descricao, aoClicar, segundaLinha }: { v: Pick<CelulaDaVaga, 'usuarioId' | 'trocado' | 'conflito'>; marcada: boolean; rotulo: string; descricao: string; aoClicar: () => void; segundaLinha?: string }) {
+  const c = useCores();
+  const vazia = !v.usuarioId;
+  const estilo = vazia
+    ? { borderColor: c.perigo, borderStyle: 'dashed' as const, backgroundColor: c.perigoSuave, cor: c.perigo }
+    : v.conflito
+      ? { borderColor: c.perigo, borderStyle: 'solid' as const, backgroundColor: c.superficie, cor: c.perigo }
+      : v.trocado
+        ? { borderColor: c.atencao, borderStyle: 'solid' as const, backgroundColor: c.atencaoSuave, cor: c.texto }
+        : { borderColor: c.destaqueSuave, borderStyle: 'solid' as const, backgroundColor: c.destaqueSuave, cor: c.texto };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={descricao}
+      onPress={aoClicar}
+      style={{
+        minHeight: 34,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: esp[1],
+        paddingHorizontal: esp[2],
+        paddingVertical: 5,
+        borderRadius: raio.p,
+        borderWidth: v.conflito ? 2 : 1,
+        borderStyle: estilo.borderStyle,
+        borderColor: estilo.borderColor,
+        backgroundColor: estilo.backgroundColor,
+        outlineStyle: marcada ? 'solid' : undefined,
+        outlineWidth: marcada ? 2 : 0,
+        outlineColor: c.destaque,
+      } as object}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ fontFamily: fonte.textoMedio, fontSize: 12, color: estilo.cor }}>
+          {rotulo}
+        </Text>
+        {segundaLinha ? (
+          <Text numberOfLines={1} style={{ fontFamily: fonte.texto, fontSize: 11, color: c.textoSuave }}>
+            {segundaLinha}
+          </Text>
+        ) : null}
+      </View>
+      {v.conflito ? <Icone nome="alerta" cor={c.perigo} tamanho={13} /> : v.trocado ? <Text style={{ fontFamily: fonte.textoForte, fontSize: 10, color: c.atencao }}>troca</Text> : null}
+    </Pressable>
+  );
+}
+
+function PorCuidador(props: { dados: DadosDaEscala; contas: ContasDaSemana; dias: string[]; filtro: string; sel: Selecao | null; aoClicar: (s: Selecao) => void }) {
+  const c = useCores();
+  const ids = [...new Set([...props.dados.pessoas.map((p) => p.id), ...props.contas.ocupacoes.map((o) => o.usuarioId)])];
+  return (
+    <>
+      {ids.map((id) => {
+        const h = props.contas.horas.get(id) ?? 0;
+        const saiu = !props.dados.pessoas.some((p) => p.id === id);
+        return (
+          <View key={id} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.borda }}>
+            <View style={{ width: LARGURA_TURNO, paddingVertical: esp[2], paddingHorizontal: esp[3], gap: 2 }}>
+              <Texto peso="forte">{props.dados.nomes.get(id) ?? '(sem nome)'}</Texto>
+              <Texto pequeno cor={saiu ? c.perigo : h > HORAS_NA_SEMANA ? c.atencao : c.textoSuave} peso={h > HORAS_NA_SEMANA || saiu ? 'forte' : 'normal'}>
+                {saiu ? 'saiu da clínica' : `${formatarHoras(h)} na semana`}
+              </Texto>
+            </View>
+            {props.dias.map((d) => {
+              const itens = props.contas.ocupacoes
+                .filter((o) => o.usuarioId === id && o.dia === d && (props.filtro === 'todos' || o.contrato === props.filtro))
+                .sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
+              return (
+                <View key={d} style={{ flex: 1, flexBasis: 0, minWidth: LARGURA_MIN_DIA, padding: esp[1], gap: esp[1], borderLeftWidth: 1, borderLeftColor: c.superficie2 }}>
+                  {itens.length === 0 ? (
+                    <View style={{ minHeight: 34, alignItems: 'center', justifyContent: 'center' }}>
+                      <Texto suave pequeno>
+                        folga
+                      </Texto>
+                    </View>
+                  ) : (
+                    itens.map((o) => {
+                      const v = props.contas.celulas.get(chaveDaCelula(o.contrato, o.turno.registroId, o.dia))?.[o.vaga - 1];
+                      const alvo = { contrato: o.contrato, turnoId: o.turno.registroId, dia: o.dia, vaga: o.vaga };
+                      const marcada = !!props.sel && props.sel.contrato === alvo.contrato && props.sel.turnoId === alvo.turnoId && props.sel.dia === alvo.dia && props.sel.vaga === alvo.vaga;
+                      return (
+                        <BotaoDaVaga
+                          key={`${o.contrato}|${o.turno.registroId}|${o.vaga}`}
+                          v={{ usuarioId: id, trocado: !!v?.trocado, conflito: v?.conflito ?? null }}
+                          marcada={marcada}
+                          rotulo={primeiroNome(o.paciente)}
+                          segundaLinha={horarioCurto(o.turno)}
+                          descricao={`${o.paciente}, ${horarioDoTurno(o.turno)}, ${ddmm(o.dia)}`}
+                          aoClicar={() => props.aoClicar(alvo)}
+                        />
+                      );
+                    })
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+function Legenda() {
+  const c = useCores();
+  const itens = [
+    { texto: 'Escala fixa', fundo: c.destaqueSuave, borda: c.destaqueSuave, tipo: 'solid' },
+    { texto: 'Troca só neste dia', fundo: c.atencaoSuave, borda: c.atencao, tipo: 'solid' },
+    { texto: 'Sem cuidador', fundo: c.perigoSuave, borda: c.perigo, tipo: 'dashed' },
+    { texto: 'Conflito de horário', fundo: c.superficie, borda: c.perigo, tipo: 'solid' },
+  ] as const;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4], padding: esp[3], borderTopWidth: 1, borderTopColor: c.borda }}>
+      {itens.map((i) => (
+        <View key={i.texto} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+          <View style={{ width: 14, height: 14, borderRadius: 4, backgroundColor: i.fundo, borderWidth: i.texto === 'Conflito de horário' ? 2 : 1, borderColor: i.borda, borderStyle: i.tipo }} />
+          <Texto suave pequeno>
+            {i.texto}
+          </Texto>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A vaga clicada: quem está nela, conflito e a lista de quem pode entrar. */
+function PainelDaVaga(props: {
+  dados: DadosDaEscala;
+  contas: ContasDaSemana;
+  sel: Selecao;
+  alcance: Alcance;
+  ocupado: boolean;
+  nome: (id: string) => string;
+  aoFechar: () => void;
+  aoEscolher: (usuario: string | null) => void;
+  aoVoltar: () => void;
+}) {
+  const c = useCores();
+  const { sel, dados } = props;
+  const p = dados.pacientes.find((x) => x.contrato === sel.contrato);
+  const t: TurnoDoPlano | undefined = p?.turnos.find((x) => x.registroId === sel.turnoId);
+  const vagas = props.contas.celulas.get(chaveDaCelula(sel.contrato, sel.turnoId, sel.dia));
+  const v = vagas?.[sel.vaga - 1];
+  if (!p || !t || !v) return null;
+  const janela = turnoNoDia(baseDoTurno(t), sel.dia);
+  const nomeDoDia = NOMES_DIAS[diaDaSemana(sel.dia)];
+  const temTroca = !!vagas?.some((x) => x.temTroca);
+
+  const candidatos = dados.pessoas
+    .filter((x) => x.id !== v.usuarioId)
+    .map((x) => {
+      const naEquipe = x.contratos.includes(sel.contrato);
+      const outro = ocupadoEm(props.contas, x.id, janela.inicio, janela.fim, sel);
+      const h = props.contas.horas.get(x.id) ?? 0;
+      const bloqueado = !naEquipe && !dados.podePorNaEquipe;
+      const sub = outro
+        ? `Ocupado: ${primeiroNome(outro.paciente)}, ${horarioDoTurno(outro.turno)}`
+        : !naEquipe
+          ? bloqueado
+            ? 'Fora da equipe deste paciente: só o responsável técnico escala'
+            : 'Fora da equipe deste paciente: entra ao escalar'
+          : `Livre · ${formatarHoras(h)} na semana`;
+      const cor = outro ? c.perigo : !naEquipe ? c.atencao : c.sucesso;
+      return { ...x, sub, cor, bloqueado, ordem: (outro ? 2 : naEquipe ? 0 : 1) * 1000 + h };
+    })
+    .sort((a, b) => a.ordem - b.ordem);
+
+  const atual = v.usuarioId
+    ? `${props.nome(v.usuarioId)} ${v.trocado ? '(troca só neste dia)' : `(escala fixa de ${nomeDoDia.toLowerCase()})`}`
+    : 'Ninguém escalado nesta vaga';
+  const corAtual = !v.usuarioId ? { fundo: c.perigoSuave, texto: c.perigo } : v.trocado ? { fundo: c.atencaoSuave, texto: c.atencao } : { fundo: c.destaqueSuave, texto: c.texto };
+
+  return (
+    <Cartao gap={esp[3]}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: esp[2] }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 15, color: c.texto }}>{p.paciente}</Text>
+          <Texto suave pequeno>{`${horarioDoTurno(t)}${t.qtdCuidadores > 1 ? ` · vaga ${sel.vaga} de ${t.qtdCuidadores}` : ''}`}</Texto>
+          <Texto suave pequeno>{`${nomeDoDia}, ${ddmm(sel.dia)}`}</Texto>
+        </View>
+        <BotaoIcone icone="fechar" rotulo="Fechar" onPress={props.aoFechar} />
+      </View>
+      <View style={{ backgroundColor: corAtual.fundo, borderRadius: raio.m, paddingVertical: esp[2], paddingHorizontal: esp[3] }}>
+        <Text style={{ fontFamily: fonte.textoForte, fontSize: 13, color: corAtual.texto }}>{atual}</Text>
+      </View>
+      {v.conflito && v.usuarioId ? (
+        <Faixa tom="perigo" texto={`Conflito: ${primeiroNome(props.nome(v.usuarioId))} também está em ${primeiroNome(v.conflito.paciente)}, ${horarioDoTurno(v.conflito.turno)}.`} />
+      ) : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+        {v.usuarioId ? (
+          <Botao titulo={props.alcance === 'fixa' ? 'Tirar da escala fixa' : 'Tirar só neste dia'} variante="secundario" pequeno ocupado={props.ocupado} onPress={() => props.aoEscolher(null)} />
+        ) : null}
+        {temTroca ? <Botao titulo="Voltar à escala fixa" variante="discreto" pequeno desabilitado={props.ocupado} onPress={props.aoVoltar} /> : null}
+      </View>
+      <Texto suave pequeno peso="forte">
+        {`${v.usuarioId ? 'Trocar por' : 'Escalar'} (${props.alcance === 'fixa' ? `toda ${nomeDoDia.toLowerCase()}` : `só em ${ddmm(sel.dia)}`})`}
+      </Texto>
+      {candidatos.length === 0 ? (
+        <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+      ) : (
+        <View style={{ gap: 2 }}>
+          {candidatos.map((k) => (
+            <Pressable
+              key={k.id}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: k.bloqueado || props.ocupado }}
+              disabled={k.bloqueado || props.ocupado}
+              onPress={() => props.aoEscolher(k.id)}
+              style={(s) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: esp[3],
+                padding: esp[2],
+                borderRadius: raio.m,
+                minHeight: 44,
+                opacity: k.bloqueado ? 0.6 : 1,
+                backgroundColor: (s as { hovered?: boolean }).hovered && !k.bloqueado ? c.superficie2 : 'transparent',
+              })}>
+              <Avatar nome={k.nome} tamanho={32} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Texto peso="forte">{k.nome}</Texto>
+                <Texto pequeno cor={k.cor}>
+                  {k.sub}
+                </Texto>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </Cartao>
+  );
+}
+
+/** Sem vaga escolhida: os cuidadores da clínica com as horas da semana; clicar liga o pincel. */
+function ListaDeCuidadores({ dados, contas, pincel, aoEscolher }: { dados: DadosDaEscala; contas: ContasDaSemana; pincel: string | null; aoEscolher: (id: string) => void }) {
+  const c = useCores();
+  const nomes = new Map(dados.pacientes.map((p) => [p.contrato, primeiroNome(p.paciente)]));
+  return (
+    <Cartao titulo="Cuidadores da clínica" gap={esp[2]}>
+      <Texto suave pequeno>
+        Clique numa vaga da grade para escalar ou trocar. Para escalar várias de uma vez, escolha um cuidador aqui (pincel) e clique nas vagas.
+      </Texto>
+      {dados.pessoas.length === 0 ? (
+        <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+      ) : (
+        <View style={{ gap: 2 }}>
+          {dados.pessoas.map((k) => {
+            const h = contas.horas.get(k.id) ?? 0;
+            const ativo = pincel === k.id;
+            const pacientes = k.contratos.map((ct) => nomes.get(ct)).filter(Boolean).join(', ');
+            return (
+              <Pressable
+                key={k.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: ativo }}
+                accessibilityLabel={`${ativo ? 'Parar pincel' : 'Usar pincel'}: ${k.nome}`}
+                onPress={() => aoEscolher(k.id)}
+                style={(s) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: esp[3],
+                  padding: esp[2],
+                  borderRadius: raio.m,
+                  minHeight: 44,
+                  borderWidth: 2,
+                  borderColor: ativo ? c.destaque : 'transparent',
+                  backgroundColor: ativo ? c.destaqueSuave : (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
+                })}>
+                <Avatar nome={k.nome} tamanho={32} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Texto peso="forte">{k.nome}</Texto>
+                  <Texto suave pequeno linhas={1}>
+                    {pacientes || 'Sem paciente ainda'}
+                  </Texto>
+                </View>
+                <Texto pequeno peso="forte" cor={h > HORAS_NA_SEMANA ? c.atencao : c.textoSuave}>
+                  {formatarHoras(h)}
+                </Texto>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </Cartao>
+  );
+}
