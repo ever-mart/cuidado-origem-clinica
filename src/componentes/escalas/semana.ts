@@ -105,6 +105,25 @@ export function contarSemana(dados: DadosDaEscala, dias: string[]): ContasDaSema
   return { celulas, ocupacoes, horas, semCuidador, conflitos, trocas };
 }
 
+/** Os números do topo da tela, da clínica toda (contrato = null) ou de um paciente. */
+export function resumirSemana(contas: ContasDaSemana, contrato: string | null) {
+  let semCuidador = 0;
+  let conflitos = 0;
+  let trocas = 0;
+  const cuidadores = new Set<string>();
+  for (const [chave, vagas] of contas.celulas) {
+    if (contrato && !chave.startsWith(`${contrato}|`)) continue;
+    for (const v of vagas) {
+      if (!v.usuarioId) semCuidador++;
+      else cuidadores.add(v.usuarioId);
+      if (v.trocado) trocas++;
+      if (v.conflito) conflitos++;
+    }
+  }
+  // Sem filtro, cada conflito é um par de vagas: conta como um, igual a contarSemana.
+  return { semCuidador, conflitos: contrato ? conflitos : contas.conflitos, trocas, cuidadores: cuidadores.size };
+}
+
 /** Quem já está ocupado (outro turno) no horário de um turno num dia. */
 export function ocupadoEm(contas: ContasDaSemana, usuarioId: string, inicio: Date, fim: Date, ignorar: { contrato: string; turnoId: string; dia: string; vaga: number }): Ocupacao | null {
   return (

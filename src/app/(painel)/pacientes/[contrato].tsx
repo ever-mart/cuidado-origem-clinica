@@ -1,8 +1,8 @@
 /**
  * pacientes/[contrato].tsx — página do paciente.
  *
- * Abas (ordem de 14/12): Indicadores, Plano de cuidados, Família, Chat, Equipe, Contatos, Estoque de
- * Medicamentos, Registros e Contrato. Registros, Plano, Chat e Estoque (etapa 5: técnico e equipe do paciente;
+ * Abas (ordem de 14/12): Indicadores, Plano de cuidados, Família, Chat, Equipe, Escala (20/12, técnico e
+ * administrativo), Contatos, Estoque de Medicamentos, Registros e Contrato. Registros, Plano, Chat e Estoque (etapa 5: técnico e equipe do paciente;
  * o administrativo não vê registros), Equipe (o técnico monta), Família (só o
  * administrativo vê a família e convida) e Contrato (situação, andamento e ações
  * do administrativo).
@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
+import { PainelDeEscalas } from '@/componentes/escalas/painel-de-escalas';
 import { CpfDoFamiliar, familiarCompleto, type ContaDoFamiliar } from '@/componentes/cpf-do-familiar';
 import { AbaChat } from '@/componentes/paciente/aba-chat';
 import { ConviteDaFamiliaEmAberto } from '@/componentes/paciente/convite-do-familiar';
@@ -59,7 +60,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'contatos' | 'chat' | 'estoque';
+type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'escala' | 'contatos' | 'chat' | 'estoque';
 
 const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
   { valor: 'clinica', rotulo: NOMES_GESTAO.clinica },
@@ -500,6 +501,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         (clinica.tecnico || adm) && { rotulo: 'Família', valor: 'familia' },
         vr && { rotulo: 'Chat', valor: 'chat' },
         comecou && { rotulo: 'Equipe', valor: 'equipe' },
+        // Escala de cuidadores deste paciente (20/12/2026): técnico e administrativo.
+        comecou && (clinica.tecnico || adm) && { rotulo: 'Escala', valor: 'escala' },
         comecou && { rotulo: 'Contatos', valor: 'contatos' },
         vr && { rotulo: 'Estoque de Medicamentos', valor: 'estoque', alerta: alertaDoEstoque },
         vr && { rotulo: 'Registros', valor: 'registros' },
@@ -546,6 +549,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         <AbaPlano p={p} />
       ) : abaAtual === 'equipe' ? (
         <AbaEquipe p={p} clinica={clinica.id} />
+      ) : abaAtual === 'escala' ? (
+        <PainelDeEscalas org={clinica.id} contrato={p.contrato} />
       ) : abaAtual === 'chat' ? (
         <AbaChat contrato={p.contrato} />
       ) : abaAtual === 'contatos' ? (
