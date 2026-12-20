@@ -13,7 +13,7 @@
  *
  * O turno não diz qual cuidador está escalado. Por isso o plantão não
  * iniciado mostra quem fez aquele turno da última vez, com o WhatsApp
- * (pedido do Everson em 19/12/2026; lista "ultimos" da migração 20270203120000
+ * (pedido do Everson em 19/12/2026; lista "ultimos" da migração 20270204120000
  * do Cuidado em Dia). Sem essa migração no banco, a coluna fica vazia.
  */
 import { chaveDoDia, somarDias } from '@/regras/agenda/dia';
