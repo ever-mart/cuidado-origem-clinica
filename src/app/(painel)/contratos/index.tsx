@@ -7,6 +7,7 @@
  * familiar indicado e os outros familiares (com as contas e a senha inicial)
  * e o aviso prévio, de uma vez.
  */
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
@@ -74,6 +75,7 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [novo, setNovo] = useState(false);
+  const peloCpf = useBuscaPorCpf(clinica.id, busca, true);
 
   const carregar = useCallback(async () => {
     try {
@@ -106,9 +108,11 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
   const visiveis = todos.filter(
     (c) =>
       !termo ||
-      pacienteDoContrato(c).toLowerCase().includes(termo) ||
+      (peloCpf.ehCpf
+        ? !!peloCpf.achados?.contratos.includes(c.contrato)
+        : pacienteDoContrato(c).toLowerCase().includes(termo) ||
       (c.responsavel?.nome ?? '').toLowerCase().includes(termo) ||
-      String(c.numero) === termo.replace(/^0+/, '')
+          String(c.numero) === termo.replace(/^0+/, ''))
   );
 
   return (
@@ -133,7 +137,13 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
             }}
           />
           <View style={{ minWidth: 220, flexGrow: 1, maxWidth: 320 }}>
-            <Campo icone="busca" placeholder="Buscar por nome ou número" value={busca} onChangeText={setBusca} />
+            <Campo
+              icone="busca"
+              placeholder="Buscar por nome, CPF ou número"
+              value={busca}
+              onChangeText={setBusca}
+              ajuda={peloCpf.carregando ? 'Buscando o CPF...' : peloCpf.ehCpf ? (peloCpf.aviso ?? undefined) : undefined}
+            />
           </View>
         </View>
         {lista === null ? (

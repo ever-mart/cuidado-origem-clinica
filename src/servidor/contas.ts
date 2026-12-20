@@ -5,7 +5,8 @@
  */
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 
-import type { Endereco } from '@/regras/campos/mascaras';
+import { lerTelefone } from '@/regras/cadastros/pessoas';
+import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
 
@@ -344,4 +345,75 @@ export function gerarSenhaInicial(): string {
   const bytes = new Uint8Array(11);
   globalThis.crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => letras[b % letras.length]).join('') + '7';
+}
+
+// ------------------------------------------------ dados de acesso ao entrar no paciente (migração 20270203120000)
+
+/** Os dados de acesso de quem acabou de entrar (ou ser convidado) na equipe de um paciente. */
+export type DadosDeAcessoDaPessoa = {
+  ok: boolean;
+  /** Mensagem quando não deu certo para esta pessoa. */
+  motivo: string | null;
+  /** 'convite' = recebeu o convite agora (ou já tinha); 'membro' = já era da clínica. */
+  tipo: 'convite' | 'membro';
+  temConta: boolean;
+  nome: string;
+  email: string | null;
+  telefone: Telefone | null;
+  /** CPF completo (o usuário do login), só quando a senha inicial foi criada agora. */
+  cpf: string | null;
+  /** Nova senha inicial (conta criada pela clínica, ainda sem o 1º acesso); senão null. */
+  senha: string | null;
+};
+
+/**
+ * Depois de "Adicionar N pessoas" na equipe do paciente (responsável técnico):
+ * uma resposta por pessoa, na mesma ordem. Para conta criada pela clínica e
+ * ainda sem o 1º acesso, o servidor troca a senha inicial pela gerada aqui (a
+ * senha não fica guardada, então a do cadastro deixa de valer).
+ */
+export async function dadosDeAcessoDaEquipe(
+  clinica: string,
+  contrato: string,
+  pessoas: { convite: string | null; usuario: string | null }[]
+): Promise<DadosDeAcessoDaPessoa[]> {
+  const senhas = pessoas.map(() => gerarSenhaInicial());
+  const r = (await chamarContas({
+    acao: 'dados_de_acesso_equipe_clinica',
+    clinica,
+    contrato,
+    pessoas: pessoas.map((p, i) => ({ convite: p.convite, usuario: p.usuario, senha: senhas[i] })),
+  })) as Sucesso & { resultados?: unknown };
+  const lista = Array.isArray(r.resultados) ? (r.resultados as Record<string, unknown>[]) : [];
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return pessoas.map((_, i) => {
+    const x = lista[i] ?? {};
+    const ok = x.ok === true;
+    return {
+      ok,
+      motivo: ok ? null : x.ok === false ? mensagem({ ok: false, erro: String(x.erro ?? 'mensagem'), motivo: s(x.motivo) ?? undefined }) : 'Sem resposta do servidor.',
+      tipo: x.tipo === 'membro' ? 'membro' : 'convite',
+      temConta: x.tem_conta === true,
+      nome: s(x.nome) ?? '',
+      email: s(x.email),
+      telefone: lerTelefone(x.telefone),
+      cpf: s(x.cpf),
+      senha: s(x.senha),
+    };
+  });
+}
+
+// ------------------------------------------------ busca por CPF nas listas (migração 20270203120000)
+
+/** Os ids das listas que têm este CPF: membros e cadastros/convites da Equipe, e contratos (paciente ou familiar). */
+export type AchadosPeloCpf = { usuarios: string[]; convites: string[]; contratos: string[] };
+
+export async function buscarPorCpf(clinica: string, cpf: string): Promise<AchadosPeloCpf> {
+  const r = await chamarContas({ acao: 'buscar_cpf_clinica', clinica, cpf: cpf.replace(/\D/g, '') });
+  const o = (r.resultado ?? {}) as Record<string, unknown>;
+  if (o.limite) {
+    throw new Error(`Muitas consultas de CPF na última hora. Tente de novo às ${hora(typeof o.liberado_em === 'string' ? o.liberado_em : undefined)}.`);
+  }
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  return { usuarios: ids(o.usuarios), convites: ids(o.convites), contratos: ids(o.contratos) };
 }

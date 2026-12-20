@@ -263,7 +263,7 @@ export function FichaDoMembro({
             </View>
           ) : null}
           {senhaAtual?.etapa === 'pronta' ? (
-            <DadosDeAcesso nome={atual.nome} email={atual.email ?? ''} cpf={null} senha={senhaAtual.valor} nomeDaClinica={nomeDaClinica} />
+            <DadosDeAcesso nome={atual.nome} email={atual.email ?? ''} cpf={null} senha={senhaAtual.valor} nomeDaClinica={nomeDaClinica} telefone={atual.telefone ?? null} />
           ) : null}
           {soResponsavel ? (
             <Faixa tom="info" texto="Responsável técnico e administrativo são definidos pela Nexxiva (contato@nexxiva.com.br)." />
