@@ -14,6 +14,9 @@
  * - Clique numa vaga: à direita, a lista de cuidadores (da equipe e livres
  *   primeiro, com as horas da semana; ocupados e fora da equipe avisados).
  * - Pincel: escolha um cuidador na lista e clique nas vagas para escalar.
+ * - Borracha (acima da lista): clique nas vagas para tirar quem está escalado
+ *   (toda semana ou só no dia, como o resto da tela). Caixa de pesquisa por
+ *   nome acima dos cuidadores (pedido do Everson em 20/12/2026).
  * - Visão "Por cuidador": a semana de cada pessoa, com as horas.
  * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
  * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
@@ -26,11 +29,12 @@ import { baseDoTurno, chaveDaCelula, contarSemana, resumirSemana, diasDaSemana, 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao, BotaoIcone } from '@/componentes/ui/botao';
+import { Campo } from '@/componentes/ui/campo';
 import { Cartao, Indicador } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
-import { SelecaoDigitavel } from '@/componentes/ui/selecao-digitavel';
+import { normalizar, SelecaoDigitavel } from '@/componentes/ui/selecao-digitavel';
 import { Texto } from '@/componentes/ui/texto';
 import { turnoNoDia } from '@/regras/plantao/janela';
 import { NOMES_DIAS } from '@/regras/turnos/horario';
@@ -43,6 +47,9 @@ import { esp, fonte, quebra, raio } from '@/tema/tokens';
 type Alcance = 'fixa' | 'dia';
 type Visao = 'paciente' | 'cuidador';
 type Selecao = { contrato: string; turnoId: string; dia: string; vaga: number };
+
+/** Valor do pincel quando a ferramenta é a borracha (apaga em vez de escalar). */
+const BORRACHA = '__borracha__';
 
 const SIGLA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
@@ -131,7 +138,11 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
   }
 
   const clicarVaga = (alvo: Selecao) => {
-    if (pincel) void mudar(alvo, pincel);
+    if (pincel === BORRACHA) {
+      // Borracha: só apaga vaga preenchida; vaga vazia fica como está.
+      const v = contas?.celulas.get(chaveDaCelula(alvo.contrato, alvo.turnoId, alvo.dia))?.find((x) => x.vaga === alvo.vaga);
+      if (v?.usuarioId) void mudar(alvo, null);
+    } else if (pincel) void mudar(alvo, pincel);
     else setSel(alvo);
   };
 
@@ -152,11 +163,18 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
     <View style={{ backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, overflow: 'hidden' }}>
       {pincel ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], padding: esp[3], backgroundColor: c.destaqueSuave, borderBottomWidth: 1, borderBottomColor: c.borda, flexWrap: 'wrap' }}>
-          <Icone nome="pessoas" cor={c.destaque} />
-          <Texto estilo={{ flex: 1, minWidth: 200 }}>
-            <Text style={{ fontFamily: fonte.textoForte }}>{`Pincel: ${nome(pincel)}. `}</Text>
-            {`Clique nas vagas para escalar (${alcance === 'fixa' ? 'toda semana' : 'só no dia'}).`}
-          </Texto>
+          <Icone nome={pincel === BORRACHA ? 'borracha' : 'pessoas'} cor={c.destaque} />
+          {pincel === BORRACHA ? (
+            <Texto estilo={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontFamily: fonte.textoForte }}>{'Borracha. '}</Text>
+              {`Clique nas vagas para apagar quem está escalado (${alcance === 'fixa' ? 'toda semana' : 'só no dia'}).`}
+            </Texto>
+          ) : (
+            <Texto estilo={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontFamily: fonte.textoForte }}>{`Pincel: ${nome(pincel)}. `}</Text>
+              {`Clique nas vagas para escalar (${alcance === 'fixa' ? 'toda semana' : 'só no dia'}).`}
+            </Texto>
+          )}
           <Botao titulo="Parar" variante="secundario" pequeno onPress={() => setPincel(null)} />
         </View>
       ) : null}
@@ -305,7 +323,7 @@ function BlocoDoPaciente(props: {
                         key={v.vaga}
                         v={v}
                         marcada={marcada}
-                        rotulo={v.usuarioId ? primeiroNome(props.nome(v.usuarioId)) : props.pincel ? `+ ${primeiroNome(props.nome(props.pincel))}` : '+ Escalar'}
+                        rotulo={v.usuarioId ? primeiroNome(props.nome(v.usuarioId)) : props.pincel && props.pincel !== BORRACHA ? `+ ${primeiroNome(props.nome(props.pincel))}` : '+ Escalar'}
                         descricao={`${horarioDoTurno(t)}, ${SIGLA[diaDaSemana(d)]} ${ddmm(d)}: ${v.usuarioId ? props.nome(v.usuarioId) : 'sem cuidador'}`}
                         aoClicar={() => props.aoClicar(alvo)}
                       />
@@ -560,20 +578,56 @@ function PainelDaVaga(props: {
   );
 }
 
-/** Sem vaga escolhida: os cuidadores da clínica com as horas da semana; clicar liga o pincel. */
+/** Sem vaga escolhida: borracha, pesquisa e os cuidadores da clínica com as horas da semana; clicar liga o pincel. */
 function ListaDeCuidadores({ dados, contas, contrato, pincel, aoEscolher }: { dados: DadosDaEscala; contas: ContasDaSemana; contrato?: string; pincel: string | null; aoEscolher: (id: string) => void }) {
   const c = useCores();
+  const [busca, setBusca] = useState('');
   const nomes = new Map(dados.pacientes.map((p) => [p.contrato, primeiroNome(p.paciente)]));
+  const termo = normalizar(busca);
+  const ordenadas = contrato ? [...dados.pessoas].sort((a, b) => Number(b.contratos.includes(contrato)) - Number(a.contratos.includes(contrato))) : dados.pessoas;
+  const lista = termo ? ordenadas.filter((k) => normalizar(k.nome).includes(termo)) : ordenadas;
+  const borracha = pincel === BORRACHA;
   return (
     <Cartao titulo="Cuidadores da clínica" gap={esp[2]}>
       <Texto suave pequeno>
-        Clique numa vaga da grade para escalar ou trocar. Para escalar várias de uma vez, escolha um cuidador aqui (pincel) e clique nas vagas.
+        Clique numa vaga da grade para escalar ou trocar. Para escalar várias de uma vez, escolha um cuidador aqui (pincel) e clique nas vagas. Para apagar várias, use a borracha.
       </Texto>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ selected: borracha }}
+        accessibilityLabel={borracha ? 'Parar borracha' : 'Usar borracha: apagar vagas'}
+        onPress={() => aoEscolher(BORRACHA)}
+        style={(s) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: esp[3],
+          padding: esp[2],
+          borderRadius: raio.m,
+          minHeight: 44,
+          borderWidth: 2,
+          borderStyle: borracha ? 'solid' : 'dashed',
+          borderColor: borracha ? c.destaque : c.borda,
+          backgroundColor: borracha ? c.destaqueSuave : (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
+        })}>
+        <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.superficie2 }}>
+          <Icone nome="borracha" cor={borracha ? c.destaque : c.textoSuave} tamanho={18} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Texto peso="forte">Borracha</Texto>
+          <Texto suave pequeno linhas={1}>
+            {borracha ? 'Clique nas vagas para apagar' : 'Apagar vagas da escala'}
+          </Texto>
+        </View>
+      </Pressable>
       {dados.pessoas.length === 0 ? (
         <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
       ) : (
         <View style={{ gap: 2 }}>
-          {(contrato ? [...dados.pessoas].sort((a, b) => Number(b.contratos.includes(contrato)) - Number(a.contratos.includes(contrato))) : dados.pessoas).map((k) => {
+          <View style={{ marginBottom: esp[1] }}>
+            <Campo icone="busca" placeholder="Pesquisar cuidador pelo nome" value={busca} onChangeText={setBusca} />
+          </View>
+          {lista.length === 0 ? <Texto suave pequeno>{`Nenhum cuidador com "${busca.trim()}".`}</Texto> : null}
+          {lista.map((k) => {
             const h = contas.horas.get(k.id) ?? 0;
             const ativo = pincel === k.id;
             const pacientes = k.contratos.map((ct) => nomes.get(ct)).filter(Boolean).join(', ');
