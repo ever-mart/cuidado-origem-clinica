@@ -10,6 +10,9 @@
  * Cadastro sem convite (migração 20270126120000): quem está só cadastrado na
  * Equipe aparece entre os disponíveis; ao entrar na equipe do paciente, o
  * convite é enviado e a pessoa fica como "convite enviado" até aceitar.
+ * Tirar da equipe também tira da escala deste paciente dali para a frente
+ * (migração 20270208120000): turnos de hoje que ainda não começaram e os
+ * dias seguintes ficam com a vaga vazia; o que já passou fica como estava.
  */
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -176,7 +179,7 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
     executar(async () => {
       await tirarDaEquipe(p.contrato, x.usuarioId);
       setTirando(null);
-      avisar(`${x.nome} saiu da equipe. Os registros dela continuam.`);
+      avisar(`${x.nome} saiu da equipe e da escala deste paciente. Os registros dela continuam.`);
       await carregar();
     });
 
@@ -208,7 +211,7 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
             ) : null}
             {dados.equipe.map((x) =>
               tirando?.usuarioId === x.usuarioId ? (
-                <Faixa key={x.usuarioId} tom="atencao" texto={`Tirar ${x.nome} da equipe? Ela deixa de ver o paciente no app. Nada do que registrou é apagado.`}>
+                <Faixa key={x.usuarioId} tom="atencao" texto={`Tirar ${x.nome} da equipe? Ela deixa de ver o paciente no app e sai da escala dele a partir de agora (as vagas dela ficam vazias). Nada do que registrou é apagado.`}>
                   <View style={{ flexDirection: 'row', gap: esp[2] }}>
                     <Botao titulo="Voltar" variante="secundario" pequeno onPress={() => setTirando(null)} />
                     <Botao titulo="Tirar da equipe" variante="perigo" pequeno ocupado={ocupado} onPress={() => void tirar(x)} />
@@ -272,7 +275,7 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
                   ]),
               'Quem está só cadastrado na Equipe recebe o convite quando entra na equipe de um paciente.',
               'Todos usam o app Cuidado em Dia no celular, como hoje.',
-              'Tirar da equipe não apaga nada do que a pessoa registrou.',
+              'Tirar da equipe tira a pessoa da escala deste paciente a partir daquele momento e não apaga nada do que ela registrou.',
             ].map((t) => (
               <View key={t} style={{ flexDirection: 'row', gap: esp[2] }}>
                 <Icone nome="ok" cor={c.sucesso} tamanho={17} />
