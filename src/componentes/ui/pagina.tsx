@@ -9,13 +9,14 @@ import { Texto, Titulo } from '@/componentes/ui/texto';
 import { useCores } from '@/tema/tema';
 import { esp, quebra } from '@/tema/tokens';
 
-export function Pagina({ titulo, subtitulo, acoes, children, estreita }: { titulo?: string; subtitulo?: string; acoes?: ReactNode; children: ReactNode; estreita?: boolean }) {
+/** `larga`: usa mais da largura da tela (Início, 19/12/2026). */
+export function Pagina({ titulo, subtitulo, acoes, children, estreita, larga }: { titulo?: string; subtitulo?: string; acoes?: ReactNode; children: ReactNode; estreita?: boolean; larga?: boolean }) {
   const c = useCores();
   const { width } = useWindowDimensions();
   const celular = width < quebra.celular;
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.fundo }} contentContainerStyle={{ padding: celular ? esp[4] : esp[5], alignItems: 'center' }} keyboardShouldPersistTaps="handled">
-      <View style={{ width: '100%', maxWidth: estreita ? 720 : 1280, gap: esp[5] }}>
+      <View style={{ width: '100%', maxWidth: estreita ? 720 : larga ? 1680 : 1280, gap: esp[5] }}>
         {titulo ? (
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: esp[3] }}>
             <View style={{ flexShrink: 1, gap: esp[1] }}>

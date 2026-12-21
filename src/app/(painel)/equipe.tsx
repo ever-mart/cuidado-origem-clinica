@@ -9,7 +9,14 @@
  * conta com senha inicial, e o convite sai quando o responsável técnico põe a
  * pessoa na equipe de um paciente. Até lá, ela fica em "Cadastrados". Técnico e
  * administrativo são trocados só pela Nexxiva. Desligar não apaga nada.
+ * Acesso no cadastro (migração 20270209120000): cuidador e profissional já
+ * entram na clínica no cadastro, sem convite e sem senha no painel; cada
+ * pessoa mostra a situação do acesso ao app (link enviado, link vencido, já
+ * entrou, sem o app no celular). O filtro "Sem acesso ao app" junta quem
+ * ainda não entrou; o link é reenviado pela ficha da pessoa.
  */
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
+import { Campo } from '@/componentes/ui/campo';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -28,8 +35,10 @@ import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
 import {
+  acessosDaEquipe,
   cancelarConvite,
   equipeDaClinica,
+  type AcessoDaPessoa,
   NOMES_FUNCAO,
   type CadastroNaEquipe,
   type ConviteDaClinica,
@@ -40,7 +49,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Visao = 'ativos' | 'cadastros' | 'convites' | 'desligados';
+type Visao = 'ativos' | 'sem_acesso' | 'cadastros' | 'convites' | 'desligados';
 type Funcao = 'cuidador' | 'profissional' | 'tecnico' | 'administrativo';
 const ORDEM: Funcao[] = ['tecnico', 'administrativo', 'profissional', 'cuidador'];
 const ROTULO: Record<Funcao, string> = {
@@ -53,7 +62,21 @@ const NOME_CURTO: Record<string, string> = { ...NOMES_FUNCAO, profissional: 'Pro
 
 const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
-function LinhaDoMembro({ m, aoAbrir }: { m: Membro; aoAbrir: () => void }) {
+/** Ainda não entrou no app: link pendente (conta da clínica) ou sem o app no celular. */
+const semAcesso = (a: AcessoDaPessoa | undefined) => !!a && (a.situacao !== 'pronto' || !a.temApp);
+
+/** A etiqueta do acesso ao app (migração 20270209120000). */
+function etiquetaDoAcesso(a: AcessoDaPessoa): { texto: string; tom: 'sucesso' | 'info' | 'atencao' | 'perigo' | 'neutra' } {
+  if (a.situacao === 'link_enviado') {
+    const quando = a.emailEnviadoEm ?? a.linkCriadoEm;
+    return { texto: `Link enviado${quando ? ` em ${data(quando)}` : ''}`, tom: 'info' };
+  }
+  if (a.situacao === 'link_vencido') return { texto: 'Link venceu', tom: 'perigo' };
+  if (a.situacao === 'sem_link') return { texto: 'Sem link de acesso', tom: 'atencao' };
+  return a.temApp ? { texto: 'Já entrou no app', tom: 'sucesso' } : { texto: 'Sem o app no celular', tom: 'neutra' };
+}
+
+function LinhaDoMembro({ m, acesso, aoAbrir }: { m: Membro; acesso?: AcessoDaPessoa; aoAbrir: () => void }) {
   const c = useCores();
   const funcoes = ORDEM.filter((f) => m[f]);
   return (
@@ -85,6 +108,7 @@ function LinhaDoMembro({ m, aoAbrir }: { m: Membro; aoAbrir: () => void }) {
           <Etiqueta key={f} texto={NOME_CURTO[f]} tom={f === 'tecnico' || f === 'administrativo' ? 'info' : 'neutra'} icone={null} />
         ))}
         {m.vinculoTrabalho ? <Etiqueta texto={m.vinculoTrabalho.toUpperCase()} tom="neutra" icone={null} /> : null}
+        {acesso && !m.desligadoEm ? <Etiqueta texto={etiquetaDoAcesso(acesso).texto} tom={etiquetaDoAcesso(acesso).tom} icone={null} /> : null}
       </View>
       <Icone nome="seta" cor={c.textoSuave} />
     </Pressable>
@@ -168,19 +192,28 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
   const [membros, setMembros] = useState<Membro[] | null>(null);
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
   const [cadastros, setCadastros] = useState<CadastroNaEquipe[]>([]);
+  const [acessos, setAcessos] = useState<Map<string, AcessoDaPessoa>>(new Map());
   const [importando, setImportando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
   const [visao, setVisao] = useState<Visao>('ativos');
   const [funcao, setFuncao] = useState<'todas' | Funcao>('todas');
+  // Busca por nome (na tela) ou por CPF (o servidor diz quem tem o CPF).
+  const [busca, setBusca] = useState('');
+  const peloCpf = useBuscaPorCpf(clinica.id, busca);
 
   const carregar = useCallback(async () => {
     try {
-      const r = await equipeDaClinica(clinica.id);
+      const [r, a] = await Promise.all([
+        equipeDaClinica(clinica.id),
+        // Servidor sem a migração 20270209120000: a lista aparece sem a situação do acesso.
+        acessosDaEquipe(clinica.id).catch(() => new Map<string, AcessoDaPessoa>()),
+      ]);
       setMembros(r.membros);
       setConvites(r.convites);
       setCadastros(r.cadastros);
+      setAcessos(a);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -201,18 +234,28 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
     );
   }
 
-  const ativos = (membros ?? []).filter((m) => !m.desligadoEm);
-  const desligados = (membros ?? []).filter((m) => m.desligadoEm);
-  const daVisao = visao === 'ativos' ? ativos : desligados;
+  const termo = busca.trim().toLowerCase();
+  const passaBusca = (nome: string, ids: { usuario?: string; convite?: string }) =>
+    !termo ||
+    (peloCpf.ehCpf
+      ? !!peloCpf.achados && ((!!ids.usuario && peloCpf.achados.usuarios.includes(ids.usuario)) || (!!ids.convite && peloCpf.achados.convites.includes(ids.convite)))
+      : nome.toLowerCase().includes(termo));
+  const achados = (membros ?? []).filter((m) => passaBusca(m.nome, { usuario: m.usuarioId }));
+  const ativos = achados.filter((m) => !m.desligadoEm);
+  const desligados = achados.filter((m) => m.desligadoEm);
+  const convitesAchados = convites.filter((v) => passaBusca(v.rotulo, { convite: v.id }));
+  const cadastrosAchados = cadastros.filter((v) => passaBusca(v.nome, { convite: v.id }));
+  const pendentes = ativos.filter((m) => semAcesso(acessos.get(m.usuarioId)));
+  const daVisao = visao === 'ativos' ? ativos : visao === 'sem_acesso' ? pendentes : desligados;
   const temFuncao = (m: Membro, f: Funcao) => m[f];
-  const convitesVisiveis = convites.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
-  const cadastrosVisiveis = cadastros.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
+  const convitesVisiveis = convitesAchados.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
+  const cadastrosVisiveis = cadastrosAchados.filter((v) => funcao === 'todas' || v.funcoes.includes(funcao));
   const contarLista = (l: { funcoes: string[] }[], f: 'todas' | Funcao) => (f === 'todas' ? l.length : l.filter((v) => v.funcoes.includes(f)).length);
   const contar = (f: 'todas' | Funcao) =>
     visao === 'convites'
-      ? contarLista(convites, f)
+      ? contarLista(convitesAchados, f)
       : visao === 'cadastros'
-        ? contarLista(cadastros, f)
+        ? contarLista(cadastrosAchados, f)
         : f === 'todas'
           ? daVisao.length
           : daVisao.filter((m) => temFuncao(m, f)).length;
@@ -235,8 +278,8 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
       titulo="Equipe da clínica"
       subtitulo={
         adm
-          ? 'Cadastre profissionais e cuidadores pelo CPF ou por planilha. O convite sai quando o responsável técnico põe a pessoa num paciente.'
-          : 'Clique numa pessoa para ver o cadastro. Quem está em Cadastrados recebe o convite quando você põe a pessoa na equipe de um paciente.'
+          ? 'Cadastre profissionais e cuidadores pelo CPF ou por planilha. Eles já entram na clínica e recebem por e-mail o link para criar a senha do app.'
+          : 'Clique numa pessoa para ver o cadastro e reenviar o link de acesso ao app. Quem cuida de quem é a tela Escalas.'
       }
       acoes={
         podeAdicionar ? (
@@ -253,8 +296,10 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
           <Filtros
             opcoes={[
               { rotulo: 'Ativos', valor: 'ativos' as const, contagem: ativos.length },
-              { rotulo: 'Cadastrados (aguardando paciente)', valor: 'cadastros' as const, contagem: cadastros.length },
-              { rotulo: 'Convites enviados', valor: 'convites' as const, contagem: convites.length },
+              ...(acessos.size > 0 ? [{ rotulo: 'Sem acesso ao app', valor: 'sem_acesso' as const, contagem: pendentes.length }] : []),
+              // Desde a migração 20270209120000 ninguém novo fica aqui; a aba some quando esvazia.
+              ...(cadastros.length > 0 ? [{ rotulo: 'Cadastrados (aguardando paciente)', valor: 'cadastros' as const, contagem: cadastrosAchados.length }] : []),
+              { rotulo: 'Convites enviados', valor: 'convites' as const, contagem: convitesAchados.length },
               { rotulo: 'Desligados', valor: 'desligados' as const, contagem: desligados.length },
             ]}
             valor={visao}
@@ -271,6 +316,15 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
             valor={funcao}
             aoEscolher={setFuncao}
           />
+          <View style={{ maxWidth: 360 }}>
+            <Campo
+              icone="busca"
+              placeholder="Buscar por nome ou CPF"
+              value={busca}
+              onChangeText={setBusca}
+              ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
+            />
+          </View>
         </View>
         {membros === null ? (
           <View style={{ padding: esp[5] }}>
@@ -288,17 +342,20 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
           )
         ) : visao === 'convites' ? (
           convitesVisiveis.length === 0 ? (
-            <EstadoVazio icone="convite" titulo="Nenhum convite enviado em aberto" texto="O convite sai quando o responsável técnico põe uma pessoa cadastrada na equipe de um paciente." />
+            <EstadoVazio icone="convite" titulo="Nenhum convite enviado em aberto" texto="Cuidadores e profissionais entram sem convite. Convite só existe para o responsável técnico e o administrativo (feitos pela Nexxiva)." />
           ) : (
             convitesVisiveis.map((v) => <LinhaDoConvite key={v.id} v={v} podeCancelar={adm} aoCancelar={() => cancelar(v.id, 'Convite cancelado.')} />)
           )
         ) : grupos.length === 0 ? (
-          <EstadoVazio icone="pessoas" titulo={visao === 'ativos' ? 'Ninguém com esta função' : 'Ninguém desligado'} />
+          <EstadoVazio
+            icone="pessoas"
+            titulo={visao === 'ativos' ? 'Ninguém com esta função' : visao === 'sem_acesso' ? 'Todos já entraram no app' : 'Ninguém desligado'}
+          />
         ) : (
           grupos.map((g) => (
             <Grupo key={g.f} titulo={ROTULO[g.f]} quantos={g.lista.length}>
               {g.lista.map((m) => (
-                <LinhaDoMembro key={`${g.f}-${m.usuarioId}`} m={m} aoAbrir={() => setAberto(m.usuarioId)} />
+                <LinhaDoMembro key={`${g.f}-${m.usuarioId}`} m={m} acesso={acessos.get(m.usuarioId)} aoAbrir={() => setAberto(m.usuarioId)} />
               ))}
             </Grupo>
           ))

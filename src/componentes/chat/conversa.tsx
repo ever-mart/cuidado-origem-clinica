@@ -4,7 +4,7 @@
  * quebra a linha). Usada no Chat do paciente, no chat da equipe e no Suporte.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 
 import { Botao } from '@/componentes/ui/botao';
 import { Texto } from '@/componentes/ui/texto';
@@ -19,6 +19,17 @@ const quando = (iso: string) => {
   const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === hoje.toDateString() ? hora : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hora}`;
 };
+
+/**
+ * Altura da área das mensagens para que a conversa inteira (mensagens e caixa
+ * de escrever) caiba na janela sem rolar a página: a altura da janela menos o
+ * que fica em volta (`emVolta`: barra de cima, título da página, cartão etc.).
+ * Só a lista de mensagens rola.
+ */
+export function useAlturaDaConversa(emVolta: number, minima = 220) {
+  const { height } = useWindowDimensions();
+  return Math.max(minima, Math.round(height - emVolta));
+}
 
 export function Conversa(props: {
   baloes: Balao[];

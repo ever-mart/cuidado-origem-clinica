@@ -11,14 +11,18 @@
  * plantão dos últimos 2 dias de cada paciente com contrato ativo. As contas
  * usam as MESMAS regras do app (regras/plantao, do submódulo).
  *
- * O turno não diz qual cuidador está escalado: o plantão não iniciado mostra
- * só o paciente e o turno, sem cuidador (decisão do Everson em 18/12/2026).
+ * O plantão não iniciado mostra quem está ESCALADO para aquele turno e ainda
+ * não abriu o plantão, com o WhatsApp (pedido do Everson em 20/12/2026, no
+ * lugar do "último cuidador do turno" de 19/12). A escala vem na lista
+ * "escala" da migração 20270205120000 do Cuidado em Dia (tela Escalas). Sem
+ * essa migração no banco, a coluna fica vazia.
  */
 import { chaveDoDia, somarDias } from '@/regras/agenda/dia';
 import { turnosEntre, type TurnoBase } from '@/regras/plantao/janela';
 import { montarPlantoes, plantaoAberto, plantoesDoTurno, turnoDoPlantao, type Plantao } from '@/regras/plantao/plantoes';
 import { lerTelefone, type Telefone } from '@/componentes/ui/telefone';
 import { chamar } from '@/servidor/cliente';
+import { Escala, lerFixa, lerTroca, type LinhaFixa, type LinhaTroca } from '@/servidor/escalas';
 import { montarPlano, registroDe, type Registro } from '@/servidor/paciente-clinico';
 
 /** Atraso que já conta (minutos), como no relatório de horas. */
@@ -45,9 +49,18 @@ export type PlantaoNaoIniciado = {
   atraso: number;
   /** Quantos plantões do turno ainda não foram abertos. */
   faltam: number;
+  /** Quem está escalado para o turno e ainda não abriu o plantão. */
+  escalados: CuidadorDoPlantao[];
+  /** Quantas vagas do turno ninguém foi escalado. */
+  vagasSemEscala: number;
 };
 
-export type DadosDosPlantoes = { pacientes: { contrato: string; paciente: string; eventos: Registro[] }[]; telefones: Map<string, Telefone> };
+export type DadosDosPlantoes = {
+  pacientes: { contrato: string; paciente: string; eventos: Registro[] }[];
+  telefones: Map<string, Telefone>;
+  /** A escala de cuidadores (fixa + trocas perto de hoje). */
+  escala: Escala;
+};
 
 export async function lerPlantoesDaClinica(org: string): Promise<DadosDosPlantoes> {
   const r = (await chamar<Record<string, unknown>>('clinica_plantoes_agora', { p_org: org })) ?? {};
@@ -64,7 +77,18 @@ export async function lerPlantoesDaClinica(org: string): Promise<DadosDosPlantoe
     const tel = lerTelefone(t);
     if (tel) telefones.set(id, tel);
   }
-  return { pacientes: [...porContrato.values()], telefones };
+  const fixa: LinhaFixa[] = [];
+  const trocas: LinhaTroca[] = [];
+  for (const o of Array.isArray(r.escala) ? (r.escala as Record<string, unknown>[]) : []) {
+    if (o.dia_semana !== undefined && o.dia_semana !== null) {
+      const f = lerFixa(o);
+      if (f) fixa.push(f);
+    } else {
+      const t = lerTroca(o);
+      if (t) trocas.push(t);
+    }
+  }
+  return { pacientes: [...porContrato.values()], telefones, escala: new Escala(fixa, trocas) };
 }
 
 const minutos = (de: Date, ate: Date) => Math.max(0, Math.round((ate.getTime() - de.getTime()) / 60_000));
@@ -109,6 +133,14 @@ export function calcularPlantoesAgora(dados: DadosDosPlantoes, agora: Date): { e
       const abertos = plantoesDoTurno(plantoes, t);
       const faltam = t.turno.qtdCuidadores - abertos.length;
       if (faltam <= 0) continue;
+      // Quem está escalado para este turno neste dia e ainda não abriu o plantão.
+      const jaAbriram = new Set(abertos.map((p) => p.cuidadorId));
+      const vagas = dados.escala.vagas(d.contrato, t.turno.id, t.dia, t.turno.qtdCuidadores);
+      const escalados = [...new Set(vagas.map((v) => v.usuarioId).filter((id): id is string => !!id && !jaAbriram.has(id)))].map((id) => ({
+        id,
+        nome: dados.escala.nome(id) ?? nomes.get(id) ?? '(sem nome)',
+        telefone: dados.telefones.get(id) ?? null,
+      }));
       naoIniciados.push({
         chave: `${d.contrato}|${t.turno.id}|${t.dia}`,
         contrato: d.contrato,
@@ -116,6 +148,8 @@ export function calcularPlantoesAgora(dados: DadosDosPlantoes, agora: Date): { e
         previsto: t.inicio,
         atraso: minutos(t.inicio, agora),
         faltam,
+        escalados,
+        vagasSemEscala: vagas.filter((v) => !v.usuarioId).length,
       });
     }
   }

@@ -16,9 +16,9 @@ import { useTema } from '@/tema/tema';
 import { esp, fonte, quebra, raio, type Cores } from '@/tema/tokens';
 
 /** `subitens`: as páginas do item (ex.: Relatórios › Horas trabalhadas), mostradas logo abaixo dele. */
-export type ItemDoMenu = { rotulo: string; icone: NomeDoIcone; href: Href; contador?: number; subitens?: { rotulo: string; href: Href }[] };
+export type ItemDoMenu = { rotulo: string; icone: NomeDoIcone; href: Href; contador?: number; subitens?: { rotulo: string; href: Href; contador?: number }[] };
 
-function SubitemMenu({ rotulo, ativo, c, aoIr }: { rotulo: string; ativo: boolean; c: Cores; aoIr: () => void }) {
+function SubitemMenu({ rotulo, ativo, contador, c, aoIr }: { rotulo: string; ativo: boolean; contador?: number; c: Cores; aoIr: () => void }) {
   return (
     <Pressable
       accessibilityRole="link"
@@ -31,8 +31,16 @@ function SubitemMenu({ rotulo, ativo, c, aoIr }: { rotulo: string; ativo: boolea
         paddingRight: esp[3],
         borderRadius: raio.m,
         backgroundColor: ativo || s.hovered ? c.lateralAtivo : 'transparent',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: esp[2],
       })}>
-      <Text style={{ color: ativo ? '#FFFFFF' : c.lateralTexto, fontFamily: ativo ? fonte.textoForte : fonte.texto, fontSize: 13 }}>{rotulo}</Text>
+      <Text style={{ color: ativo ? '#FFFFFF' : c.lateralTexto, fontFamily: ativo ? fonte.textoForte : fonte.texto, fontSize: 13, flex: 1 }}>{rotulo}</Text>
+      {contador ? (
+        <View style={{ backgroundColor: c.perigo, borderRadius: raio.total, paddingHorizontal: 7 }}>
+          <Text style={{ color: '#FFFFFF', fontFamily: fonte.textoNegrito, fontSize: 11 }}>{contador}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -99,7 +107,7 @@ function MenuLateral(props: {
             <ItemMenu item={item} ativo={ativo && (!abertos.length || caminho === destino)} recolhido={props.recolhido} c={c} aoIr={() => ir(item.href)} />
             {abertos.map((sub) => {
               const d = typeof sub.href === 'string' ? sub.href : '';
-              return <SubitemMenu key={sub.rotulo} rotulo={sub.rotulo} ativo={caminho.startsWith(d)} c={c} aoIr={() => ir(sub.href)} />;
+              return <SubitemMenu key={sub.rotulo} rotulo={sub.rotulo} ativo={caminho.startsWith(d)} contador={sub.contador} c={c} aoIr={() => ir(sub.href)} />;
             })}
           </View>
         );

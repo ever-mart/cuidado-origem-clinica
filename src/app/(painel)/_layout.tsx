@@ -2,7 +2,7 @@
  * (painel)/_layout.tsx — telas com login, dentro da Moldura (menu lateral e
  * barra superior). O menu mostra só o que a função da pessoa pode usar.
  */
-import { Redirect, router, Slot, type Href } from 'expo-router';
+import { Redirect, router, Slot, usePathname, type Href } from 'expo-router';
 
 import { TelaSenhaInicial } from '@/componentes/senha-inicial';
 import { Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
@@ -22,8 +22,10 @@ function funcoesDe(m: MinhaClinica | null): string {
 
 export default function LayoutDoPainel() {
   const { sessao, nome, clinica, sair } = useSessao();
-  // Mensagens não lidas (equipe + Suporte), só para o técnico e o administrativo.
-  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo) ? clinica.id : null);
+  const caminho = usePathname();
+  // Mensagens não lidas (equipe + Suporte): técnico e administrativo; o profissional só tem o Suporte.
+  // Relê ao trocar de tela, para o número sumir depois de abrir a conversa.
+  const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo || clinica.profissional) ? clinica.id : null, caminho);
   if (sessao === undefined) {
     return (
       <Pagina estreita>
@@ -39,12 +41,33 @@ export default function LayoutDoPainel() {
   const itens: ItemDoMenu[] = [{ rotulo: 'Início', icone: 'caixa', href: '/' }];
   // Etapa 5: profissionais veem os pacientes de que são da equipe (cuidadores não usam o painel).
   if (clinica) itens.push({ rotulo: 'Pacientes', icone: 'paciente', href: '/pacientes' });
+  // Escalas de cuidadores por turno: técnico e administrativo (20/12/2026).
+  if (responsavel) itens.push({ rotulo: 'Escalas', icone: 'calendario', href: '/escalas' as Href });
   // Contratos: só o administrativo (cria o contrato e cadastra o paciente e a família).
   if (clinica?.administrativo) itens.push({ rotulo: 'Contratos', icone: 'arquivo', href: '/contratos' as Href });
   if (responsavel) {
-    itens.push({ rotulo: 'Mensagens', icone: 'convite', href: '/mensagens' as Href, contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined });
+    // Mensagens abre Equipe e Suporte Nexxiva no menu, como Relatórios (19/12/2026: antes eram abas).
+    itens.push({
+      rotulo: 'Mensagens',
+      icone: 'convite',
+      href: '/mensagens' as Href,
+      contador: naoLidas ? naoLidas.equipe + naoLidas.suporte : undefined,
+      subitens: [
+        { rotulo: 'Equipe', href: '/mensagens/equipe' as Href, contador: naoLidas?.equipe },
+        { rotulo: 'Suporte Nexxiva', href: '/mensagens/suporte' as Href, contador: naoLidas?.suporte },
+      ],
+    });
     itens.push({ rotulo: 'Equipe', icone: 'pessoas', href: '/equipe' });
     itens.push({ rotulo: 'Clínica', icone: 'predio', href: '/clinica' });
+  } else if (clinica?.profissional) {
+    // O profissional fala com o Suporte Nexxiva pela clínica (19/12/2026); as mensagens da equipe não são dele.
+    itens.push({
+      rotulo: 'Mensagens',
+      icone: 'convite',
+      href: '/mensagens' as Href,
+      contador: naoLidas?.suporte || undefined,
+      subitens: [{ rotulo: 'Suporte Nexxiva', href: '/mensagens/suporte' as Href, contador: naoLidas?.suporte }],
+    });
   }
   // Relatórios: horas (técnico e administrativo) e eficiência (técnico e profissional).
   const relatorios: { rotulo: string; href: Href }[] = [];

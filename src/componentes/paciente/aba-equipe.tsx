@@ -10,13 +10,20 @@
  * Cadastro sem convite (migração 20270126120000): quem está só cadastrado na
  * Equipe aparece entre os disponíveis; ao entrar na equipe do paciente, o
  * convite é enviado e a pessoa fica como "convite enviado" até aceitar.
+ * Tirar da equipe também tira da escala deste paciente dali para a frente
+ * (migração 20270208120000): turnos de hoje que ainda não começaram e os
+ * dias seguintes ficam com a vaga vazia; o que já passou fica como estava.
+ * Acesso no cadastro (migração 20270209120000): cuidador e profissional já
+ * entram na clínica no cadastro, com o link de primeiro acesso. Pôr na equipe
+ * do paciente não troca mais a senha nem mostra dados de acesso: quem avisa a
+ * pessoa é o app, quando ela entra na escala.
  */
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
-import { cpfValido } from '@/componentes/cpf-do-familiar';
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
 import { Cartao } from '@/componentes/ui/cartao';
@@ -40,7 +47,6 @@ import {
   type EquipeDoPaciente,
   type PessoaDaEquipe,
 } from '@/servidor/paciente-clinico';
-import { pessoaNaClinica } from '@/servidor/contas';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { nomeDoPaciente } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
@@ -85,7 +91,7 @@ function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; a
   );
 }
 
-export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: string }) {
+export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: string; nomeDaClinica?: string }) {
   const c = useCores();
   const avisar = useAvisos();
   const [dados, setDados] = useState<EquipeDoPaciente | null>(null);
@@ -99,31 +105,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
   const [ocupado, setOcupado] = useState(false);
   // Busca na lista de quem pode entrar: pelo nome (na tela) ou pelo CPF (o servidor diz quem é).
   const [busca, setBusca] = useState('');
-  const [peloCpf, setPeloCpf] = useState<{ cpf: string; usuarioId: string | null; aviso: string | null } | null>(null);
-
-  async function buscarCpf(texto: string) {
-    const d = texto.replace(/\D/g, '');
-    try {
-      const r = await pessoaNaClinica(clinica, d);
-      setPeloCpf(
-        r.existe && r.membro
-          ? { cpf: d, usuarioId: r.usuarioId, aviso: null }
-          : {
-              cpf: d,
-              usuarioId: null,
-              aviso: r.cadastrado
-                ? 'Este CPF está cadastrado na Equipe, aguardando paciente. Procure pelo nome na lista.'
-                : r.conviteAberto
-                  ? 'Este CPF já tem convite da clínica em aberto. Procure pelo nome na lista.'
-                  : r.existe
-                    ? 'Este CPF não é da clínica. O administrativo cadastra em Equipe (menu).'
-                    : 'Nenhuma conta com este CPF. O administrativo cadastra em Equipe (menu).',
-            }
-      );
-    } catch (e) {
-      setPeloCpf({ cpf: d, usuarioId: null, aviso: e instanceof Error ? e.message : String(e) });
-    }
-  }
+  const peloCpf = useBuscaPorCpf(clinica, busca);
 
   const carregar = useCallback(async () => {
     try {
@@ -166,7 +148,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
         convidados.enviados > 0 ? (convidados.enviados === 1 ? '1 convite enviado' : `${convidados.enviados} convites enviados`) : null,
         convidados.somados > 0 ? (convidados.somados === 1 ? '1 pessoa já convidada entra ao aceitar' : `${convidados.somados} pessoas já convidadas entram ao aceitar`) : null,
       ].filter(Boolean);
-      avisar(`${partes.join('. ')}.`);
+      avisar(`${partes.join('. ')}. Para o cuidador ver o paciente nos turnos, ponha-o na escala (menu Escalas): o app avisa a pessoa.`);
       await carregar();
     });
 
@@ -182,14 +164,18 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
     executar(async () => {
       await tirarDaEquipe(p.contrato, x.usuarioId);
       setTirando(null);
-      avisar(`${x.nome} saiu da equipe. Os registros dela continuam.`);
+      avisar(`${x.nome} saiu da equipe e da escala deste paciente. Os registros dela continuam.`);
       await carregar();
     });
 
   if (!dados) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={4} />}</Cartao>;
   const termo = busca.trim().toLowerCase();
   const visiveis = dados.disponiveis.filter((x) =>
-    peloCpf ? peloCpf.usuarioId !== null && x.usuarioId === peloCpf.usuarioId : !termo || /^[\d.\-\s]+$/.test(termo) || x.nome.toLowerCase().includes(termo)
+    !termo
+      ? true
+      : peloCpf.ehCpf
+        ? !!peloCpf.achados && ((!!x.usuarioId && peloCpf.achados.usuarios.includes(x.usuarioId)) || (!!x.conviteId && peloCpf.achados.convites.includes(x.conviteId)))
+        : x.nome.toLowerCase().includes(termo)
   );
   const comecou = p.estado === 'ativo' || p.estado === 'em_aviso';
 
@@ -210,7 +196,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
             ) : null}
             {dados.equipe.map((x) =>
               tirando?.usuarioId === x.usuarioId ? (
-                <Faixa key={x.usuarioId} tom="atencao" texto={`Tirar ${x.nome} da equipe? Ela deixa de ver o paciente no app. Nada do que registrou é apagado.`}>
+                <Faixa key={x.usuarioId} tom="atencao" texto={`Tirar ${x.nome} da equipe? Ela deixa de ver o paciente no app e sai da escala dele a partir de agora (as vagas dela ficam vazias). Nada do que registrou é apagado.`}>
                   <View style={{ flexDirection: 'row', gap: esp[2] }}>
                     <Botao titulo="Voltar" variante="secundario" pequeno onPress={() => setTirando(null)} />
                     <Botao titulo="Tirar da equipe" variante="perigo" pequeno ocupado={ocupado} onPress={() => void tirar(x)} />
@@ -274,7 +260,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
                   ]),
               'Quem está só cadastrado na Equipe recebe o convite quando entra na equipe de um paciente.',
               'Todos usam o app Cuidado em Dia no celular, como hoje.',
-              'Tirar da equipe não apaga nada do que a pessoa registrou.',
+              'Tirar da equipe tira a pessoa da escala deste paciente a partir daquele momento e não apaga nada do que ela registrou.',
             ].map((t) => (
               <View key={t} style={{ flexDirection: 'row', gap: esp[2] }}>
                 <Icone nome="ok" cor={c.sucesso} tamanho={17} />
@@ -293,7 +279,6 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           setAdicionando(false);
           setEscolhidos([]);
           setBusca('');
-          setPeloCpf(null);
         }}
         rodape={
           <>
@@ -313,14 +298,9 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           icone="busca"
           placeholder="Buscar por nome ou CPF"
           value={busca}
-          onChangeText={(v) => {
-            setBusca(v);
-            const d = v.replace(/\D/g, '');
-            if (d.length === 11 && /^[\d.\-\s]+$/.test(v) && cpfValido(d)) void buscarCpf(d);
-            else setPeloCpf(null);
-          }}
+          onChangeText={setBusca}
+          ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
         />
-        {peloCpf?.aviso ? <Faixa tom="info" texto={peloCpf.aviso} /> : null}
         {dados.disponiveis.length === 0 ? (
           <EstadoVazio
             icone="pessoas"
@@ -328,9 +308,13 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
             texto="Aqui aparecem os profissionais e cuidadores da clínica (membros e cadastrados) que ainda não estão na equipe deste paciente. O administrativo cadastra em Equipe (menu)."
           />
         ) : null}
-        {visiveis.length === 0 && busca.trim() && !peloCpf?.aviso ? (
+        {visiveis.length === 0 && busca.trim() && !peloCpf.aviso && !peloCpf.carregando ? (
           <Texto suave>
-            {peloCpf?.usuarioId && dados.equipe.some((x) => x.usuarioId === peloCpf.usuarioId) ? 'Esta pessoa já está na equipe do paciente.' : 'Ninguém disponível com esta busca.'}
+            {peloCpf.achados?.usuarios.some((u) => dados.equipe.some((x) => x.usuarioId === u))
+              ? 'Esta pessoa já está na equipe do paciente.'
+              : peloCpf.ehCpf
+                ? 'Nenhum profissional ou cuidador disponível com este CPF. O administrativo cadastra em Equipe (menu).'
+                : 'Ninguém disponível com esta busca.'}
           </Texto>
         ) : null}
         {visiveis.map((x) => {
@@ -357,6 +341,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
           Membro vê o paciente no app na próxima vez que abrir; quem recebeu convite, depois de aceitar. O papel vem da função na clínica.
         </Texto>
       </Gaveta>
+
     </>
   );
 }
