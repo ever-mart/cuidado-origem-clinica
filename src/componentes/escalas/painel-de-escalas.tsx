@@ -19,7 +19,8 @@
  * - Pincel: escolha um cuidador na lista e clique nas vagas para escalar.
  * - Borracha (acima da lista): clique nas vagas para tirar quem está escalado
  *   (toda semana ou só no dia, como o resto da tela). Caixa de pesquisa por
- *   nome acima dos cuidadores (pedido do Everson em 20/12/2026).
+ *   nome acima dos cuidadores (pedido do Everson em 20/12/2026), também por
+ *   CPF, pelo mesmo caminho da Equipe (useBuscaPorCpf, pedido de 21/12/2026).
  * - Visão "Por cuidador": a semana de cada pessoa, com as horas.
  * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
  * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
@@ -32,6 +33,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
+import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
 import { baseDoTurno, chaveDaCelula, contarSemana, resumirSemana, diasDaSemana, formatarHoras, horarioCurto, horarioDoTurno, HORAS_NA_SEMANA, ocupadoEm, segundaDaSemana, type CelulaDaVaga, type ContasDaSemana } from '@/componentes/escalas/semana';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -284,7 +286,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
           {dados && contas && sel ? (
             <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
           ) : dados && contas ? (
-            <ListaDeCuidadores dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
+            <ListaDeCuidadores org={org} dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
           ) : null}
         </View>
       </View>
@@ -624,6 +626,7 @@ function PainelDaVaga(props: {
 
 /** Sem vaga escolhida: borracha, pesquisa e os cuidadores da clínica com as horas da semana; clicar liga o pincel. */
 function ListaDeCuidadores({
+  org,
   dados,
   contas,
   contrato,
@@ -631,6 +634,7 @@ function ListaDeCuidadores({
   semApp,
   aoEscolher,
 }: {
+  org: string;
   dados: DadosDaEscala;
   contas: ContasDaSemana;
   contrato?: string;
@@ -640,10 +644,17 @@ function ListaDeCuidadores({
 }) {
   const c = useCores();
   const [busca, setBusca] = useState('');
+  // Nome: filtra na tela. CPF: o servidor diz quem tem o CPF (igual à Equipe).
+  const peloCpf = useBuscaPorCpf(org, busca);
   const nomes = new Map(dados.pacientes.map((p) => [p.contrato, primeiroNome(p.paciente)]));
   const termo = normalizar(busca);
   const ordenadas = contrato ? [...dados.pessoas].sort((a, b) => Number(b.contratos.includes(contrato)) - Number(a.contratos.includes(contrato))) : dados.pessoas;
-  const lista = termo ? ordenadas.filter((k) => normalizar(k.nome).includes(termo)) : ordenadas;
+  const lista = !termo
+    ? ordenadas
+    : peloCpf.ehCpf
+      ? ordenadas.filter((k) => !!peloCpf.achados && peloCpf.achados.usuarios.includes(k.id))
+      : ordenadas.filter((k) => normalizar(k.nome).includes(termo));
+  const semResultado = !!termo && lista.length === 0 && (!peloCpf.ehCpf || !!peloCpf.achados);
   const borracha = pincel === BORRACHA;
   return (
     <Cartao titulo="Cuidadores da clínica" gap={esp[2]}>
@@ -682,9 +693,17 @@ function ListaDeCuidadores({
       ) : (
         <View style={{ gap: 2 }}>
           <View style={{ marginBottom: esp[1] }}>
-            <Campo icone="busca" placeholder="Pesquisar cuidador pelo nome" value={busca} onChangeText={setBusca} />
+            <Campo
+              icone="busca"
+              placeholder="Pesquisar cuidador pelo nome ou CPF"
+              value={busca}
+              onChangeText={setBusca}
+              ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
+            />
           </View>
-          {lista.length === 0 ? <Texto suave pequeno>{`Nenhum cuidador com "${busca.trim()}".`}</Texto> : null}
+          {semResultado ? (
+            <Texto suave pequeno>{peloCpf.ehCpf ? 'Nenhum cuidador da clínica com este CPF.' : `Nenhum cuidador com "${busca.trim()}".`}</Texto>
+          ) : null}
           {lista.map((k) => {
             const h = contas.horas.get(k.id) ?? 0;
             const ativo = pincel === k.id;
