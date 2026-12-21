@@ -155,15 +155,16 @@ export function FichaDoMembro({
       await aoMudar();
     });
   const senhaAtual = senha && atual && senha.de === atual.usuarioId ? senha : null;
-  // Cuidador com conta criada pela clínica, sem o 1º acesso: link de primeiro acesso (sem convite; migração 20270207120000).
-  const soCuidador = !!atual && atual.cuidador && !atual.profissional && !atual.tecnico && !atual.administrativo;
-  const podeLink = podeMudarContato && ativo && !!atual && soCuidador && atual.contaDaClinica && atual.acesso.senhaInicial;
+  // Cuidador ou profissional com conta criada pela clínica, sem o 1º acesso: link de primeiro acesso
+  // (sem convite; migrações 20270207120000 e 20270209120000).
+  const daEquipe = !!atual && (atual.cuidador || atual.profissional) && !atual.tecnico && !atual.administrativo;
+  const podeLink = podeMudarContato && ativo && !!atual && daEquipe && atual.contaDaClinica && atual.acesso.senhaInicial;
   const linkAtual = link && atual && link.de === atual.usuarioId ? link.dados : null;
   const gerarLink = () =>
     executar(async () => {
       if (!atual) return;
       setLink({ de: atual.usuarioId, dados: await linkDePrimeiroAcesso(clinica, atual.usuarioId) });
-      avisar(`Link de primeiro acesso criado para ${atual.nome}. Vale 24 horas; o link anterior deixou de valer.`);
+      avisar(`Link de primeiro acesso criado para ${atual.nome}. Vale 7 dias; o link anterior deixou de valer.`);
     });
   const podeReiniciar = adm && ativo && !!atual && !atual.tecnico && !atual.administrativo && (atual.acesso.bloqueado || (atual.acesso.senhaInicial && !podeLink));
   const hora = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
@@ -255,7 +256,7 @@ export function FichaDoMembro({
             <Faixa tom="info" texto="Ainda não fez o primeiro acesso (a senha inicial não foi trocada)." />
           ) : null}
           {podeLink && !linkAtual ? (
-            <Botao titulo="Enviar link de primeiro acesso" icone="convite" variante="secundario" ocupado={ocupado} onPress={() => void gerarLink()} />
+            <Botao titulo="Reenviar link de primeiro acesso" icone="convite" variante="secundario" ocupado={ocupado} onPress={() => void gerarLink()} />
           ) : null}
           {linkAtual && atual ? (
             <DadosDeAcesso
@@ -265,8 +266,9 @@ export function FichaDoMembro({
               senha={null}
               nomeDaClinica={nomeDaClinica}
               telefone={linkAtual.telefone ?? atual.telefone ?? null}
-              momento="cuidador"
               link={{ url: linkAtual.url, expiraEm: linkAtual.expiraEm }}
+              emailEnviado={linkAtual.emailEnviado}
+              profissional={atual.profissional}
             />
           ) : null}
           {podeReiniciar && !senhaAtual ? (

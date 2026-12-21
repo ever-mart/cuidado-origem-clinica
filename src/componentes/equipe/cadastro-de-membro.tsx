@@ -1,24 +1,21 @@
 /**
  * cadastro-de-membro.tsx — Equipe → "Adicionar membro" (pedidos de 09/12 e
- * 16/12/2026). Profissional: é só cadastro; o convite sai quando o responsável
- * técnico põe a pessoa na equipe de um paciente (Pacientes → Equipe).
+ * 16/12/2026; acesso no cadastro, proposta aprovada em 20/12/2026, migração
+ * 20270209120000).
  *
- * Cuidador (só a função cuidador; decisões de 20/12/2026): sem convite. Ele já
- * entra na clínica no cadastro, e quem cuida de quem é a tela Escalas. No fim
- * do cadastro sai a mensagem de acesso: conta criada agora → link de primeiro
- * acesso (vale 24 horas; a pessoa cria a senha dela); conta de antes → entra
- * com a senha que já usa.
+ * Cuidador e profissional: sem convite. A pessoa já entra na clínica no
+ * cadastro, e quem cuida de quem é a tela Escalas. Sem senha no painel: conta
+ * criada agora → o servidor gera o link de primeiro acesso (vale 7 dias; a
+ * pessoa cria a senha dela) e manda por e-mail; o painel mostra o mesmo link
+ * para mandar pelo WhatsApp. Conta de antes → entra com a senha que já usa.
  *
  * Começa pelo CPF:
  *  - já é da clínica → mostra quem é e abre o cadastro dela;
  *  - já cadastrado aguardando paciente, ou com convite em aberto → avisa;
  *  - já tem conta no Cuidado em Dia → mostra o primeiro nome e o e-mail
  *    mascarados (os dados pessoais e a senha são da pessoa) → função → cadastra;
- *  - não tem conta → o administrativo preenche todos os dados e a senha
- *    inicial → a conta é criada e a pessoa fica cadastrada na equipe. Os dados
- *    de acesso (com uma nova senha inicial) aparecem quando o técnico põe a
- *    pessoa na equipe de um paciente (pedido de 20/12/2026). A pessoa troca a
- *    senha no 1º acesso.
+ *  - não tem conta → o administrativo preenche os dados → a conta é criada,
+ *    a pessoa entra na clínica e recebe o link de primeiro acesso.
  */
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
@@ -34,15 +31,7 @@ import { Icone } from '@/componentes/ui/icone';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { CamposEndereco } from '@/componentes/paciente/aba-contatos';
 import { linkWhatsApp, mascararTelefone, type Endereco, type Telefone } from '@/regras/campos/mascaras';
-import {
-  cadastrarNaEquipe,
-  gerarSenhaInicial,
-  linkDePrimeiroAcesso,
-  pessoaNaClinica,
-  type FuncaoNaClinica,
-  type LinkDePrimeiroAcesso,
-  type PessoaPeloCpf,
-} from '@/servidor/contas';
+import { basePainel, cadastrarNaEquipe, pessoaNaClinica, type FuncaoNaClinica, type PessoaPeloCpf } from '@/servidor/contas';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -101,15 +90,43 @@ export function CamposDaFuncao(props: {
   );
 }
 
+/** O texto da mensagem de acesso (WhatsApp, e-mail ou copiar). */
+export function textoDoAcesso(d: {
+  nome: string;
+  nomeDaClinica: string;
+  cpf: string | null;
+  senha?: string | null;
+  link?: { url: string; expiraEm: Date } | null;
+  profissional?: boolean;
+}): { texto: string; usuario: string; linhaDaSenha: string; enderecoDoPainel: string } {
+  const enderecoDoPainel = `${basePainel()}/`;
+  const digitos = (d.cpf ?? '').replace(/\D/g, '');
+  const usuario = digitos.length === 11 ? `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}` : d.cpf || 'o seu CPF';
+  const link = d.link ?? null;
+  const validade = link ? `${link.expiraEm.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${link.expiraEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
+  const linhaDaSenha = link
+    ? `Crie a sua senha por este link (vale até ${validade}): ${link.url}`
+    : d.senha
+      ? `Senha inicial: ${d.senha}`
+      : 'Senha: a que você já usa no Cuidado em Dia';
+  const texto =
+    `Olá, ${d.nome.trim().split(' ')[0]}!\n\nA ${d.nomeDaClinica} cadastrou você na equipe do Cuidado em Dia.\n\n` +
+    `${linhaDaSenha}\nUsuário: ${usuario}\n\n` +
+    `${d.senha ? 'No primeiro acesso, o app pede uma senha nova. ' : ''}` +
+    `Abra o app Cuidado em Dia no celular e entre com o seu CPF e a senha${link ? ' que você criou' : ''}. Quando você entrar na escala de um paciente, o app avisa.` +
+    (d.profissional ? `\n\nVocê também pode usar o painel da clínica: ${enderecoDoPainel}` : '');
+  return { texto, usuario, linhaDaSenha, enderecoDoPainel };
+}
+
 /**
- * Os dados de acesso (link, usuário e senha inicial), com "Enviar por e-mail",
- * "Enviar pelo WhatsApp" (celular da pessoa, em wa.me) e "Copiar".
- * momento: 'cadastro' = acabou de ser cadastrada (o convite sai depois);
- * 'convite' = acabou de receber o convite ao entrar na equipe de um paciente;
- * 'membro' = já era da clínica e entrou na equipe de mais um paciente.
- * 'cuidador' = cuidador da clínica (sem convite): com `link`, o link de
- * primeiro acesso (24 horas) no lugar da senha; sem link, a senha de sempre.
- * Sem senha (conta própria ou 1º acesso já feito): entra com a senha de sempre.
+ * A mensagem de acesso ao app Cuidado em Dia, com "Enviar pelo WhatsApp"
+ * (celular da pessoa, em wa.me) e "Copiar". Quando o servidor não mandou o
+ * e-mail, aparece também "Enviar por e-mail" (abre o programa de e-mail).
+ *  - com `link`: conta criada pela clínica; a pessoa cria a senha pelo link de
+ *    primeiro acesso (vale 7 dias);
+ *  - com `senha`: nova senha inicial (acesso bloqueado, na ficha da pessoa);
+ *  - sem os dois: conta própria; entra com a senha que já usa.
+ * Profissional: a mensagem diz também o endereço do painel.
  */
 export function DadosDeAcesso({
   nome,
@@ -118,8 +135,9 @@ export function DadosDeAcesso({
   senha,
   nomeDaClinica,
   telefone = null,
-  momento = 'cadastro',
   link = null,
+  emailEnviado = false,
+  profissional = false,
 }: {
   nome: string;
   email: string | null;
@@ -127,96 +145,62 @@ export function DadosDeAcesso({
   senha: string | null;
   nomeDaClinica: string;
   telefone?: Telefone | null;
-  momento?: 'cadastro' | 'convite' | 'membro' | 'cuidador';
   link?: { url: string; expiraEm: Date } | null;
+  emailEnviado?: boolean;
+  profissional?: boolean;
 }) {
   const avisar = useAvisos();
-  const enderecoDoPainel =
-    Platform.OS === 'web' && typeof globalThis.location !== 'undefined' ? `${globalThis.location.origin}/aplicativos/web/clinica/` : 'https://nexxiva.com.br/aplicativos/web/clinica/';
-  const digitos = (cpf ?? '').replace(/\D/g, '');
-  const usuario = digitos.length === 11 ? `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}` : cpf || 'o seu CPF';
-  const validade = link ? `${link.expiraEm.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${link.expiraEm.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
-  const linhaDaSenha = link
-    ? `Crie a sua senha por este link (vale até ${validade}): ${link.url}`
-    : senha
-      ? `Senha inicial: ${senha}`
-      : 'Senha: a que você já usa no Cuidado em Dia';
-  const fim =
-    momento === 'membro'
-      ? 'Você entrou na equipe de mais um paciente da clínica. Abra o app Cuidado em Dia para ver.'
-      : momento === 'convite'
-        ? `${senha ? 'No primeiro acesso, o painel e o app pedem uma senha nova. ' : ''}O convite da clínica já está esperando por você: aceite no app Cuidado em Dia ou no painel.`
-        : 'No primeiro acesso, o painel e o app pedem uma senha nova. O convite da clínica chega quando você entrar na equipe de um paciente.';
-  const textoCuidador =
-    `Olá, ${nome.trim().split(' ')[0]}!
-
-A ${nomeDaClinica} cadastrou você como cuidador(a) no app Cuidado em Dia.
-
-` +
-    `${linhaDaSenha}
-Usuário: ${usuario}
-
-` +
-    `Depois, abra o app Cuidado em Dia no celular e entre com o seu CPF e a senha${link ? ' que você criou' : ''}. Você vê cada paciente durante os seus turnos na escala da clínica.`;
-  const texto = momento === 'cuidador' ? textoCuidador :
-    `Olá, ${nome.trim().split(' ')[0]}!
-
-Seu acesso ao Cuidado Origem - Clínica (${nomeDaClinica}):
-
-` +
-    `Acesse: ${enderecoDoPainel}
-Usuário: ${usuario}
-${linhaDaSenha}
-
-` +
-    fim;
+  const { texto, usuario, linhaDaSenha, enderecoDoPainel } = textoDoAcesso({ nome, nomeDaClinica, cpf, senha, link, profissional });
   const destino = (email ?? '').trim();
-  const mailto = `mailto:${encodeURIComponent(destino)}?subject=${encodeURIComponent(`Seu acesso ao Cuidado Origem - ${nomeDaClinica}`)}&body=${encodeURIComponent(texto)}`;
+  const mailto = `mailto:${encodeURIComponent(destino)}?subject=${encodeURIComponent(`Seu acesso ao Cuidado em Dia - ${nomeDaClinica}`)}&body=${encodeURIComponent(texto)}`;
   const celular = telefone && telefone.numero.replace(/\D/g, '').length >= 10 ? telefone : null;
   return (
     <>
+      {link && emailEnviado && destino ? <Faixa tom="sucesso" texto={`O e-mail com o link já foi enviado para ${destino}.`} /> : null}
       <Cartao gap={esp[2]}>
         <Texto peso="forte">Dados de acesso</Texto>
-        {momento === 'cuidador' ? null : <Texto>Link: {enderecoDoPainel}</Texto>}
+        {profissional ? <Texto>Painel: {enderecoDoPainel}</Texto> : null}
         <Texto>Usuário: {usuario}</Texto>
         <Texto>{linhaDaSenha}</Texto>
         {celular ? <Texto>Celular: {mascararTelefone(celular.numero, celular.ddi)}</Texto> : null}
       </Cartao>
       <Botao
-        titulo="Enviar por e-mail"
-        icone="convite"
-        largo
-        desabilitado={!destino}
-        onPress={() => {
-          if (Platform.OS === 'web') globalThis.location.href = mailto;
-        }}
-      />
-      <Botao
         titulo="Enviar pelo WhatsApp"
         icone="whatsapp"
-        variante="secundario"
         largo
         desabilitado={!celular}
         onPress={() => {
           if (celular) void Linking.openURL(linkWhatsApp(celular, texto));
         }}
       />
+      {!(link && emailEnviado) ? (
+        <Botao
+          titulo="Enviar por e-mail"
+          icone="convite"
+          variante="secundario"
+          largo
+          desabilitado={!destino}
+          onPress={() => {
+            if (Platform.OS === 'web') globalThis.location.href = mailto;
+          }}
+        />
+      ) : null}
       <Botao
-        titulo="Copiar os dados de acesso"
+        titulo="Copiar a mensagem"
         variante="secundario"
         largo
         onPress={() =>
           void globalThis.navigator?.clipboard?.writeText(texto).then(
-            () => avisar('Dados de acesso copiados. Cole numa mensagem para a pessoa.'),
+            () => avisar('Mensagem copiada. Cole numa conversa com a pessoa.'),
             () => avisar('Não foi possível copiar. Selecione e copie os dados acima.', 'erro')
           )
         }
       />
       <Texto suave pequeno>
-        {destino ? `"Enviar por e-mail" abre o seu programa de e-mail com a mensagem pronta para ${destino}. ` : 'Sem e-mail no cadastro. '}
-        {celular ? '"Enviar pelo WhatsApp" abre o WhatsApp com a mensagem pronta para o celular da pessoa. ' : 'Sem celular no cadastro: use o e-mail ou copie os dados. '}
-        {senha ? 'A senha inicial só aparece agora: depois de fechar, não dá para ver de novo.' : ''}
-        {link ? 'Se o link vencer, gere outro na ficha da pessoa (Equipe → clicar na pessoa).' : ''}
+        {celular ? '"Enviar pelo WhatsApp" abre o WhatsApp com a mensagem pronta para o celular da pessoa. ' : 'Sem celular no cadastro: use o e-mail ou copie a mensagem. '}
+        {link && !emailEnviado ? 'O e-mail automático não saiu (falta ligar o envio no servidor ou o e-mail recusou): mande por um dos botões. ' : ''}
+        {senha ? 'A senha inicial só aparece agora: depois de fechar, não dá para ver de novo. ' : ''}
+        {link ? 'Se o link vencer, reenvie pela tela Equipe (coluna Acesso ao app) ou pela ficha da pessoa.' : ''}
       </Texto>
     </>
   );
@@ -251,13 +235,18 @@ export function CadastroDeMembro({
   const [passo, setPasso] = useState<Passo>('cpf');
   const [cpf, setCpf] = useState('');
   const [pessoa, setPessoa] = useState<PessoaPeloCpf | null>(null);
-  /** Cuidador cadastrado: o link de primeiro acesso (conta nova) ou null (conta de antes). */
-  const [acesso, setAcesso] = useState<{ link: LinkDePrimeiroAcesso | null; nome: string } | null>(null);
+  /** Pessoa cadastrada: o link de primeiro acesso (conta nova) ou null (conta de antes). */
+  const [acesso, setAcesso] = useState<{
+    link: { url: string; expiraEm: Date } | null;
+    emailEnviado: boolean;
+    email: string | null;
+    nome: string;
+    telefone: Telefone | null;
+  } | null>(null);
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [celular, setCelular] = useState('');
   const [endereco, setEndereco] = useState<Endereco>(ENDERECO_VAZIO);
-  const [senha, setSenha] = useState(gerarSenhaInicial);
   const [escolha, setEscolha] = useState<Escolha>('cuidador');
   const [vinculo, setVinculo] = useState<'clt' | 'pj'>('clt');
   const [conselho, setConselho] = useState({ sigla: 'COREN', uf: '', numero: '' });
@@ -272,7 +261,6 @@ export function CadastroDeMembro({
     setEmail('');
     setCelular('');
     setEndereco(ENDERECO_VAZIO);
-    setSenha(gerarSenhaInicial());
     setEscolha('cuidador');
     setAcesso(null);
     setErro(null);
@@ -301,44 +289,43 @@ export function CadastroDeMembro({
       setPasso(r.existe && r.membro ? 'cpf' : ocupadoNaClinica(r) ? 'cpf' : r.existe ? 'conta' : 'novo');
     });
 
-  const soCuidador = escolha === 'cuidador';
+  const comProfissional = escolha !== 'cuidador';
 
   const comConta = () =>
     executar(async () => {
-      await cadastrarNaEquipe(clinica, { cpf, nome: '', email: '', celular: '', endereco: null, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal }, '');
+      await cadastrarNaEquipe(clinica, { cpf, nome: '', email: '', celular: '', endereco: null, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
       await aoMudar();
-      if (soCuidador) {
-        // Já é da clínica: a mensagem diz para entrar com a senha de sempre.
-        setAcesso({ link: null, nome: pessoa?.existe ? pessoa.nome : '' });
-        setPasso('pronto');
-        return;
-      }
-      avisar('Cadastrado na equipe. O convite sai quando o responsável técnico puser a pessoa na equipe de um paciente.');
-      fechar();
+      // Já é da clínica e já tem a senha dela: a mensagem diz para entrar com a senha de sempre.
+      setAcesso({ link: null, emailEnviado: false, email: null, nome: pessoa?.existe ? pessoa.nome : '', telefone: null });
+      setPasso('pronto');
     });
 
   const cadastrar = () =>
     executar(async () => {
-      const r = await cadastrarNaEquipe(
-        clinica,
-        { cpf, nome: nome.trim(), email: email.trim(), celular, endereco: enderecoOuNulo(endereco), funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal },
-        senha
-      );
+      const r = await cadastrarNaEquipe(clinica, {
+        cpf,
+        nome: nome.trim(),
+        email: email.trim(),
+        celular,
+        endereco: enderecoOuNulo(endereco),
+        funcoes: FUNCOES[escolha],
+        vinculo,
+        conselho: conselhoFinal,
+      });
       await aoMudar();
-      if (soCuidador && r.usuarioId) {
-        // A conta foi criada agora: o link de primeiro acesso no lugar da senha.
-        try {
-          setAcesso({ link: await linkDePrimeiroAcesso(clinica, r.usuarioId), nome: nome.trim() });
-        } catch (e) {
-          setAcesso(null);
-          avisar(`Cadastro feito, mas o link de primeiro acesso não saiu: ${e instanceof Error ? e.message : String(e)} Gere o link na ficha da pessoa.`, 'erro');
-        }
-      }
+      const telefone: Telefone = { ddi: '55', numero: celular.replace(/\D/g, ''), whatsapp: true };
+      setAcesso({
+        link: r.acesso ? { url: r.acesso.url, expiraEm: r.acesso.expiraEm } : null,
+        emailEnviado: r.acesso?.emailEnviado === true,
+        email: r.acesso?.email ?? email.trim(),
+        nome: nome.trim(),
+        telefone,
+      });
+      if (r.contaNova && !r.acesso) avisar('Cadastro feito, mas o link de primeiro acesso não saiu. Reenvie pela tela Equipe (coluna Acesso ao app).', 'erro');
       setPasso('pronto');
     });
 
-  const prontoNovo =
-    nome.trim().length >= 3 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && celular.replace(/\D/g, '').length >= 10 && senha.length >= 8 && /\d/.test(senha) && /[A-Za-z]/.test(senha);
+  const prontoNovo = nome.trim().length >= 3 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && celular.replace(/\D/g, '').length >= 10;
 
   const rodape =
     passo === 'pronto' ? (
@@ -411,9 +398,7 @@ export function CadastroDeMembro({
           </Cartao>
           <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
           <Texto suave pequeno>
-            {soCuidador
-              ? 'Cuidador não recebe convite: entra na clínica agora. Quem cuida de quem é a tela Escalas, e o cuidador vê cada paciente só durante o turno dele na escala.'
-              : 'Nenhum convite sai agora. A pessoa recebe o convite quando o responsável técnico puser ela na equipe de um paciente.'}
+            Sem convite: a pessoa entra na clínica agora e entra no app com a senha que já usa. Quem cuida de quem é a tela Escalas; quando ela entrar na escala de um paciente, o app avisa.
           </Texto>
         </>
       ) : null}
@@ -422,11 +407,7 @@ export function CadastroDeMembro({
         <>
           <Faixa
             tom="info"
-            texto={
-              soCuidador
-                ? 'Este CPF ainda não tem conta. Preencha os dados: a conta é criada agora e o cuidador já entra na clínica (sem convite). No fim sai a mensagem com o link para ele criar a senha (vale 24 horas).'
-                : 'Este CPF ainda não tem conta. Preencha os dados: a conta é criada agora. Nenhum convite sai agora: o convite e a senha inicial saem quando a pessoa entrar na equipe de um paciente.'
-            }
+            texto="Este CPF ainda não tem conta. Preencha os dados: a conta é criada agora e a pessoa já entra na clínica, sem convite. Ela recebe por e-mail um link para criar a senha (vale 7 dias), e no fim você pode mandar o mesmo link pelo WhatsApp."
           />
           <Titulo nivel={3}>Dados da pessoa</Titulo>
           <Campo rotulo="Nome completo" value={nome} onChangeText={setNome} autoComplete="name" />
@@ -439,29 +420,18 @@ export function CadastroDeMembro({
 
       {passo === 'pronto' && acesso ? (
         <>
-          <Faixa tom="sucesso" texto={`${acesso.nome || 'O cuidador'} já faz parte da clínica. Agora é só pôr na escala (menu Escalas).`} />
+          <Faixa tom="sucesso" texto={`${acesso.nome || 'A pessoa'} já faz parte da clínica. Agora é só pôr na escala (menu Escalas): o app avisa quando ela entrar.`} />
           <DadosDeAcesso
-            nome={acesso.link?.nome || acesso.nome}
-            email={acesso.link?.email ?? null}
-            cpf={acesso.link?.cpf ?? cpf}
+            nome={acesso.nome}
+            email={acesso.email}
+            cpf={cpf}
             senha={null}
             nomeDaClinica={nomeDaClinica}
-            telefone={acesso.link?.telefone ?? null}
-            momento="cuidador"
-            link={acesso.link ? { url: acesso.link.url, expiraEm: acesso.link.expiraEm } : null}
+            telefone={acesso.telefone}
+            link={acesso.link}
+            emailEnviado={acesso.emailEnviado}
+            profissional={comProfissional}
           />
-        </>
-      ) : passo === 'pronto' ? (
-        <>
-          <Faixa tom="sucesso" texto={`${nome.trim()} foi cadastrado(a) na equipe.`} />
-          {soCuidador ? (
-            <Texto suave>O cuidador já faz parte da clínica. Gere o link de primeiro acesso na ficha dele (Equipe → clicar na pessoa) e ponha-o na escala (menu Escalas).</Texto>
-          ) : (
-            <Texto suave>
-              Os dados de acesso (usuário e senha inicial) aparecem para o responsável técnico quando ele puser a pessoa na equipe de um paciente (Pacientes → Equipe →
-              Adicionar). Nessa hora sai o convite, com &quot;Enviar por e-mail&quot; e &quot;Enviar pelo WhatsApp&quot;.
-            </Texto>
-          )}
         </>
       ) : null}
 

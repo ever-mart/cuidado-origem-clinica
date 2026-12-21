@@ -13,6 +13,10 @@
  * Tirar da equipe também tira da escala deste paciente dali para a frente
  * (migração 20270208120000): turnos de hoje que ainda não começaram e os
  * dias seguintes ficam com a vaga vazia; o que já passou fica como estava.
+ * Acesso no cadastro (migração 20270209120000): cuidador e profissional já
+ * entram na clínica no cadastro, com o link de primeiro acesso. Pôr na equipe
+ * do paciente não troca mais a senha nem mostra dados de acesso: quem avisa a
+ * pessoa é o app, quando ela entra na escala.
  */
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -43,8 +47,6 @@ import {
   type EquipeDoPaciente,
   type PessoaDaEquipe,
 } from '@/servidor/paciente-clinico';
-import { DadosDeAcesso } from '@/componentes/equipe/cadastro-de-membro';
-import { dadosDeAcessoDaEquipe, type DadosDeAcessoDaPessoa } from '@/servidor/contas';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
 import { nomeDoPaciente } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
@@ -89,7 +91,7 @@ function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; a
   );
 }
 
-export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado; clinica: string; nomeDaClinica: string }) {
+export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: string; nomeDaClinica?: string }) {
   const c = useCores();
   const avisar = useAvisos();
   const [dados, setDados] = useState<EquipeDoPaciente | null>(null);
@@ -101,9 +103,6 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
   const [tirando, setTirando] = useState<PessoaDaEquipe | null>(null);
   const [tirandoConvite, setTirandoConvite] = useState<ConvitePendente | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  // Depois de "Adicionar N pessoas": uma tela de convite (dados de acesso) para cada pessoa, uma de cada vez.
-  const [acessos, setAcessos] = useState<{ pessoa: PessoaDaEquipe; dados: DadosDeAcessoDaPessoa | null }[]>([]);
-  const [vez, setVez] = useState(0);
   // Busca na lista de quem pode entrar: pelo nome (na tela) ou pelo CPF (o servidor diz quem é).
   const [busca, setBusca] = useState('');
   const peloCpf = useBuscaPorCpf(clinica, busca);
@@ -138,7 +137,6 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
 
   const adicionar = () =>
     executar(async () => {
-      const pessoas = escolhidos.map((k) => dados?.disponiveis.find((x) => chaveDe(x) === k)).filter((x): x is PessoaDaEquipe => !!x);
       const membros = escolhidos.filter((k) => k.startsWith('u:')).map((k) => k.slice(2));
       const convites = escolhidos.filter((k) => k.startsWith('c:')).map((k) => k.slice(2));
       const entraram = membros.length > 0 ? await adicionarAEquipe(p.contrato, membros) : 0;
@@ -150,20 +148,7 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
         convidados.enviados > 0 ? (convidados.enviados === 1 ? '1 convite enviado' : `${convidados.enviados} convites enviados`) : null,
         convidados.somados > 0 ? (convidados.somados === 1 ? '1 pessoa já convidada entra ao aceitar' : `${convidados.somados} pessoas já convidadas entram ao aceitar`) : null,
       ].filter(Boolean);
-      avisar(`${partes.join('. ')}.`);
-      // Os dados de acesso de cada pessoa (com nova senha inicial para quem ainda não fez o 1º acesso).
-      let lidos: (DadosDeAcessoDaPessoa | null)[] = pessoas.map(() => null);
-      try {
-        lidos = await dadosDeAcessoDaEquipe(
-          clinica,
-          p.contrato,
-          pessoas.map((x) => ({ convite: x.conviteId, usuario: x.conviteId ? null : x.usuarioId }))
-        );
-      } catch (e) {
-        avisar(`Não foi possível buscar os dados de acesso: ${e instanceof Error ? e.message : String(e)}`, 'erro');
-      }
-      setVez(0);
-      setAcessos(pessoas.map((pessoa, i) => ({ pessoa, dados: lidos[i] ?? null })));
+      avisar(`${partes.join('. ')}. Para o cuidador ver o paciente nos turnos, ponha-o na escala (menu Escalas): o app avisa a pessoa.`);
       await carregar();
     });
 
@@ -357,62 +342,6 @@ export function AbaEquipe({ p, clinica, nomeDaClinica }: { p: PacienteDetalhado;
         </Texto>
       </Gaveta>
 
-      {acessos.length > 0 ? <TelaDeConvite atual={acessos[Math.min(vez, acessos.length - 1)]} vez={Math.min(vez, acessos.length - 1)} total={acessos.length} nomeDaClinica={nomeDaClinica} aoSeguir={() => (vez + 1 < acessos.length ? setVez(vez + 1) : (setAcessos([]), setVez(0)))} /> : null}
     </>
-  );
-}
-
-/** A tela de convite de uma pessoa (igual à de "Adicionar membro"), com "Próxima pessoa" quando há mais de uma. */
-function TelaDeConvite({
-  atual,
-  vez,
-  total,
-  nomeDaClinica,
-  aoSeguir,
-}: {
-  atual: { pessoa: PessoaDaEquipe; dados: DadosDeAcessoDaPessoa | null };
-  vez: number;
-  total: number;
-  nomeDaClinica: string;
-  aoSeguir: () => void;
-}) {
-  const { pessoa, dados } = atual;
-  const nome = dados?.nome || pessoa.nome;
-  const ultima = vez + 1 >= total;
-  const membro = pessoa.situacao === 'membro';
-  return (
-    <Gaveta
-      aberta
-      titulo={membro ? 'Entrou na equipe' : 'Convite enviado'}
-      subtitulo={total > 1 ? `${nome} · ${vez + 1} de ${total}` : nome}
-      aoFechar={aoSeguir}
-      rodape={<Botao titulo={ultima ? 'Concluir' : 'Próxima pessoa'} onPress={aoSeguir} />}>
-      <Faixa
-        tom="sucesso"
-        texto={
-          membro
-            ? `${nome} entrou na equipe do paciente. Avise a pessoa.`
-            : `${nome} recebeu o convite da clínica. Ao aceitar, entra na equipe do paciente. Envie os dados de acesso.`
-        }
-      />
-      {!dados ? (
-        <Faixa tom="atencao" texto="Não foi possível buscar os dados de acesso desta pessoa. Ela pode entrar com o CPF e a senha que já tem." />
-      ) : !dados.ok ? (
-        <Faixa tom="atencao" texto={dados.motivo ?? 'Não foi possível buscar os dados de acesso desta pessoa.'} />
-      ) : !dados.temConta ? (
-        <Faixa tom="info" texto="Esta pessoa ainda não tem conta no Cuidado em Dia: ela cria a conta no app com o CPF e aceita o convite." />
-      ) : (
-        <DadosDeAcesso
-          key={`${pessoa.conviteId ?? pessoa.usuarioId}`}
-          nome={nome}
-          email={dados.email}
-          cpf={dados.cpf}
-          senha={dados.senha}
-          nomeDaClinica={nomeDaClinica}
-          telefone={dados.telefone}
-          momento={membro ? 'membro' : 'convite'}
-        />
-      )}
-    </Gaveta>
   );
 }

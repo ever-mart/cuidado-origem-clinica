@@ -229,6 +229,46 @@ export async function equipeDaClinica(org: string): Promise<{ membros: Membro[];
   };
 }
 
+// ------------------------------------------------ acesso ao app (migração 20270209120000)
+
+/**
+ * A situação do acesso de um cuidador ou profissional:
+ *  - pronto: já tem a senha dele (conta própria ou já fez o 1º acesso);
+ *  - link_enviado / link_vencido / sem_link: conta criada pela clínica, ainda sem o 1º acesso.
+ * temApp: já entrou no app em algum celular com os avisos ligados (recebe o aviso da escala).
+ */
+export type AcessoDaPessoa = {
+  usuarioId: string;
+  contaDaClinica: boolean;
+  situacao: 'pronto' | 'link_enviado' | 'link_vencido' | 'sem_link';
+  linkCriadoEm: string | null;
+  linkExpiraEm: string | null;
+  emailEnviadoEm: string | null;
+  temApp: boolean;
+};
+
+const SITUACOES_DO_ACESSO: AcessoDaPessoa['situacao'][] = ['pronto', 'link_enviado', 'link_vencido', 'sem_link'];
+
+/** Técnico e administrativo: o acesso de cada cuidador e profissional ativo, por conta. */
+export async function acessosDaEquipe(org: string): Promise<Map<string, AcessoDaPessoa>> {
+  const lidos = objetos(await chamar<unknown>('clinica_acessos_da_equipe', { p_org: org }));
+  return new Map(
+    lidos.map((a) => {
+      const situacao = SITUACOES_DO_ACESSO.includes(a.situacao as AcessoDaPessoa['situacao']) ? (a.situacao as AcessoDaPessoa['situacao']) : 'pronto';
+      const acesso: AcessoDaPessoa = {
+        usuarioId: txt(a.usuario_id),
+        contaDaClinica: a.conta_da_clinica === true,
+        situacao,
+        linkCriadoEm: txtOuNulo(a.link_criado_em),
+        linkExpiraEm: txtOuNulo(a.link_expira_em),
+        emailEnviadoEm: txtOuNulo(a.email_enviado_em),
+        temApp: a.tem_app === true,
+      };
+      return [acesso.usuarioId, acesso] as const;
+    })
+  );
+}
+
 export async function cancelarConvite(convite: string): Promise<void> {
   await chamar('cancelar_convite_clinica', { p_convite: convite });
 }

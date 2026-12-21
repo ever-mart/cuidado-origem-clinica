@@ -207,9 +207,9 @@ export function modeloDaPlanilha(nomeDaClinica: string): Uint8Array {
     ...CHAVES.filter((k) => COLUNAS[k].ajuda).map((k) => `${COLUNAS[k].titulo}: ${COLUNAS[k].ajuda}`),
     '',
     'Ao enviar, o painel confere os CPFs (dígitos, repetidos na planilha e já cadastrados na clínica) e mostra a lista antes de importar.',
-    'Quem ainda não tem conta no Cuidado em Dia ganha a conta com a senha inicial digitada no painel na hora de importar.',
-    'Quem já tem conta mantém os próprios dados e a senha; só entra no cadastro da equipe.',
-    'Nenhum convite sai na importação: o convite é enviado quando o responsável técnico põe a pessoa na equipe de um paciente.',
+    'Quem ainda não tem conta no Cuidado em Dia ganha a conta e recebe por e-mail um link para criar a senha (vale 7 dias).',
+    'Quem já tem conta mantém os próprios dados e a senha; só entra na equipe da clínica.',
+    'Não há convite: todos entram na clínica na importação. Quando a pessoa entra na escala de um paciente, o app avisa.',
   ];
   const instrucoes =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +

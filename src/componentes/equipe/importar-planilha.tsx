@@ -5,27 +5,27 @@
  * 2. Enviar a planilha: o painel confere os CPFs (dígitos, repetidos na
  *    planilha) e o servidor diz quem já é da clínica, já está cadastrado ou já
  *    tem convite. Tudo aparece na lista de importação antes de importar.
- * 3. Importar as linhas sem problema, em lotes de 20, com uma senha inicial
- *    para quem ainda não tem conta (quem já tem mantém os próprios dados e a
- *    senha). Nenhum convite sai aqui: o convite vai quando o responsável
- *    técnico põe a pessoa na equipe de um paciente.
+ * 3. Importar as linhas sem problema, em lotes de 20. Sem senha e sem convite
+ *    (migração 20270209120000): cada pessoa já entra na clínica; quem ainda
+ *    não tem conta ganha a conta e recebe por e-mail o link de primeiro acesso
+ *    (7 dias). Na lista do resultado, cada pessoa nova tem o botão para mandar
+ *    o mesmo link pelo WhatsApp. Quem já tem conta entra com a senha de sempre.
  *
- * Só o administrativo vê o botão. A senha inicial do lote aparece só na tela;
- * o resultado baixado (CSV) não traz a senha.
+ * Só o administrativo vê o botão. O resultado baixado (CSV) não traz links.
  */
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
-import { Campo } from '@/componentes/ui/campo';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
+import { textoDoAcesso } from '@/componentes/equipe/cadastro-de-membro';
+import { linkWhatsApp } from '@/regras/campos/mascaras';
 import {
   conferirCpfsDaEquipe,
-  gerarSenhaInicial,
   importarLoteDaEquipe,
   LOTE_DA_PLANILHA,
   type ResultadoDaLinha,
@@ -84,8 +84,10 @@ function baixarModelo(nomeDaClinica: string) {
 
 const celulaCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
 
-function LinhaDaLista({ l }: { l: Linha }) {
+function LinhaDaLista({ l, nomeDaClinica }: { l: Linha; nomeDaClinica: string }) {
   const c = useCores();
+  const acesso = l.resultado?.ok ? l.resultado.acesso : null;
+  const celular = l.pessoa && l.pessoa.celular.replace(/\D/g, '').length >= 10 ? { ddi: '55', numero: l.pessoa.celular.replace(/\D/g, ''), whatsapp: true } : null;
   const problemas = l.resultado && !l.resultado.ok ? [l.resultado.motivo] : problemasDe(l);
   const etiqueta = l.resultado
     ? l.resultado.ok
@@ -114,6 +116,35 @@ function LinhaDaLista({ l }: { l: Linha }) {
           {problemas.join(' · ')}
         </Texto>
       ) : null}
+      {acesso ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], flexWrap: 'wrap' }}>
+          <Texto suave pequeno>
+            {acesso.emailEnviado ? `Link de primeiro acesso enviado para ${acesso.email ?? 'o e-mail'}.` : 'O e-mail com o link não saiu: mande pelo WhatsApp.'}
+          </Texto>
+          <Botao
+            titulo="WhatsApp"
+            icone="whatsapp"
+            variante="secundario"
+            pequeno
+            desabilitado={!celular}
+            onPress={() => {
+              if (!celular || !l.pessoa) return;
+              const { texto } = textoDoAcesso({
+                nome: l.pessoa.nome,
+                nomeDaClinica,
+                cpf: l.pessoa.cpf,
+                link: { url: acesso.url, expiraEm: acesso.expiraEm },
+                profissional: l.pessoa.funcoes.includes('profissional'),
+              });
+              void Linking.openURL(linkWhatsApp(celular, texto));
+            }}
+          />
+        </View>
+      ) : l.resultado?.ok && !l.resultado.contaNova ? (
+        <Texto suave pequeno>
+          Já tinha conta: entra no app com a senha de sempre.
+        </Texto>
+      ) : null}
     </View>
   );
 }
@@ -135,7 +166,6 @@ export function ImportarPlanilha({
   const [passo, setPasso] = useState<Passo>('inicio');
   const [arquivo, setArquivo] = useState<string | null>(null);
   const [linhas, setLinhas] = useState<Linha[]>([]);
-  const [senha, setSenha] = useState(gerarSenhaInicial);
   const [feitas, setFeitas] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -146,7 +176,6 @@ export function ImportarPlanilha({
     setPasso('inicio');
     setArquivo(null);
     setLinhas([]);
-    setSenha(gerarSenhaInicial());
     setFeitas(0);
     setErro(null);
     setFiltro('todas');
@@ -190,8 +219,7 @@ export function ImportarPlanilha({
         const lote = prontas.slice(i, i + LOTE_DA_PLANILHA);
         const r = await importarLoteDaEquipe(
           clinica,
-          lote.map((l) => l.pessoa!),
-          senha
+          lote.map((l) => l.pessoa!)
         );
         lote.forEach((l, j) => resultados.set(l.numero, r[j]));
         setFeitas(i + lote.length);
@@ -216,9 +244,9 @@ export function ImportarPlanilha({
   const prontas = linhas.filter(prontaParaImportar).length;
   const comProblema = linhas.length - prontas;
   const visiveis = filtro === 'problema' ? linhas.filter((l) => (l.resultado ? !l.resultado.ok : !prontaParaImportar(l))) : linhas;
-  const senhaOk = senha.length >= 8 && /\d/.test(senha) && /[A-Za-z]/.test(senha);
   const cadastradas = linhas.filter((l) => l.resultado?.ok).length;
   const contasNovas = linhas.filter((l) => l.resultado?.ok && l.resultado.contaNova).length;
+  const emailsEnviados = linhas.filter((l) => l.resultado?.ok && l.resultado.acesso?.emailEnviado).length;
   const naoImportadas = linhas.length - cadastradas;
 
   const rodape =
@@ -233,7 +261,7 @@ export function ImportarPlanilha({
         <Botao
           titulo={prontas === 1 ? 'Importar 1 pessoa' : `Importar ${prontas} pessoas`}
           icone="ok"
-          desabilitado={prontas === 0 || !senhaOk}
+          desabilitado={prontas === 0}
           onPress={() => void importar()}
         />
       </>
@@ -268,7 +296,7 @@ export function ImportarPlanilha({
           />
           <Texto>2. Envie a planilha preenchida. O painel confere os CPFs e mostra a lista antes de importar.</Texto>
           <Texto suave pequeno>
-            Nenhum convite sai na importação. A pessoa recebe o convite quando o responsável técnico puser ela na equipe de um paciente.
+            Sem convite e sem senha: cada pessoa já entra na clínica. Quem ainda não tem conta recebe por e-mail um link para criar a senha (vale 7 dias); no fim, você também pode mandar o link pelo WhatsApp.
           </Texto>
         </>
       ) : null}
@@ -291,46 +319,17 @@ export function ImportarPlanilha({
             />
           )}
 
-          {passo === 'lista' && prontas > 0 ? (
-            <Cartao gap={esp[2]}>
-              <Titulo nivel={3}>Senha inicial</Titulo>
-              <Texto suave pequeno>
-                Vale para quem ainda não tem conta no Cuidado em Dia. Quem já tem conta continua com a senha dela. Todos trocam no 1º acesso.
-              </Texto>
-              <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-end' }}>
-                <View style={{ flex: 1 }}>
-                  <Campo
-                    rotulo="Senha inicial do lote"
-                    value={senha}
-                    onChangeText={setSenha}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    erro={senhaOk ? null : '8 ou mais, com letras e números.'}
-                  />
-                </View>
-                <Botao titulo="Gerar outra" variante="secundario" pequeno onPress={() => setSenha(gerarSenhaInicial())} />
-              </View>
-            </Cartao>
-          ) : null}
-
           {passo === 'pronto' && contasNovas > 0 ? (
             <Cartao gap={esp[2]}>
-              <Texto peso="forte">Senha inicial das contas novas</Texto>
-              <Texto>{senha}</Texto>
-              <Texto suave pequeno>
-                Passe para cada pessoa junto com o link do painel ou do app; o usuário é o CPF. Ela só aparece agora e não vai no resultado baixado.
+              <Texto peso="forte">Acesso ao app das contas novas</Texto>
+              <Texto>
+                {emailsEnviados === contasNovas
+                  ? `O link de primeiro acesso foi enviado por e-mail para ${contasNovas === 1 ? 'a pessoa nova' : `as ${contasNovas} pessoas novas`}.`
+                  : `${emailsEnviados} de ${contasNovas} e-mails com o link saíram. Para os outros, use o botão WhatsApp na lista.`}
               </Texto>
-              <Botao
-                titulo="Copiar a senha"
-                variante="secundario"
-                pequeno
-                onPress={() =>
-                  void globalThis.navigator?.clipboard?.writeText(senha).then(
-                    () => avisar('Senha copiada.'),
-                    () => avisar('Não foi possível copiar. Selecione e copie a senha acima.', 'erro')
-                  )
-                }
-              />
+              <Texto suave pequeno>
+                Se um link vencer, reenvie pela tela Equipe (coluna Acesso ao app).
+              </Texto>
             </Cartao>
           ) : null}
 
@@ -346,7 +345,7 @@ export function ImportarPlanilha({
           </View>
           <View>
             {visiveis.map((l) => (
-              <LinhaDaLista key={l.numero} l={l} />
+              <LinhaDaLista key={l.numero} l={l} nomeDaClinica={nomeDaClinica} />
             ))}
             {visiveis.length === 0 ? <Texto suave>Nenhuma linha aqui.</Texto> : null}
           </View>

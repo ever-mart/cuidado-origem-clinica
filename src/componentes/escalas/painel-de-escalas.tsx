@@ -24,6 +24,10 @@
  * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
  * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
  * (migração 20270205120000 do Cuidado em Dia).
+ * - Aviso da escala (migração 20270209120000): quem entra ou sai da escala de
+ *   um paciente recebe um aviso no celular, uns 10 a 15 minutos depois da
+ *   última mudança. Quem ainda não usa o app aparece com "sem app": avise de
+ *   outro jeito.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
@@ -35,12 +39,14 @@ import { Botao, BotaoIcone } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
 import { Cartao, Indicador } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
+import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { normalizar, SelecaoDigitavel } from '@/componentes/ui/selecao-digitavel';
 import { Texto } from '@/componentes/ui/texto';
 import { turnoNoDia } from '@/regras/plantao/janela';
 import { NOMES_DIAS } from '@/regras/turnos/horario';
+import { acessosDaEquipe } from '@/servidor/clinica';
 import { mensagemDoErro } from '@/servidor/cliente';
 import { diaDaSemana, escalar, lerEscala, voltarEscalaFixa, type DadosDaEscala, type PacienteDaEscala } from '@/servidor/escalas';
 import type { TurnoDoPlano } from '@/servidor/paciente-clinico';
@@ -84,6 +90,19 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
   const [sel, setSel] = useState<Selecao | null>(null);
   const [pincel, setPincel] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Quem ainda não usa o app (não recebe o aviso da escala). Servidor sem a migração 20270209120000: ninguém marcado.
+  const [semApp, setSemApp] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!org) return;
+    let vivo = true;
+    acessosDaEquipe(org).then(
+      (m) => vivo && setSemApp(new Set([...m.values()].filter((a) => !a.temApp).map((a) => a.usuarioId))),
+      () => undefined
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [org]);
 
   const segunda = useMemo(() => segundaDaSemana(new Date(), semana), [semana]);
   const dias = useMemo(() => diasDaSemana(segunda), [segunda]);
@@ -116,7 +135,12 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
     try {
       const entrou = await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia), desde: alvo.dia } : { dia: alvo.dia });
       const quem = usuario ? `${primeiroNome(nome(usuario))} escalado(a)` : 'Vaga liberada';
-      avisar(`${quem}: ${primeiroNome(p?.paciente ?? '')}, ${quando}.${entrou ? ' Entrou na equipe do paciente.' : ''}`);
+      const aviso = usuario
+        ? semApp.has(usuario)
+          ? ` ${primeiroNome(nome(usuario))} ainda não usa o app: avise de outro jeito.`
+          : ' O app avisa a pessoa em alguns minutos.'
+        : '';
+      avisar(`${quem}: ${primeiroNome(p?.paciente ?? '')}, ${quando}.${entrou ? ' Entrou na equipe do paciente.' : ''}${aviso}`);
       setSel(null);
       carregar();
     } catch (e) {
@@ -258,9 +282,9 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
             </Texto>
           </Cartao>
           {dados && contas && sel ? (
-            <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
+            <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
           ) : dados && contas ? (
-            <ListaDeCuidadores dados={dados} contas={contas} contrato={contrato} pincel={pincel} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
+            <ListaDeCuidadores dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
           ) : null}
         </View>
       </View>
@@ -497,6 +521,8 @@ function PainelDaVaga(props: {
   nome: (id: string) => string;
   aoFechar: () => void;
   aoEscolher: (usuario: string | null) => void;
+  /** Quem ainda não usa o app (não recebe o aviso da escala). */
+  semApp: Set<string>;
   aoVoltar: () => void;
 }) {
   const c = useCores();
@@ -587,6 +613,7 @@ function PainelDaVaga(props: {
                   {k.sub}
                 </Texto>
               </View>
+              {props.semApp.has(k.id) ? <Etiqueta texto="sem app" tom="neutra" icone={null} pequena /> : null}
             </Pressable>
           ))}
         </View>
@@ -596,7 +623,21 @@ function PainelDaVaga(props: {
 }
 
 /** Sem vaga escolhida: borracha, pesquisa e os cuidadores da clínica com as horas da semana; clicar liga o pincel. */
-function ListaDeCuidadores({ dados, contas, contrato, pincel, aoEscolher }: { dados: DadosDaEscala; contas: ContasDaSemana; contrato?: string; pincel: string | null; aoEscolher: (id: string) => void }) {
+function ListaDeCuidadores({
+  dados,
+  contas,
+  contrato,
+  pincel,
+  semApp,
+  aoEscolher,
+}: {
+  dados: DadosDaEscala;
+  contas: ContasDaSemana;
+  contrato?: string;
+  pincel: string | null;
+  semApp: Set<string>;
+  aoEscolher: (id: string) => void;
+}) {
   const c = useCores();
   const [busca, setBusca] = useState('');
   const nomes = new Map(dados.pacientes.map((p) => [p.contrato, primeiroNome(p.paciente)]));
@@ -673,6 +714,7 @@ function ListaDeCuidadores({ dados, contas, contrato, pincel, aoEscolher }: { da
                     {pacientes || 'Sem paciente ainda'}
                   </Texto>
                 </View>
+                {semApp.has(k.id) ? <Etiqueta texto="sem app" tom="neutra" icone={null} pequena /> : null}
                 <Texto pequeno peso="forte" cor={h > HORAS_NA_SEMANA ? c.atencao : c.textoSuave}>
                   {formatarHoras(h)}
                 </Texto>
