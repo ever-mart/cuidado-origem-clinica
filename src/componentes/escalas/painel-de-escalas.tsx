@@ -22,6 +22,11 @@
  *   nome acima dos cuidadores (pedido do Everson em 20/12/2026), também por
  *   CPF, pelo mesmo caminho da Equipe (useBuscaPorCpf, pedido de 21/12/2026).
  * - Visão "Por cuidador": a semana de cada pessoa, com as horas.
+ * - Layout da equipe (opção A escolhida pelo Everson em 22/12/2026): "Toda semana / Só neste
+ *   dia" fica na barra do topo, com as explicações atrás de "Como funciona?"; os números da
+ *   semana viram uma faixa fina; na coluna da direita, título, pesquisa e borracha ficam numa
+ *   linha só e as linhas da equipe são mais baixas. No computador a coluna fica presa na tela
+ *   ao rolar a grade (position sticky, só na web) e a lista rola por dentro.
  * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
  * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
  * (migração 20270205120000 do Cuidado em Dia).
@@ -39,7 +44,7 @@ import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao, BotaoIcone } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
-import { Cartao, Indicador } from '@/componentes/ui/cartao';
+import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
@@ -82,8 +87,9 @@ function rotuloDaSemana(dias: string[]): string {
 export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: string }) {
   const c = useCores();
   const avisar = useAvisos();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [semana, setSemana] = useState(0);
+  const [ajuda, setAjuda] = useState(false);
   const [dados, setDados] = useState<DadosDaEscala | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [alcance, setAlcance] = useState<Alcance>('fixa');
@@ -181,8 +187,11 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
   // Com um paciente escolhido, os números do topo são só dele (os conflitos continuam olhando a clínica toda).
   const resumo = contas ? resumirSemana(contas, filtro === 'todos' ? null : filtro) : null;
   const estreito = width < quebra.tablet;
+  // Coluna da equipe presa na tela ao rolar (computador): cabe na janela menos a barra do topo (60) e as margens.
+  const lateralPresa = !estreito;
+  const alturaDaLateral = Math.max(360, height - 60 - 2 * esp[3]);
 
-  const grade = !dados || !contas ? (
+  const grade =!dados || !contas ? (
     <Cartao>
       <Esqueleto linhas={6} />
     </Cartao>
@@ -223,13 +232,26 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
   );
 
   return (
-    <View style={{ gap: esp[5] }}>
+    <View style={{ gap: esp[3] }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[3], backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, padding: esp[3], zIndex: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
           <BotaoIcone icone="anterior" rotulo="Semana anterior" onPress={() => irParaSemana(semana - 1)} cor={c.texto} />
-          <Text style={{ fontFamily: fonte.textoForte, fontSize: 14, color: c.texto, minWidth: 190, textAlign: 'center' }}>{rotuloDaSemana(dias)}</Text>
+          <Text style={{ fontFamily: fonte.textoForte, fontSize: 14, color: c.texto, minWidth: 170, textAlign: 'center' }}>{rotuloDaSemana(dias)}</Text>
           <BotaoIcone icone="seta" rotulo="Próxima semana" onPress={() => irParaSemana(semana + 1)} cor={c.texto} />
           {semana !== 0 ? <Botao titulo="Esta semana" variante="discreto" pequeno onPress={() => irParaSemana(0)} /> : null}
+        </View>
+        {/* "Toda semana / Só neste dia" na barra do topo, para a equipe subir na coluna da direita (opção A, 22/12/2026). */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[2], paddingLeft: estreito ? 0 : esp[3], borderLeftWidth: estreito ? 0 : 1, borderLeftColor: c.borda }}>
+          <Texto suave pequeno>Ao escalar, vale para</Texto>
+          <Filtros
+            opcoes={[
+              { rotulo: 'Toda semana', valor: 'fixa' },
+              { rotulo: 'Só neste dia', valor: 'dia' },
+            ]}
+            valor={alcance}
+            aoEscolher={setAlcance}
+          />
+          <Botao titulo={ajuda ? 'Fechar ajuda' : 'Como funciona?'} variante="discreto" pequeno onPress={() => setAjuda((a) => !a)} />
         </View>
         <View style={{ flex: 1 }} />
         {!contrato && dados && dados.pacientes.length > 1 ? (
@@ -253,43 +275,61 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
         />
       </View>
 
+      {ajuda ? (
+        <View style={{ backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, padding: esp[3], paddingHorizontal: esp[4], gap: esp[1] }}>
+          <Texto suave pequeno>
+            <Text style={{ fontFamily: fonte.textoForte }}>{'Toda semana: '}</Text>
+            muda a escala fixa do dia clicado em diante e vale para este dia da semana nas próximas semanas. As semanas que já passaram ficam como estavam.
+          </Texto>
+          <Texto suave pequeno>
+            <Text style={{ fontFamily: fonte.textoForte }}>{'Só neste dia: '}</Text>
+            troca pontual (falta, folga, férias), vale só para a data clicada.
+          </Texto>
+          <Texto suave pequeno>
+            <Text style={{ fontFamily: fonte.textoForte }}>{'Na grade: '}</Text>
+            clique numa vaga para escalar ou trocar. Para escalar várias de uma vez, escolha um cuidador na lista da direita (pincel) e clique nas vagas. Para apagar várias, use a borracha.
+          </Texto>
+        </View>
+      ) : null}
+
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
 
+      {/* Os números da semana numa faixa fina, sem empurrar a grade e a equipe para baixo (opção A, 22/12/2026). */}
       {contas && resumo ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
-          <Indicador icone="alerta" rotulo="Vagas sem cuidador" valor={resumo.semCuidador} tom={resumo.semCuidador ? 'perigo' : 'sucesso'} />
-          <Indicador icone="relogio" rotulo="Conflitos de horário" valor={resumo.conflitos} tom={resumo.conflitos ? 'perigo' : 'sucesso'} />
-          <Indicador icone="arquivo" rotulo="Trocas nesta semana" valor={resumo.trocas} tom={resumo.trocas ? 'atencao' : undefined} />
-          <Indicador icone="pessoas" rotulo="Cuidadores escalados" valor={filtro === 'todos' ? `${resumo.cuidadores} de ${dados?.pessoas.length ?? 0}` : resumo.cuidadores} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+          <Numero valor={resumo.semCuidador} rotulo={resumo.semCuidador === 1 ? 'vaga sem cuidador' : 'vagas sem cuidador'} tom={resumo.semCuidador ? 'perigo' : 'sucesso'} />
+          <Numero valor={resumo.conflitos} rotulo={resumo.conflitos === 1 ? 'conflito de horário' : 'conflitos de horário'} tom={resumo.conflitos ? 'perigo' : 'sucesso'} />
+          <Numero valor={resumo.trocas} rotulo={resumo.trocas === 1 ? 'troca nesta semana' : 'trocas nesta semana'} tom={resumo.trocas ? 'atencao' : undefined} />
+          <Numero valor={filtro === 'todos' ? `${resumo.cuidadores} de ${dados?.pessoas.length ?? 0}` : resumo.cuidadores} rotulo={filtro === 'todos' ? 'cuidadores escalados' : resumo.cuidadores === 1 ? 'cuidador escalado' : 'cuidadores escalados'} />
         </View>
       ) : null}
 
       <View style={{ flexDirection: estreito ? 'column' : 'row', gap: esp[4], alignItems: estreito ? 'stretch' : 'flex-start' }}>
         <View style={{ flex: estreito ? undefined : 1, minWidth: 0 }}>{grade}</View>
-        <View style={{ width: estreito ? undefined : 330, gap: esp[3] }}>
-          <Cartao gap={esp[2]}>
-            <Texto suave pequeno>
-              Ao escalar ou tirar, a mudança vale para
-            </Texto>
-            <Filtros
-              opcoes={[
-                { rotulo: 'Toda semana', valor: 'fixa' },
-                { rotulo: 'Só neste dia', valor: 'dia' },
-              ]}
-              valor={alcance}
-              aoEscolher={setAlcance}
-            />
-            <Texto suave pequeno>
-              {alcance === 'fixa' ? 'Muda a escala fixa do dia clicado em diante: vale para este dia da semana nas próximas semanas. As semanas que já passaram ficam como estavam.' : 'Troca pontual (falta, folga, férias): vale só para a data clicada.'}
-            </Texto>
-          </Cartao>
+        {/* No computador a coluna fica presa na tela ao rolar a grade, e a lista rola por dentro. */}
+        <View style={[{ width: estreito ? undefined : 330 }, lateralPresa ? ({ position: 'sticky', top: esp[3], maxHeight: alturaDaLateral } as object) : null]}>
           {dados && contas && sel ? (
-            <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
+            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} scrollEnabled={lateralPresa}>
+              <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
+            </ScrollView>
           ) : dados && contas ? (
-            <ListaDeCuidadores org={org} dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
+            <ListaDeCuidadores org={org} dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} presa={lateralPresa} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
           ) : null}
         </View>
       </View>
+    </View>
+  );
+}
+
+/** Um número da semana em formato de etiqueta (vagas sem cuidador, conflitos, trocas, escalados). */
+function Numero({ valor, rotulo, tom }: { valor: string | number; rotulo: string; tom?: 'perigo' | 'atencao' | 'sucesso' }) {
+  const c = useCores();
+  const cor = tom === 'perigo' ? c.perigo : tom === 'atencao' ? c.atencao : tom === 'sucesso' ? c.sucesso : c.texto;
+  const fundo = tom === 'perigo' ? c.perigoSuave : tom === 'atencao' ? c.atencaoSuave : tom === 'sucesso' ? c.sucessoSuave : c.superficie;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[1], paddingVertical: 5, paddingHorizontal: 12, borderRadius: raio.total, borderWidth: 1, borderColor: tom ? fundo : c.borda, backgroundColor: fundo }}>
+      <Text style={{ fontFamily: fonte.textoNegrito, fontSize: 14, color: cor }}>{valor}</Text>
+      <Text style={{ fontFamily: fonte.textoMedio, fontSize: 13, color: tom ? cor : c.textoSuave }}>{rotulo}</Text>
     </View>
   );
 }
@@ -624,7 +664,11 @@ function PainelDaVaga(props: {
   );
 }
 
-/** Sem vaga escolhida: borracha, pesquisa e os cuidadores da clínica com as horas da semana; clicar liga o pincel. */
+/**
+ * Sem vaga escolhida: os cuidadores da clínica com as horas da semana; clicar liga o pincel.
+ * Opção A (22/12/2026): título, pesquisa e borracha numa linha só no alto, linhas mais baixas e,
+ * no computador (`presa`), a lista rola por dentro da coluna presa na tela.
+ */
 function ListaDeCuidadores({
   org,
   dados,
@@ -632,6 +676,7 @@ function ListaDeCuidadores({
   contrato,
   pincel,
   semApp,
+  presa,
   aoEscolher,
 }: {
   org: string;
@@ -640,6 +685,7 @@ function ListaDeCuidadores({
   contrato?: string;
   pincel: string | null;
   semApp: Set<string>;
+  presa: boolean;
   aoEscolher: (id: string) => void;
 }) {
   const c = useCores();
@@ -656,92 +702,115 @@ function ListaDeCuidadores({
       : ordenadas.filter((k) => normalizar(k.nome).includes(termo));
   const semResultado = !!termo && lista.length === 0 && (!peloCpf.ehCpf || !!peloCpf.achados);
   const borracha = pincel === BORRACHA;
+  const total = dados.pessoas.length;
+
+  const linhas = (
+    <>
+      {semResultado ? (
+        <View style={{ padding: esp[2] }}>
+          <Texto suave pequeno>{peloCpf.ehCpf ? 'Nenhum cuidador da clínica com este CPF.' : `Nenhum cuidador com "${busca.trim()}".`}</Texto>
+        </View>
+      ) : null}
+      {lista.map((k) => {
+        const h = contas.horas.get(k.id) ?? 0;
+        const ativo = pincel === k.id;
+        const pacientes = k.contratos.map((ct) => nomes.get(ct)).filter(Boolean).join(', ');
+        return (
+          <Pressable
+            key={k.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: ativo }}
+            accessibilityLabel={`${ativo ? 'Parar pincel' : 'Usar pincel'}: ${k.nome}`}
+            onPress={() => aoEscolher(k.id)}
+            style={(s) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: esp[2] + 2,
+              paddingVertical: esp[1],
+              paddingHorizontal: esp[2],
+              borderRadius: raio.m,
+              minHeight: 40,
+              borderWidth: 2,
+              borderColor: ativo ? c.destaque : 'transparent',
+              backgroundColor: ativo ? c.destaqueSuave : (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
+            })}>
+            <Avatar nome={k.nome} tamanho={28} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Texto peso="forte" linhas={1}>
+                {k.nome}
+              </Texto>
+              <Texto suave pequeno linhas={1}>
+                {pacientes || 'Sem paciente ainda'}
+              </Texto>
+            </View>
+            {semApp.has(k.id) ? <Etiqueta texto="sem app" tom="neutra" icone={null} pequena /> : null}
+            <Texto pequeno peso="forte" cor={h > HORAS_NA_SEMANA ? c.atencao : c.textoSuave}>
+              {formatarHoras(h)}
+            </Texto>
+          </Pressable>
+        );
+      })}
+    </>
+  );
+
   return (
-    <Cartao titulo="Cuidadores da clínica" gap={esp[2]}>
-      <Texto suave pequeno>
-        Clique numa vaga da grade para escalar ou trocar. Para escalar várias de uma vez, escolha um cuidador aqui (pincel) e clique nas vagas. Para apagar várias, use a borracha.
-      </Texto>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ selected: borracha }}
-        accessibilityLabel={borracha ? 'Parar borracha' : 'Usar borracha: apagar vagas'}
-        onPress={() => aoEscolher(BORRACHA)}
-        style={(s) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: esp[3],
-          padding: esp[2],
-          borderRadius: raio.m,
-          minHeight: 44,
-          borderWidth: 2,
-          borderStyle: borracha ? 'solid' : 'dashed',
-          borderColor: borracha ? c.destaque : c.borda,
-          backgroundColor: borracha ? c.destaqueSuave : (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
-        })}>
-        <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.superficie2 }}>
-          <Icone nome="borracha" cor={borracha ? c.destaque : c.textoSuave} tamanho={18} />
+    <View style={{ flexShrink: 1, minHeight: 0, backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, overflow: 'hidden' }}>
+      <View style={{ padding: esp[3], paddingBottom: esp[2], gap: esp[2], borderBottomWidth: total ? 1 : 0, borderBottomColor: c.superficie2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: esp[2] }}>
+          <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 15, color: c.texto }}>Cuidadores da clínica</Text>
+          {total ? <Texto suave pequeno>{total === 1 ? '1 cuidador' : `${total} cuidadores`}</Texto> : null}
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Texto peso="forte">Borracha</Texto>
-          <Texto suave pequeno linhas={1}>
-            {borracha ? 'Clique nas vagas para apagar' : 'Apagar vagas da escala'}
-          </Texto>
-        </View>
-      </Pressable>
-      {dados.pessoas.length === 0 ? (
-        <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
-      ) : (
-        <View style={{ gap: 2 }}>
-          <View style={{ marginBottom: esp[1] }}>
-            <Campo
-              icone="busca"
-              placeholder="Pesquisar cuidador pelo nome ou CPF"
-              value={busca}
-              onChangeText={setBusca}
-              ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
-            />
-          </View>
-          {semResultado ? (
-            <Texto suave pequeno>{peloCpf.ehCpf ? 'Nenhum cuidador da clínica com este CPF.' : `Nenhum cuidador com "${busca.trim()}".`}</Texto>
-          ) : null}
-          {lista.map((k) => {
-            const h = contas.horas.get(k.id) ?? 0;
-            const ativo = pincel === k.id;
-            const pacientes = k.contratos.map((ct) => nomes.get(ct)).filter(Boolean).join(', ');
-            return (
+        {total === 0 ? (
+          <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: esp[2] }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Campo
+                  icone="busca"
+                  placeholder="Nome ou CPF"
+                  accessibilityLabel="Pesquisar cuidador pelo nome ou CPF"
+                  value={busca}
+                  onChangeText={setBusca}
+                  ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
+                />
+              </View>
               <Pressable
-                key={k.id}
                 accessibilityRole="button"
-                accessibilityState={{ selected: ativo }}
-                accessibilityLabel={`${ativo ? 'Parar pincel' : 'Usar pincel'}: ${k.nome}`}
-                onPress={() => aoEscolher(k.id)}
+                accessibilityState={{ selected: borracha }}
+                accessibilityLabel={borracha ? 'Parar borracha' : 'Usar borracha: apagar vagas'}
+                onPress={() => aoEscolher(BORRACHA)}
                 style={(s) => ({
                   flexDirection: 'row',
                   alignItems: 'center',
-                  gap: esp[3],
-                  padding: esp[2],
+                  gap: esp[1] + 2,
+                  height: 40,
+                  paddingHorizontal: esp[2] + 2,
                   borderRadius: raio.m,
-                  minHeight: 44,
-                  borderWidth: 2,
-                  borderColor: ativo ? c.destaque : 'transparent',
-                  backgroundColor: ativo ? c.destaqueSuave : (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
+                  borderWidth: borracha ? 2 : 1,
+                  borderStyle: borracha ? 'solid' : 'dashed',
+                  borderColor: borracha ? c.destaque : c.borda,
+                  backgroundColor: borracha ? c.destaqueSuave : (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
                 })}>
-                <Avatar nome={k.nome} tamanho={32} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Texto peso="forte">{k.nome}</Texto>
-                  <Texto suave pequeno linhas={1}>
-                    {pacientes || 'Sem paciente ainda'}
-                  </Texto>
-                </View>
-                {semApp.has(k.id) ? <Etiqueta texto="sem app" tom="neutra" icone={null} pequena /> : null}
-                <Texto pequeno peso="forte" cor={h > HORAS_NA_SEMANA ? c.atencao : c.textoSuave}>
-                  {formatarHoras(h)}
+                <Icone nome="borracha" cor={borracha ? c.destaque : c.textoSuave} tamanho={16} />
+                <Texto pequeno peso="forte" cor={borracha ? c.destaque : c.textoSuave}>
+                  Borracha
                 </Texto>
               </Pressable>
-            );
-          })}
-        </View>
+            </View>
+            <Texto suave pequeno linhas={1}>
+              {borracha ? 'Clique nas vagas para apagar.' : 'Escolha alguém e clique nas vagas para escalar.'}
+            </Texto>
+          </>
+        )}
+      </View>
+      {total === 0 ? null : presa ? (
+        <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ padding: esp[1] + 2, gap: 2 }}>
+          {linhas}
+        </ScrollView>
+      ) : (
+        <View style={{ padding: esp[1] + 2, gap: 2 }}>{linhas}</View>
       )}
-    </Cartao>
+    </View>
   );
 }
