@@ -138,17 +138,10 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
   async function mudar(alvo: Selecao, usuario: string | null) {
     if (!dados || ocupado) return;
     setOcupado(true);
-    const p = dados.pacientes.find((x) => x.contrato === alvo.contrato);
-    const quando = alcance === 'fixa' ? `toda ${NOMES_DIAS[diaDaSemana(alvo.dia)].toLowerCase()} a partir de ${ddmm(alvo.dia)}` : `só em ${ddmm(alvo.dia)}`;
     try {
-      const entrou = await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia), desde: alvo.dia } : { dia: alvo.dia });
-      const quem = usuario ? `${primeiroNome(nome(usuario))} escalado(a)` : 'Vaga liberada';
-      const aviso = usuario
-        ? semApp.has(usuario)
-          ? ` ${primeiroNome(nome(usuario))} ainda não usa o app: avise de outro jeito.`
-          : ' O app avisa a pessoa em alguns minutos.'
-        : '';
-      avisar(`${quem}: ${primeiroNome(p?.paciente ?? '')}, ${quando}.${entrou ? ' Entrou na equipe do paciente.' : ''}${aviso}`);
+      // Sem mensagem de confirmação ao escalar ou tirar (pincel, borracha ou vaga clicada): a grade
+      // já mostra a mudança (pedido do Everson em 22/12/2026). Erro continua aparecendo.
+      await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia), desde: alvo.dia } : { dia: alvo.dia });
       setSel(null);
       carregar();
     } catch (e) {
