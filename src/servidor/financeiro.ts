@@ -1,6 +1,7 @@
 /**
  * financeiro.ts — faturas, pagamento, notas fiscais e preços combinados da clínica
- * (migração 20270217120000_clinica_ve_faturas_e_notas.sql do Cuidado em Dia).
+ * (migração 20270217120000_clinica_ve_faturas_e_notas.sql do Cuidado em Dia) e
+ * o valor previsto do mês atual (20270218120000_clinica_mes_atual_previsto.sql).
  *
  * Só consulta, e só para o responsável administrativo: quem confere é o banco.
  * O pagamento é feito na página do Asaas; nenhum dado de cartão passa por aqui.
@@ -38,6 +39,8 @@ export type Fatura = {
   forma: string | null;
   nota: Nota | null;
 };
+/** Mês em andamento: estimativa, sem descontos nem acréscimos. */
+export type MesAtual = { competencia: string; ateOntem: number; previsto: number; diasNoMes: number; passados: Trecho[]; restantes: Trecho[]; soPiloto: boolean };
 export type Financeiro = { faturas: Fatura[]; condicoes: Condicoes | null; emailDaCobranca: string | null };
 
 export const NOMES_FATURA: Record<SituacaoDaFatura, string> = {
@@ -80,6 +83,27 @@ function trechosDe(dias: unknown): Trecho[] {
     } else saida.push({ de: d.dia, ate: d.dia, dias: 1, pacientes: d.pacientes, centavos: d.centavos, piloto: d.piloto });
   }
   return saida;
+}
+
+/** null = o banco ainda não tem a migração do mês atual (a tela só não mostra a previsão). */
+export async function mesAtualDaClinica(org: string): Promise<MesAtual | null> {
+  let r: Linha;
+  try {
+    r = (await chamar<Linha | null>('clinica_mes_atual', { p_org: org })) ?? {};
+  } catch (e) {
+    if (e instanceof Error && /could not find/i.test(e.message)) return null;
+    throw e;
+  }
+  const dias = Array.isArray(r.dias) ? (r.dias as Linha[]) : [];
+  return {
+    competencia: txt(r.competencia),
+    ateOntem: num(r.ate_ontem_centavos),
+    previsto: num(r.previsto_centavos),
+    diasNoMes: num(r.dias_no_mes),
+    passados: trechosDe(dias.filter((d) => d.previsto !== true)),
+    restantes: trechosDe(dias.filter((d) => d.previsto === true)),
+    soPiloto: dias.length > 0 && dias.every((d) => d.piloto === true),
+  };
 }
 
 export async function financeiroDaClinica(org: string): Promise<Financeiro> {

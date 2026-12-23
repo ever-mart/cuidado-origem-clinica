@@ -10,5 +10,8 @@ Antes: migração `20270217120000_clinica_ve_faturas_e_notas.sql` do Cuidado em 
 4. Depois de paga, a situação vira **Paga**, com data e forma de pagamento.
 5. Nota emitida: aparecem o número e, quando o Asaas envia, o PDF.
 6. Desconto: aparece o valor, sem o motivo escrito no Console.
-7. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
+7. **Previsto no mês atual**: aparece no topo, com o valor até ontem. Tocar mostra os
+   dias já contados e a previsão até o fim do mês. Contrato novo ou encerrado muda a
+   previsão (migração `20270218120000_clinica_mes_atual_previsto.sql`).
+8. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
    `/financeiro` mostra só um aviso.
