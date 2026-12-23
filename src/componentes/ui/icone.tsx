@@ -38,6 +38,7 @@ import {
   Upload,
   UserMinus,
   Users,
+  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -79,6 +80,7 @@ const ICONES = {
   fechar: X,
   estrela: Star,
   lixeira: Trash2,
+  dinheiro: Wallet,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;

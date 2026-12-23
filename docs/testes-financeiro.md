@@ -1,0 +1,14 @@
+# Testes: menu Financeiro (23/12/2026)
+
+Antes: migração `20270217120000_clinica_ve_faturas_e_notas.sql` do Cuidado em Dia
+(depende da 20270215120000 e da 20270216120000).
+
+1. Entrar como **administrativo**: aparece o menu **Financeiro**, com as faturas
+   aprovadas, o que está em aberto e os preços combinados.
+2. Fatura **em revisão** no Console não aparece. Depois de aprovada, aparece.
+3. Abrir uma fatura a pagar e tocar em **Pagar**: abre a página do Asaas.
+4. Depois de paga, a situação vira **Paga**, com data e forma de pagamento.
+5. Nota emitida: aparecem o número e, quando o Asaas envia, o PDF.
+6. Desconto: aparece o valor, sem o motivo escrito no Console.
+7. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
+   `/financeiro` mostra só um aviso.

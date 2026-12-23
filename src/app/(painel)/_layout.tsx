@@ -45,6 +45,8 @@ export default function LayoutDoPainel() {
   if (responsavel) itens.push({ rotulo: 'Escalas', icone: 'calendario', href: '/escalas' as Href });
   // Contratos: só o administrativo (cria o contrato e cadastra o paciente e a família).
   if (clinica?.administrativo) itens.push({ rotulo: 'Contratos', icone: 'arquivo', href: '/contratos' as Href });
+  // Financeiro: só o administrativo (faturas, pagamento e notas da clínica com a Nexxiva, 23/12/2026).
+  if (clinica?.administrativo) itens.push({ rotulo: 'Financeiro', icone: 'dinheiro', href: '/financeiro' as Href });
   if (responsavel) {
     // Mensagens abre Equipe e Suporte Nexxiva no menu, como Relatórios (19/12/2026: antes eram abas).
     itens.push({
