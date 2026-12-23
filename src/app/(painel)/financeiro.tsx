@@ -4,6 +4,8 @@
  * e notas são cuidados pela Nexxiva, no Console.
  *
  * Fatura em revisão não aparece: ela chega aqui depois de aprovada pela Nexxiva.
+ * O mês atual aparece como previsão: o que já foi contado mais os dias que faltam,
+ * com os pacientes de hoje.
  */
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -21,6 +23,7 @@ import { Texto } from '@/componentes/ui/texto';
 import { dataCurta, type MinhaClinica } from '@/servidor/clinica';
 import {
   financeiroDaClinica,
+  mesAtualDaClinica,
   mesCurto,
   NOMES_FATURA,
   NOMES_FORMA,
@@ -29,8 +32,10 @@ import {
   type Condicoes,
   type Fatura,
   type Financeiro,
+  type MesAtual,
   type Nota,
   type SituacaoDaFatura,
+  type Trecho,
 } from '@/servidor/financeiro';
 import { ComClinica } from '@/sessao/guarda';
 import { esp, type Tom } from '@/tema/tokens';
@@ -57,6 +62,39 @@ function Linha({ rotulo, valor, forte }: { rotulo: string; valor: string; forte?
         <Texto peso={forte ? 'forte' : undefined}>{rotulo}</Texto>
       </View>
       <Texto peso={forte ? 'forte' : 'medio'}>{valor}</Texto>
+    </View>
+  );
+}
+
+function LinhasDosTrechos({ trechos, diasNoMes }: { trechos: Trecho[]; diasNoMes: number }) {
+  return trechos.map((t) => (
+    <Linha
+      key={t.de}
+      rotulo={`${t.de === t.ate ? dataCurta(t.de).slice(0, 5) : `${dataCurta(t.de).slice(0, 5)} a ${dataCurta(t.ate).slice(0, 5)}`} · ${pacientes(t.pacientes)}${t.piloto ? ' · piloto' : ''}`}
+      valor={t.piloto ? 'sem valor' : reais((t.centavos * t.dias) / diasNoMes)}
+    />
+  ));
+}
+
+function DetalheDoMes({ m }: { m: MesAtual }) {
+  return (
+    <View style={{ gap: esp[5] }}>
+      <Texto suave>É uma estimativa. O valor muda se entrar ou sair paciente. Descontos e acréscimos só entram na fatura, que fecha no começo do mês que vem.</Texto>
+      {m.passados.length > 0 ? (
+        <View style={{ gap: esp[2] }}>
+          <Texto peso="forte">Até ontem</Texto>
+          <LinhasDosTrechos trechos={m.passados} diasNoMes={m.diasNoMes} />
+          <Linha rotulo="Subtotal" valor={reais(m.ateOntem)} />
+        </View>
+      ) : null}
+      <View style={{ gap: esp[2] }}>
+        <Texto peso="forte">De hoje até o fim do mês (previsão)</Texto>
+        <LinhasDosTrechos trechos={m.restantes} diasNoMes={m.diasNoMes} />
+      </View>
+      <Linha rotulo="Previsto no mês" valor={reais(m.previsto)} forte />
+      <Texto suave pequeno>
+        Cada dia vale a mensalidade daquela quantidade de pacientes dividida por {m.diasNoMes}.
+      </Texto>
     </View>
   );
 }
@@ -109,13 +147,7 @@ function DetalheDaFatura({ f }: { f: Fatura }) {
 
       <View style={{ gap: esp[2] }}>
         <Texto peso="forte">Como o valor foi formado</Texto>
-        {f.trechos.map((t) => (
-          <Linha
-            key={t.de}
-            rotulo={`${t.de === t.ate ? dataCurta(t.de).slice(0, 5) : `${dataCurta(t.de).slice(0, 5)} a ${dataCurta(t.ate).slice(0, 5)}`} · ${pacientes(t.pacientes)}${t.piloto ? ' · piloto' : ''}`}
-            valor={t.piloto ? 'sem valor' : reais((t.centavos * t.dias) / f.diasNoMes)}
-          />
-        ))}
+        <LinhasDosTrechos trechos={f.trechos} diasNoMes={f.diasNoMes} />
         <Linha rotulo="Mensalidade" valor={reais(f.apurado)} />
         {f.acrescimo > 0 ? <Linha rotulo="Acréscimos" valor={`+ ${reais(f.acrescimo)}`} /> : null}
         {f.desconto > 0 ? <Linha rotulo="Descontos" valor={`− ${reais(f.desconto)}`} /> : null}
@@ -160,13 +192,17 @@ function PrecosCombinados({ k, email }: { k: Condicoes; email: string | null }) 
 
 function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
   const [dados, setDados] = useState<Financeiro | null>(null);
+  const [mes, setMes] = useState<MesAtual | null>(null);
+  const [verMes, setVerMes] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aberta, setAberta] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     if (!clinica.administrativo) return;
     try {
-      setDados(await financeiroDaClinica(clinica.id));
+      const [financeiro, atual] = await Promise.all([financeiroDaClinica(clinica.id), mesAtualDaClinica(clinica.id)]);
+      setDados(financeiro);
+      setMes(atual);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -208,6 +244,15 @@ function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
       ) : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
+            {mes ? (
+              <Indicador
+                rotulo={`Previsto em ${mesCurto(mes.competencia)}`}
+                valor={mes.soPiloto ? 'Piloto' : reais(mes.previsto)}
+                detalhe={mes.soPiloto ? 'mês sem cobrança' : `${reais(mes.ateOntem)} até ontem · ver como foi calculado`}
+                icone="relogio"
+                onPress={() => setVerMes(true)}
+              />
+            ) : null}
             <Indicador
               rotulo="Em aberto"
               valor={reais(abertas.reduce((s, f) => s + f.total, 0))}
@@ -229,7 +274,7 @@ function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
                       { titulo: 'Valor', peso: 1.4, celula: (f) => <Texto peso="medio">{reais(f.total)}</Texto> },
                       { titulo: 'Vencimento', peso: 1.2, prioridade: 2, celula: (f) => <Texto>{f.situacao === 'sem_cobranca' ? '—' : dataCurta(f.vencimento)}</Texto> },
                       { titulo: 'Situação', peso: 1.4, celula: (f) => <Etiqueta texto={NOMES_FATURA[f.situacao]} tom={TOM[f.situacao]} /> },
-                      { titulo: 'Nota fiscal', peso: 1.3, prioridade: 2, celula: (f) => <EtiquetaDaNota nota={f.nota} situacao={f.situacao} /> },
+                      { titulo: 'Nota fiscal', peso: 1.6, prioridade: 2, celula: (f) => <EtiquetaDaNota nota={f.nota} situacao={f.situacao} /> },
                     ]}
                     linhas={faturas}
                     chave={(f) => f.id}
@@ -243,6 +288,9 @@ function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
           />
         </>
       )}
+      <Gaveta aberta={verMes && !!mes} titulo={mes ? `Previsão de ${mesCurto(mes.competencia)}` : ''} subtitulo={mes ? (mes.soPiloto ? 'piloto, sem cobrança' : reais(mes.previsto)) : undefined} aoFechar={() => setVerMes(false)}>
+        {mes ? <DetalheDoMes m={mes} /> : null}
+      </Gaveta>
       <Gaveta aberta={!!detalhe} titulo={detalhe ? `Fatura de ${mesCurto(detalhe.competencia)}` : ''} subtitulo={detalhe ? reais(detalhe.total) : undefined} aoFechar={() => setAberta(null)}>
         {detalhe ? <DetalheDaFatura f={detalhe} /> : null}
       </Gaveta>
