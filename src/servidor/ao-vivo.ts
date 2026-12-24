@@ -27,8 +27,11 @@ export type SituacaoAoVivo = { estado: 'conectando' | 'ao_vivo' | 'falhou'; deta
  * Chama `aoMudar` quando chega registro novo de algum dos contratos (enquanto a
  * tela está aberta), quando a aba do navegador volta a ficar visível e quando o
  * canal reconecta. A lista vazia não abre canal nenhum.
+ *
+ * `aoMudar` recebe os contratos que tiveram registro novo, ou null quando não dá
+ * para saber (voltou à aba ou reconectou: pode ter mudado qualquer um).
  */
-export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoVivo {
+export function useAoVivo(contratos: string[], aoMudar: (mudaram: string[] | null) => void): SituacaoAoVivo {
   const [situacao, setSituacao] = useState<SituacaoAoVivo>({ estado: 'conectando', detalhe: '' });
   const ultimo = useRef(aoMudar);
   useEffect(() => {
@@ -41,9 +44,16 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
       if (!chave) return;
       let ativo = true;
       let espera: ReturnType<typeof setTimeout> | null = null;
-      const avisar = () => {
+      let mudaram: Set<string> | null = new Set();
+      const avisar = (contrato: string | null) => {
+        if (contrato === null) mudaram = null;
+        else mudaram?.add(contrato);
         if (espera) clearTimeout(espera);
-        espera = setTimeout(() => ativo && ultimo.current(), ESPERA_MS);
+        espera = setTimeout(() => {
+          const lista = mudaram ? [...mudaram] : null;
+          mudaram = new Set();
+          if (ativo) ultimo.current(lista);
+        }, ESPERA_MS);
       };
 
       const canais: RealtimeChannel[] = [];
@@ -61,7 +71,7 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
           let jaConectou = false;
           const canal = cliente
             .channel(`clinica-registros:${contrato}`, { config: { private: true } })
-            .on('broadcast', { event: 'registro' }, avisar)
+            .on('broadcast', { event: 'registro' }, () => avisar(contrato))
             .subscribe((estado, erro) => {
               if (!ativo) return;
               if (estado !== 'SUBSCRIBED') {
@@ -70,7 +80,7 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
               }
               setSituacao({ estado: 'ao_vivo', detalhe: '' });
               // Reconectou depois de cair: pode ter perdido avisos.
-              if (jaConectou) avisar();
+              if (jaConectou) avisar(null);
               jaConectou = true;
             });
           canais.push(canal);
@@ -78,7 +88,7 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
       })();
 
       const aoVoltar = () => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'visible') avisar();
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') avisar(null);
       };
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', aoVoltar);
 
