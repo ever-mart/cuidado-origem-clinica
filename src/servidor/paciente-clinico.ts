@@ -200,6 +200,27 @@ export async function registrosDoPaciente(contrato: string, filtro: { desde?: Da
   return objetos(lista).map(registroDe);
 }
 
+/** O máximo de registros que o servidor devolve por chamada. */
+export const LIMITE_DE_REGISTROS = 1000;
+
+/**
+ * Os registros que CHEGARAM ao servidor desde `recebidosDesde` (vem também o que
+ * foi feito sem internet e enviado depois). null = o servidor ainda não tem a
+ * função (migração 20270219120000 do Cuidado em Dia) ou há novidade demais para
+ * uma chamada: quem chama lê tudo de novo.
+ */
+export async function registrosNovos(contrato: string, recebidosDesde: Date): Promise<Registro[] | null> {
+  let lista: unknown;
+  try {
+    lista = await chamar<unknown>('clinica_registros_novos', { p_contrato: contrato, p_recebidos_desde: recebidosDesde.toISOString() });
+  } catch (e) {
+    if (e instanceof Error && /clinica_registros_novos/.test(e.message)) return null;
+    throw e;
+  }
+  const novos = objetos(lista).map(registroDe);
+  return novos.length >= LIMITE_DE_REGISTROS ? null : novos;
+}
+
 /**
  * Grupos de filtro da aba Registros, com os nomes do menu Cuidados do app.
  * Atividades, procedimentos e consultas são o mesmo tipo de evento
@@ -302,8 +323,30 @@ function consumidoDesde(doses: Registro[], registroId: string, controle: Control
   return total;
 }
 
-export async function planoDoPaciente(contrato: string): Promise<PlanoCompleto> {
+/** O que foi lido do servidor para montar o plano (guardado para refazer as contas sem ler de novo). */
+export type LeituraDoPlano = {
+  cadastros: Registro[];
+  /** Doses dadas desde `contagemDesde`, da mais nova para a mais antiga (vazio se nada controla estoque). */
+  doses: Registro[];
+  /** A contagem de estoque mais antiga em uso; null = nenhum medicamento controla estoque. */
+  contagemDesde: string | null;
+};
+
+const controlesDeEstoque = (plano: PlanoDeCuidados) =>
+  plano.cuidados
+    .map((c) => ({ c, controle: c.categoria === 'medicamento' ? lerControleDeEstoque(c.dados) : null }))
+    .filter((x): x is { c: CuidadoDoPlano; controle: ControleDoMedicamento } => x.controle !== null);
+
+export async function lerPlano(contrato: string): Promise<LeituraDoPlano> {
   const cadastros = await registrosDoPaciente(contrato, { tipos: ['cuidado_salvo', 'turno_salvo', 'ajustes_salvos'] });
+  const controles = controlesDeEstoque(montarPlano(cadastros));
+  if (!controles.length) return { cadastros, doses: [], contagemDesde: null };
+  const contagemDesde = controles.reduce((m, x) => (x.controle.contagem.em < m ? x.controle.contagem.em : m), controles[0].controle.contagem.em);
+  const doses = await registrosDoPaciente(contrato, { desde: new Date(contagemDesde), tipos: ['medicamento_administrado'] });
+  return { cadastros, doses, contagemDesde };
+}
+
+export function montarPlanoCompleto({ cadastros, doses }: LeituraDoPlano): PlanoCompleto {
   const plano = montarPlano(cadastros);
 
   const historico = new Map<string, VersaoDoPlano[]>();
@@ -316,16 +359,15 @@ export async function planoDoPaciente(contrato: string): Promise<PlanoCompleto> 
   const ajuste = cadastros.find((r) => r.tipo === 'ajustes_salvos' && typeof r.payload.estoque_minimo === 'number');
   const estoqueMinimo = ajuste ? (ajuste.payload.estoque_minimo as number) : ESTOQUE_MINIMO_PADRAO;
 
-  const controles = plano.cuidados
-    .map((c) => ({ c, controle: c.categoria === 'medicamento' ? lerControleDeEstoque(c.dados) : null }))
-    .filter((x): x is { c: CuidadoDoPlano; controle: ControleDoMedicamento } => x.controle !== null);
   const estoque = new Map<string, SituacaoDoEstoque>();
-  if (controles.length) {
-    const desde = controles.reduce((m, x) => (x.controle.contagem.em < m ? x.controle.contagem.em : m), controles[0].controle.contagem.em);
-    const doses = await registrosDoPaciente(contrato, { desde: new Date(desde), tipos: ['medicamento_administrado'] });
-    for (const { c, controle } of controles) estoque.set(c.registroId, situacaoDoEstoque(controle, consumidoDesde(doses, c.registroId, controle), estoqueMinimo));
+  for (const { c, controle } of controlesDeEstoque(plano)) {
+    estoque.set(c.registroId, situacaoDoEstoque(controle, consumidoDesde(doses, c.registroId, controle), estoqueMinimo));
   }
   return { ...plano, historico, estoque, estoqueMinimo };
+}
+
+export async function planoDoPaciente(contrato: string): Promise<PlanoCompleto> {
+  return montarPlanoCompleto(await lerPlano(contrato));
 }
 
 // ---------------------------------------------------------------- gravar no plano
