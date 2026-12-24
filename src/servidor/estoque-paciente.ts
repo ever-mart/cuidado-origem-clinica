@@ -2,7 +2,7 @@
  * estoque-paciente.ts — Estoque de Medicamentos do paciente no painel: a mesma conta
  * e as mesmas cores do Relatório de Controle de Estoque do app (regras do app).
  *
- * O estoque vem do plano (planoDoPaciente: última contagem − doses dadas depois dela,
+ * O estoque vem do plano (planoDoPaciente: última contagem − doses dadas depois dela, somadas no banco,
  * mínimo das Configurações do app). Só entram os medicamentos ativos com
  * "Controlar estoque" ligado. Quem não vê registros (o administrativo, D3) não vê o estoque.
  *
@@ -16,8 +16,7 @@ import { horariosNoDia, lerRecorrencia } from '@/regras/agenda/recorrencia';
 import { lerFotografiaCuidado } from '@/regras/cadastros/fotografia';
 import { ESTOQUE_MINIMO_PADRAO, lerControleDeEstoque, situacaoDoEstoque } from '@/regras/cuidados/estoque';
 import { montarGraficoDeEstoque, type BarraDoGrafico, type CorDaBarra, type GrupoDoEstoque } from '@/regras/relatorios/estoque';
-import { chamar } from '@/servidor/cliente';
-import { planoDoPaciente } from '@/servidor/paciente-clinico';
+import { consumoTotal, planoDoPaciente, resumoDoEstoque, type ResumoDoEstoque } from '@/servidor/paciente-clinico';
 
 export type EstoqueDoPaciente = {
   minimo: number;
@@ -66,8 +65,6 @@ function guardar(contrato: string, abaixo: number) {
   lembrados.set(contrato, { em: Date.now(), abaixo });
 }
 
-type ResumoDoEstoque = { contrato: string; minimo: number | null; medicamentos: { payload: unknown; total: number; sem_quantidade: number }[] };
-
 /** A conta da lista a partir dos totais do banco; null = cadastro que as regras não leem (faz a conta completa). */
 function contarNoMinimo(r: ResumoDoEstoque): number | null {
   const minimo = r.minimo ?? ESTOQUE_MINIMO_PADRAO;
@@ -77,7 +74,7 @@ function contarNoMinimo(r: ResumoDoEstoque): number | null {
     if (!f) return null;
     const controle = lerControleDeEstoque(f.cuidado.dados);
     if (!controle || !f.cuidado.ativo) continue;
-    const consumido = m.total + m.sem_quantidade * controle.consumoPorDose;
+    const consumido = consumoTotal({ total: m.total, semQuantidade: m.sem_quantidade }, controle);
     medicamentos.push({ cuidadoId: f.registroId, titulo: f.cuidado.titulo, situacao: situacaoDoEstoque(controle, consumido, minimo) });
   }
   return montarGraficoDeEstoque(medicamentos, minimo).contagem.vermelha;
@@ -85,14 +82,7 @@ function contarNoMinimo(r: ResumoDoEstoque): number | null {
 
 /** Quantos estão no mínimo em cada contrato, numa consulta só. Falta no mapa = faça a conta completa. */
 async function contarNoBanco(contratos: string[]): Promise<Map<string, number>> {
-  let lista: ResumoDoEstoque[] | null;
-  try {
-    lista = await chamar<ResumoDoEstoque[] | null>('clinica_estoque_resumo', { p_contratos: contratos });
-  } catch (e) {
-    // Servidor ainda sem a função: conta completa, como antes.
-    if (e instanceof Error && /clinica_estoque_resumo/.test(e.message)) return new Map();
-    throw e;
-  }
+  const lista = await resumoDoEstoque(contratos);
   const r = new Map<string, number>();
   for (const x of lista ?? []) {
     const n = contarNoMinimo(x);
