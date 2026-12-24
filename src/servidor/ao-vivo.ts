@@ -4,8 +4,8 @@
  * O banco manda um aviso pelo canal ao vivo do Supabase (Realtime, broadcast)
  * a cada registro novo, num canal por contrato: "clinica-registros:<contrato>"
  * (migração 20270105120000_clinicas_painel_ao_vivo.sql do Cuidado em Dia). O
- * aviso leva só o id do contrato; o painel então busca a novidade pelas funções
- * de sempre. Quem pode ouvir cada canal é o banco que decide (técnico ou equipe
+ * aviso leva só o id do contrato e se teve plantão ou turno; o painel então busca
+ * a novidade pelas funções de sempre. Quem pode ouvir cada canal é o banco que decide (técnico ou equipe
  * do paciente — a mesma regra de ver os registros).
  *
  * Segurança extra, para nada se perder se a conexão cair: ao voltar para a aba
@@ -27,8 +27,12 @@ export type SituacaoAoVivo = { estado: 'conectando' | 'ao_vivo' | 'falhou'; deta
  * Chama `aoMudar` quando chega registro novo de algum dos contratos (enquanto a
  * tela está aberta), quando a aba do navegador volta a ficar visível e quando o
  * canal reconecta. A lista vazia não abre canal nenhum.
+ *
+ * `aoMudar` recebe os contratos que tiveram registro novo, ou null quando não dá
+ * para saber (voltou à aba ou reconectou: pode ter mudado qualquer um), e se algum
+ * dos avisos teve plantão ou turno (servidor antigo não diz: conta como teve).
  */
-export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoVivo {
+export function useAoVivo(contratos: string[], aoMudar: (mudaram: string[] | null, tevePlantao: boolean) => void): SituacaoAoVivo {
   const [situacao, setSituacao] = useState<SituacaoAoVivo>({ estado: 'conectando', detalhe: '' });
   const ultimo = useRef(aoMudar);
   useEffect(() => {
@@ -41,9 +45,20 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
       if (!chave) return;
       let ativo = true;
       let espera: ReturnType<typeof setTimeout> | null = null;
-      const avisar = () => {
+      let mudaram: Set<string> | null = new Set();
+      let plantao = false;
+      const avisar = (contrato: string | null, tevePlantao = true) => {
+        if (tevePlantao) plantao = true;
+        if (contrato === null) mudaram = null;
+        else mudaram?.add(contrato);
         if (espera) clearTimeout(espera);
-        espera = setTimeout(() => ativo && ultimo.current(), ESPERA_MS);
+        espera = setTimeout(() => {
+          const lista = mudaram ? [...mudaram] : null;
+          const teve = plantao;
+          mudaram = new Set();
+          plantao = false;
+          if (ativo) ultimo.current(lista, teve);
+        }, ESPERA_MS);
       };
 
       const canais: RealtimeChannel[] = [];
@@ -61,7 +76,7 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
           let jaConectou = false;
           const canal = cliente
             .channel(`clinica-registros:${contrato}`, { config: { private: true } })
-            .on('broadcast', { event: 'registro' }, avisar)
+            .on('broadcast', { event: 'registro' }, (m) => avisar(contrato, (m.payload as { plantao?: unknown } | undefined)?.plantao !== false))
             .subscribe((estado, erro) => {
               if (!ativo) return;
               if (estado !== 'SUBSCRIBED') {
@@ -70,7 +85,7 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
               }
               setSituacao({ estado: 'ao_vivo', detalhe: '' });
               // Reconectou depois de cair: pode ter perdido avisos.
-              if (jaConectou) avisar();
+              if (jaConectou) avisar(null);
               jaConectou = true;
             });
           canais.push(canal);
@@ -78,7 +93,7 @@ export function useAoVivo(contratos: string[], aoMudar: () => void): SituacaoAoV
       })();
 
       const aoVoltar = () => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'visible') avisar();
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') avisar(null);
       };
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', aoVoltar);
 

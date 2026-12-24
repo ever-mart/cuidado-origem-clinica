@@ -3,8 +3,10 @@
  * 09/12/2026): os números de todos os pacientes em que ele é profissional da
  * equipe, para Hoje, 7 dias ou 30 dias.
  *
- * Sem função nova no banco: lê o plano de cuidados e os registros de cada
- * paciente pelas funções que o painel já usa (clinica_registros) e faz as
+ * Ao abrir, lê o plano de cuidados e os registros de cada paciente pelas funções
+ * que o painel já usa (clinica_registros). Depois, a cada aviso ao vivo, busca só
+ * o que chegou desde a última leitura e só dos pacientes que mudaram
+ * (atualizarPacientesDoProfissional). Tudo fica só na memória da tela. Faz as
  * contas com as MESMAS regras do app (agenda do dia, plantões, ocorrências,
  * pendências e estoque), vindas do submódulo.
  *
@@ -22,7 +24,7 @@ import { turnosEntre, type TurnoBase } from '@/regras/plantao/janela';
 import { montarPendencias } from '@/regras/plantao/pendencias';
 import { montarPlantoes, plantoesDoTurno, type RegistroDePlantao } from '@/regras/plantao/plantoes';
 import { previsaoDoFim } from '@/regras/relatorios/estoque';
-import { equipeDoPaciente, planoDoPaciente, registrosDoPaciente, type PlanoCompleto, type Registro } from '@/servidor/paciente-clinico';
+import { equipeDoPaciente, lerConsumo, lerPlano, LIMITE_DE_REGISTROS, montarPlanoCompleto, registrosDoPaciente, registrosNovos, type LeituraDoPlano, type PlanoCompleto, type Registro } from '@/servidor/paciente-clinico';
 import { nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 
 export const TOLERANCIA_MINUTOS = 30;
@@ -37,6 +39,8 @@ export type DadosDoPaciente = {
   eventos: Registro[];
   /** Desde quando eu estou na equipe deste paciente. */
   euDesde: string | null;
+  /** O que veio do servidor, para juntar as novidades sem ler tudo de novo. */
+  leitura: { eventos: Registro[]; plano: LeituraDoPlano; recebidoAte: number | null };
 };
 
 /** Os eventos desde uma data (até `limite`, se houver), em lotes de 1000 (o máximo de clinica_registros). */
@@ -46,7 +50,7 @@ export async function eventosDesde(contrato: string, desde: Date, limite: Date |
   for (let i = 0; i < 30; i++) {
     const lote = await registrosDoPaciente(contrato, { desde, ate });
     for (const r of lote) todos.set(r.id, r);
-    if (lote.length < 1000) break;
+    if (lote.length < LIMITE_DE_REGISTROS) break;
     const maisAntigo = lote[lote.length - 1].ocorridoEm;
     if (lote.every((r) => r.ocorridoEm === maisAntigo)) break;
     ate = new Date(new Date(maisAntigo).getTime() + 1);
@@ -54,20 +58,86 @@ export async function eventosDesde(contrato: string, desde: Date, limite: Date |
   return [...todos.values()];
 }
 
+const inicioDaLeitura = () => inicioDoDia(somarDias(chaveDoDia(new Date()), -89));
+
+/**
+ * Volta um pouco na busca das novidades: cobre registros gravados ao mesmo tempo
+ * que a leitura anterior. O que vier repetido é descartado pelo id.
+ */
+const FOLGA_MS = 5 * 60_000;
+
+/** A hora em que o último registro lido chegou ao servidor (relógio do servidor). */
+function ultimoRecebido(...listas: Registro[][]): number | null {
+  let ultimo: number | null = null;
+  for (const lista of listas) {
+    for (const r of lista) {
+      const t = r.recebidoEm ? new Date(r.recebidoEm).getTime() : NaN;
+      if (!Number.isNaN(t) && (ultimo === null || t > ultimo)) ultimo = t;
+    }
+  }
+  return ultimo;
+}
+
+function montarDados(paciente: Paciente, eventos: Registro[], plano: LeituraDoPlano, euDesde: string | null, recebidoAte: number | null): DadosDoPaciente {
+  // Registros corrigidos não contam (vale a correção).
+  const corrigidos = new Set(eventos.filter((e) => e.tipo === 'correcao' && e.referencia).map((e) => e.referencia));
+  return {
+    paciente,
+    nome: nomeDoPaciente(paciente),
+    plano: montarPlanoCompleto(plano),
+    eventos: eventos.filter((e) => !corrigidos.has(e.id)),
+    euDesde,
+    leitura: { eventos, plano, recebidoAte },
+  };
+}
+
+async function carregarPaciente(p: Paciente, eu: string): Promise<DadosDoPaciente> {
+  const [plano, eventos, equipe] = await Promise.all([lerPlano(p.contrato), eventosDesde(p.contrato, inicioDaLeitura()), equipeDoPaciente(p.contrato).catch(() => null)]);
+  const euDesde = equipe?.equipe.find((x) => x.usuarioId === eu)?.desde ?? null;
+  return montarDados(p, eventos, plano, euDesde, ultimoRecebido(eventos, plano.cadastros));
+}
+
 export async function carregarPacientesDoProfissional(pacientes: Paciente[], eu: string): Promise<DadosDoPaciente[]> {
-  const desde = inicioDoDia(somarDias(chaveDoDia(new Date()), -89));
+  return Promise.all(pacientes.map((p) => carregarPaciente(p, eu)));
+}
+
+const CADASTROS = new Set<string>(['cuidado_salvo', 'turno_salvo', 'ajustes_salvos']);
+/** Da mais nova para a mais antiga, como o servidor entrega. */
+const maisNovosPrimeiro = (a: Registro, b: Registro) => new Date(b.ocorridoEm).getTime() - new Date(a.ocorridoEm).getTime();
+
+/** Junta as novidades ao que já foi lido. Sem novidade, devolve o mesmo objeto. */
+export async function juntarNovidades(d: DadosDoPaciente, chegaram: Registro[]): Promise<DadosDoPaciente> {
+  const { eventos, plano, recebidoAte } = d.leitura;
+  const conhecidos = new Set([...eventos, ...plano.cadastros].map((r) => r.id));
+  const novos = chegaram.filter((r) => !conhecidos.has(r.id));
+  if (!novos.length) return d;
+
+  const desde = inicioDaLeitura().getTime();
+  const todos = [...novos, ...eventos].filter((r) => new Date(r.ocorridoEm).getTime() >= desde).sort(maisNovosPrimeiro);
+
+  let planoNovo = plano;
+  if (novos.some((r) => CADASTROS.has(r.tipo))) {
+    // Mudou um cuidado, turno ou ajuste: a contagem do estoque pode ter mudado; lê o plano de novo.
+    planoNovo = await lerPlano(d.paciente.contrato);
+  } else if (plano.consumo && novos.some((r) => r.tipo === 'medicamento_administrado' || r.referencia)) {
+    // Dose nova ou corrigida: pede ao banco só os totais do estoque.
+    planoNovo = { ...plano, consumo: await lerConsumo(d.paciente.contrato, plano.cadastros) };
+  }
+  return montarDados(d.paciente, todos, planoNovo, d.euDesde, Math.max(recebidoAte ?? 0, ultimoRecebido(novos) ?? 0) || null);
+}
+
+/**
+ * Atualiza só os pacientes de `contratos` com o que chegou desde a última leitura
+ * (null = confere todos). Servidor sem a função nova, ou novidade demais: lê
+ * aquele paciente inteiro, como antes.
+ */
+export async function atualizarPacientesDoProfissional(dados: DadosDoPaciente[], contratos: string[] | null, eu: string): Promise<DadosDoPaciente[]> {
   return Promise.all(
-    pacientes.map(async (p) => {
-      const [plano, eventos, equipe] = await Promise.all([planoDoPaciente(p.contrato), eventosDesde(p.contrato, desde), equipeDoPaciente(p.contrato).catch(() => null)]);
-      // Registros corrigidos não contam (vale a correção).
-      const corrigidos = new Set(eventos.filter((e) => e.tipo === 'correcao' && e.referencia).map((e) => e.referencia));
-      return {
-        paciente: p,
-        nome: nomeDoPaciente(p),
-        plano,
-        eventos: eventos.filter((e) => !corrigidos.has(e.id)),
-        euDesde: equipe?.equipe.find((x) => x.usuarioId === eu)?.desde ?? null,
-      };
+    dados.map(async (d) => {
+      if (contratos && !contratos.includes(d.paciente.contrato)) return d;
+      const ate = d.leitura.recebidoAte;
+      const novos = ate === null ? null : await registrosNovos(d.paciente.contrato, new Date(ate - FOLGA_MS));
+      return novos ? juntarNovidades(d, novos) : carregarPaciente(d.paciente, eu);
     })
   );
 }

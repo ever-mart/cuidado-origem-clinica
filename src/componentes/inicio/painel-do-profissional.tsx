@@ -26,6 +26,7 @@ import { Texto, Titulo } from '@/componentes/ui/texto';
 import { NOMES_CATEGORIAS } from '@/regras/cuidados/tipos';
 import { useAoVivo } from '@/servidor/ao-vivo';
 import {
+  atualizarPacientesDoProfissional,
   calcularIndicadores,
   carregarPacientesDoProfissional,
   TOLERANCIA_MINUTOS,
@@ -212,16 +213,65 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
   );
   const chave = meus.map((p) => p.contrato).join(',');
 
-  // Cada busca ganha um número; só a mais recente vale (a tela pode ter mudado no meio).
+  // Cada busca completa ganha um número; só a mais recente vale (a tela pode ter mudado no meio).
   const busca = useRef(0);
+  const lidos = useRef<DadosDoPaciente[] | null>(null);
+  // Avisos ao vivo que ainda não foram atendidos: contratos que mudaram, ou null = conferir todos.
+  const mudaram = useRef<Set<string> | null>(new Set());
+  const atualizando = useRef(false);
+  const carregando = useRef(false);
+
+  // Busca só as novidades, uma busca por vez; o que chegar no meio entra na volta seguinte.
+  const atualizar = useCallback(async () => {
+    if (atualizando.current) return;
+    atualizando.current = true;
+    try {
+      while (lidos.current && (mudaram.current === null || mudaram.current.size > 0)) {
+        const n = busca.current;
+        const pedido = mudaram.current;
+        mudaram.current = new Set();
+        try {
+          const d = await atualizarPacientesDoProfissional(lidos.current, pedido && [...pedido], eu);
+          if (n !== busca.current) continue; // começou uma busca completa: ela já traz tudo
+          lidos.current = d;
+          setDados(d);
+          setErro(null);
+        } catch (e) {
+          if (n !== busca.current) continue;
+          // Falhou (internet): guarda o pedido para o próximo aviso ou para a volta à aba.
+          const chegou = mudaram.current as Set<string> | null;
+          mudaram.current = pedido && chegou ? new Set([...pedido, ...chegou]) : null;
+          setErro(e instanceof Error ? e.message : String(e));
+          return;
+        }
+      }
+    } finally {
+      atualizando.current = false;
+    }
+  }, [eu]);
+
   const carregar = useCallback(() => {
     const n = ++busca.current;
+    lidos.current = null;
+    mudaram.current = new Set();
+    carregando.current = true;
     carregarPacientesDoProfissional(meus, eu).then(
-      (d) => n === busca.current && (setDados(d), setErro(null)),
-      (e: unknown) => n === busca.current && setErro(e instanceof Error ? e.message : String(e))
+      (d) => {
+        if (n !== busca.current) return;
+        carregando.current = false;
+        lidos.current = d;
+        setDados(d);
+        setErro(null);
+        void atualizar(); // avisos que chegaram durante a leitura
+      },
+      (e: unknown) => {
+        if (n !== busca.current) return;
+        carregando.current = false;
+        setErro(e instanceof Error ? e.message : String(e));
+      }
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chave, eu]);
+  }, [chave, eu, atualizar]);
 
   useFocusEffect(
     useCallback(() => {
@@ -231,10 +281,16 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
       };
     }, [carregar])
   );
-  // Ao vivo: registro novo de qualquer um dos meus pacientes atualiza os indicadores.
+  // Ao vivo: registro novo de um dos meus pacientes busca só as novidades dele.
   useAoVivo(
     meus.map((p) => p.contrato),
-    carregar
+    (contratos) => {
+      // A leitura completa tinha falhado: tenta de novo.
+      if (!lidos.current && !carregando.current) return carregar();
+      if (contratos === null) mudaram.current = null;
+      else for (const x of contratos) mudaram.current?.add(x);
+      void atualizar();
+    }
   );
 
   const ind = useMemo(() => (dados ? calcularIndicadores(dados, periodo, new Date(), eu) : null), [dados, periodo, eu]);
