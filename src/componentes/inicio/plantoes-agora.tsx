@@ -96,8 +96,11 @@ function LinkDoPaciente({ contrato, paciente }: { contrato: string; paciente: st
 
 export type PlantoesDeAgora = { emAndamento: PlantaoEmAndamento[]; naoIniciados: PlantaoNaoIniciado[]; agora: Date } | null;
 
+/** Dose ou medição não muda os plantões; mesmo assim confere de tempos em tempos (telefone ou escala mudados em outro computador). */
+const CONFERIR_DE_NOVO_MS = 5 * 60_000;
+
 /**
- * Lê os plantões da clínica e recalcula a cada minuto e a cada registro novo.
+ * Lê os plantões da clínica quando chega plantão ou turno novo e recalcula a cada minuto.
  * `contratos`: os pacientes ativos (para o canal ao vivo).
  * Devolve `undefined` quando a função do banco não está disponível.
  */
@@ -107,10 +110,17 @@ export function usePlantoesAgora(org: string, contratos: string[]): PlantoesDeAg
   const [agora, setAgora] = useState(() => new Date());
 
   const busca = useRef(0);
+  const lidoEm = useRef(0);
   const carregar = useCallback(() => {
     const n = ++busca.current;
     lerPlantoesDaClinica(org).then(
-      (d) => n === busca.current && (setDados(d), setIndisponivel(false), setAgora(new Date())),
+      (d) => {
+        if (n !== busca.current) return;
+        lidoEm.current = Date.now();
+        setDados(d);
+        setIndisponivel(false);
+        setAgora(new Date());
+      },
       () => n === busca.current && setIndisponivel(true)
     );
   }, [org]);
@@ -123,7 +133,9 @@ export function usePlantoesAgora(org: string, contratos: string[]): PlantoesDeAg
       };
     }, [carregar])
   );
-  useAoVivo(contratos, carregar);
+  useAoVivo(contratos, (_, tevePlantao) => {
+    if (tevePlantao || Date.now() - lidoEm.current > CONFERIR_DE_NOVO_MS) carregar();
+  });
   useEffect(() => {
     const t = setInterval(() => setAgora(new Date()), 60_000);
     return () => clearInterval(t);
