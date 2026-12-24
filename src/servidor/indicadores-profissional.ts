@@ -24,7 +24,7 @@ import { turnosEntre, type TurnoBase } from '@/regras/plantao/janela';
 import { montarPendencias } from '@/regras/plantao/pendencias';
 import { montarPlantoes, plantoesDoTurno, type RegistroDePlantao } from '@/regras/plantao/plantoes';
 import { previsaoDoFim } from '@/regras/relatorios/estoque';
-import { equipeDoPaciente, lerPlano, LIMITE_DE_REGISTROS, montarPlanoCompleto, registrosDoPaciente, registrosNovos, type LeituraDoPlano, type PlanoCompleto, type Registro } from '@/servidor/paciente-clinico';
+import { equipeDoPaciente, lerConsumo, lerPlano, LIMITE_DE_REGISTROS, montarPlanoCompleto, registrosDoPaciente, registrosNovos, type LeituraDoPlano, type PlanoCompleto, type Registro } from '@/servidor/paciente-clinico';
 import { nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 
 export const TOLERANCIA_MINUTOS = 30;
@@ -94,7 +94,7 @@ function montarDados(paciente: Paciente, eventos: Registro[], plano: LeituraDoPl
 async function carregarPaciente(p: Paciente, eu: string): Promise<DadosDoPaciente> {
   const [plano, eventos, equipe] = await Promise.all([lerPlano(p.contrato), eventosDesde(p.contrato, inicioDaLeitura()), equipeDoPaciente(p.contrato).catch(() => null)]);
   const euDesde = equipe?.equipe.find((x) => x.usuarioId === eu)?.desde ?? null;
-  return montarDados(p, eventos, plano, euDesde, ultimoRecebido(eventos, plano.cadastros, plano.doses));
+  return montarDados(p, eventos, plano, euDesde, ultimoRecebido(eventos, plano.cadastros));
 }
 
 export async function carregarPacientesDoProfissional(pacientes: Paciente[], eu: string): Promise<DadosDoPaciente[]> {
@@ -108,7 +108,7 @@ const maisNovosPrimeiro = (a: Registro, b: Registro) => new Date(b.ocorridoEm).g
 /** Junta as novidades ao que já foi lido. Sem novidade, devolve o mesmo objeto. */
 export async function juntarNovidades(d: DadosDoPaciente, chegaram: Registro[]): Promise<DadosDoPaciente> {
   const { eventos, plano, recebidoAte } = d.leitura;
-  const conhecidos = new Set([...eventos, ...plano.cadastros, ...plano.doses].map((r) => r.id));
+  const conhecidos = new Set([...eventos, ...plano.cadastros].map((r) => r.id));
   const novos = chegaram.filter((r) => !conhecidos.has(r.id));
   if (!novos.length) return d;
 
@@ -119,11 +119,9 @@ export async function juntarNovidades(d: DadosDoPaciente, chegaram: Registro[]):
   if (novos.some((r) => CADASTROS.has(r.tipo))) {
     // Mudou um cuidado, turno ou ajuste: a contagem do estoque pode ter mudado; lê o plano de novo.
     planoNovo = await lerPlano(d.paciente.contrato);
-  } else if (plano.contagemDesde !== null) {
-    const contagem = new Date(plano.contagemDesde).getTime();
-    const doses = novos.filter((r) => r.tipo === 'medicamento_administrado' && new Date(r.ocorridoEm).getTime() >= contagem);
-    // O mesmo limite da leitura completa.
-    if (doses.length) planoNovo = { ...plano, doses: [...doses, ...plano.doses].sort(maisNovosPrimeiro).slice(0, LIMITE_DE_REGISTROS) };
+  } else if (plano.consumo && novos.some((r) => r.tipo === 'medicamento_administrado' || r.referencia)) {
+    // Dose nova ou corrigida: pede ao banco só os totais do estoque.
+    planoNovo = { ...plano, consumo: await lerConsumo(d.paciente.contrato, plano.cadastros) };
   }
   return montarDados(d.paciente, todos, planoNovo, d.euDesde, Math.max(recebidoAte ?? 0, ultimoRecebido(novos) ?? 0) || null);
 }
