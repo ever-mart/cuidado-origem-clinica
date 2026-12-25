@@ -75,7 +75,8 @@ export function ConviteDaFamiliaEmAberto({
   );
 }
 
-function EditorDoConvite({
+/** Corrigir o CPF ou o nome de um convite em aberto e reenviar (também em Contratos → a pessoa). */
+export function EditorDoConvite({
   convite,
   clinica,
   aoFechar,
