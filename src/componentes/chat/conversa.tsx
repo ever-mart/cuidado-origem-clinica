@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
 
 import { Botao } from '@/componentes/ui/botao';
+import { caixaDeDigitacao } from '@/componentes/ui/campo';
 import { Texto } from '@/componentes/ui/texto';
 import { useCores } from '@/tema/tema';
 import { esp, fonte, raio, tamanho } from '@/tema/tokens';
@@ -47,6 +48,7 @@ export function Conversa(props: {
   const c = useCores();
   const rolagem = useRef<ScrollViewInstance>(null);
   const [texto, setTexto] = useState('');
+  const [foco, setFoco] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const ultima = props.baloes[props.baloes.length - 1]?.id;
 
@@ -101,7 +103,7 @@ export function Conversa(props: {
       {props.podeEscrever ? (
         <View style={{ flexDirection: 'row', gap: esp[2], alignItems: 'flex-end' }}>
           {props.anexo}
-          <View style={{ flex: 1, borderWidth: 1, borderColor: c.borda, borderRadius: raio.m, backgroundColor: c.superficie, paddingHorizontal: esp[3] }}>
+          <View style={{ flex: 1, ...caixaDeDigitacao(c, { foco }), paddingHorizontal: esp[3] }}>
             <TextInput
               value={texto}
               onChangeText={setTexto}
@@ -109,6 +111,8 @@ export function Conversa(props: {
               accessibilityLabel={props.placeholder}
               placeholderTextColor={c.textoSuave}
               multiline
+              onFocus={() => setFoco(true)}
+              onBlur={() => setFoco(false)}
               maxLength={2000}
               onKeyPress={(e) => {
                 const ev = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; preventDefault?: () => void };

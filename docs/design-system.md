@@ -53,7 +53,7 @@ Cada componente tem **variantes por nome**, não estilos soltos. Nomes iguais ao
 | `BarraSuperior` | — | busca rápida, avisos, tema, pessoa |
 | `Botao` | `primario` · `secundario` · `discreto` · `perigo`; `pequeno`; `icone`; `ocupado` | um primário por área |
 | `BotaoIcone` | `rotulo` (acessível obrigatório) | |
-| `Campo` | `rotulo`, `mascara` (cpf, cnpj, data, telefone), `erro`, `icone` | validação enquanto digita |
+| `Campo` | `rotulo`, `mascara` (cpf, cnpj, data, telefone), `erro`, `icone` | validação enquanto digita; fundo `campoFundo` e borda `campoBorda` (via `caixaDeDigitacao`, a mesma em toda caixa onde se digita) |
 | `Etiqueta` | `sucesso` · `atencao` · `perigo` · `info` · `neutra` | ícone automático pela variante |
 | `Cartao` | `titulo`, `acao`, `semRespiro` | |
 | `Indicador` | `rotulo`, `valor`, `detalhe`, `icone`, `tom` | números da tela inicial |
