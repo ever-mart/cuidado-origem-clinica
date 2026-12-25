@@ -13,11 +13,12 @@
  * Telefone: só aparece o de quem já aceitou ser o familiar indicado ou o de
  * quem teve a conta criada pela clínica.
  */
+import { lerEndereco } from '@/regras/cadastros/pessoas';
 import { chamar } from '@/servidor/cliente';
 import { chamarContas } from '@/servidor/contas';
 import { TOM_DO_ESTADO, type EstadoDoContrato, type Gestao, type SituacaoDoFamiliar } from '@/servidor/pacientes';
 import type { Tom } from '@/tema/tokens';
-import type { Telefone } from '@/regras/campos/mascaras';
+import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 
 export type Responsavel = { nome: string; situacao: SituacaoDoFamiliar; telefone: Telefone | null; expiraEm: string | null };
 
@@ -202,4 +203,54 @@ export async function criarContrato(dados: {
 export async function adicionarFamiliar(contrato: string, familiar: FamiliarParaEnviar): Promise<ContaDoFamiliarNoContrato> {
   const r = await chamarContas({ acao: 'adicionar_familiar_clinica', contrato, ...familiar });
   return r.conta === 'criada' ? 'criada' : 'existente';
+}
+
+// ------------------------------------------------ editar uma pessoa do contrato (migração 20270224120000)
+
+/**
+ * O que a clínica pode mudar (quem decide é o banco):
+ *  - tudo: conta criada pela clínica, ainda sem o primeiro acesso;
+ *  - contato: conta criada pela clínica, depois do primeiro acesso (celular e endereço);
+ *  - nada: a conta é da própria pessoa;
+ *  - sem_conta: convite de quem ainda não tem conta.
+ */
+export type FichaDaPessoa =
+  | { nivel: 'nada' | 'sem_conta' }
+  | { nivel: 'tudo' | 'contato'; nome: string; email: string; cpf: string | null; telefone: Telefone | null; endereco: Endereco | null };
+
+const alvoDe = (p: PessoaDoContrato) => (p.tipo === 'familia' ? { usuario: p.chave, convite: null } : { usuario: null, convite: p.chave });
+
+export async function verPessoaDoContrato(contrato: string, pessoa: PessoaDoContrato): Promise<FichaDaPessoa> {
+  const alvo = alvoDe(pessoa);
+  const o = await chamar<Record<string, unknown>>('clinica_ver_pessoa_do_contrato', { p_contrato: contrato, p_usuario: alvo.usuario, p_convite: alvo.convite });
+  if (o.nivel !== 'tudo' && o.nivel !== 'contato') return { nivel: o.nivel === 'sem_conta' ? 'sem_conta' : 'nada' };
+  return {
+    nivel: o.nivel,
+    nome: txt(o.nome),
+    email: txt(o.email),
+    cpf: txtOuNulo(o.cpf),
+    telefone: telefoneDe(o.telefone),
+    endereco: lerEndereco(o.endereco),
+  };
+}
+
+/**
+ * Salva os dados. `cadastro` (nome, e-mail e, se for o caso, a nova senha
+ * inicial) só vai no nível "tudo". Devolve o CPF (o usuário do login) quando
+ * a senha mudou, para entregar os dados de acesso.
+ */
+export async function salvarPessoaDoContrato(
+  contrato: string,
+  pessoa: PessoaDoContrato,
+  dados: { telefone: Telefone; endereco: Endereco; cadastro: { nome: string; email: string; senha: string | null } | null }
+): Promise<{ cpf: string | null }> {
+  const r = await chamarContas({
+    acao: 'mudar_pessoa_contrato_clinica',
+    contrato,
+    ...alvoDe(pessoa),
+    telefone: dados.telefone,
+    endereco: dados.endereco,
+    ...(dados.cadastro ?? {}),
+  });
+  return { cpf: txtOuNulo(r.cpf) };
 }
