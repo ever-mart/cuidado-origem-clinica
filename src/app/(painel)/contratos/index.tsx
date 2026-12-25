@@ -24,6 +24,7 @@ import { Pagina } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
 import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
+import { useContratosAoVivo } from '@/servidor/ao-vivo';
 import type { MinhaClinica } from '@/servidor/clinica';
 import {
   listarContratos,
@@ -91,6 +92,8 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
       void carregar();
     }, [carregar])
   );
+  // O familiar aceitou ou recusou o convite no app: atualiza sozinho.
+  useContratosAoVivo(() => void carregar());
 
   if (!clinica.administrativo) {
     return (

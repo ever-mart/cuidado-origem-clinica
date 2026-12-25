@@ -10,6 +10,10 @@
  *
  * Segurança extra, para nada se perder se a conexão cair: ao voltar para a aba
  * do navegador e ao reconectar o canal, a tela também busca de novo.
+ *
+ * Os contratos e os convites da família têm um canal por clínica,
+ * "clinica-contratos:<clínica>" (migração 20270228120000_clinicas_contratos_ao_vivo.sql):
+ * o aviso vem vazio e quer dizer "busque de novo" (o familiar aceitou, por exemplo).
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,6 +26,63 @@ const ESPERA_MS = 1500;
 
 /** Situação do canal ao vivo (para mostrar na tela, se precisar). `detalhe`: o que o Supabase respondeu quando falha. */
 export type SituacaoAoVivo = { estado: 'conectando' | 'ao_vivo' | 'falhou'; detalhe: string };
+
+/**
+ * Abre os canais e chama `aoChegar` a cada aviso, com o id do canal; ou com null
+ * quando pode ter perdido avisos (voltou à aba do navegador ou o canal reconectou).
+ * Devolve a função que fecha tudo.
+ */
+function abrirCanais(
+  lista: { id: string; canal: string }[],
+  evento: string,
+  aoChegar: (id: string | null, dados?: Record<string, unknown>) => void,
+  aoMudarSituacao?: (s: SituacaoAoVivo) => void
+): () => void {
+  let ativo = true;
+  const canais: RealtimeChannel[] = [];
+  const cliente = servidor();
+  void (async () => {
+    aoMudarSituacao?.({ estado: 'conectando', detalhe: '' });
+    try {
+      await cliente.realtime.setAuth();
+    } catch (e) {
+      // Sem o token o canal privado recusa; a busca ao voltar à aba continua valendo.
+      console.warn('[ao vivo] setAuth falhou', e);
+    }
+    if (!ativo) return;
+    for (const { id, canal: nome } of lista) {
+      let jaConectou = false;
+      const canal = cliente
+        .channel(nome, { config: { private: true } })
+        .on('broadcast', { event: evento }, (m) => {
+          if (ativo) aoChegar(id, m.payload as Record<string, unknown> | undefined);
+        })
+        .subscribe((estado, erro) => {
+          if (!ativo) return;
+          if (estado !== 'SUBSCRIBED') {
+            aoMudarSituacao?.({ estado: estado === 'CLOSED' ? 'conectando' : 'falhou', detalhe: `${estado}${erro?.message ? `: ${erro.message}` : ''}` });
+            return;
+          }
+          aoMudarSituacao?.({ estado: 'ao_vivo', detalhe: '' });
+          // Reconectou depois de cair: pode ter perdido avisos.
+          if (jaConectou) aoChegar(null);
+          jaConectou = true;
+        });
+      canais.push(canal);
+    }
+  })();
+
+  const aoVoltar = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') aoChegar(null);
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', aoVoltar);
+
+  return () => {
+    ativo = false;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', aoVoltar);
+    for (const canal of canais) void cliente.removeChannel(canal);
+  };
+}
 
 /**
  * Chama `aoMudar` quando chega registro novo de algum dos contratos (enquanto a
@@ -61,49 +122,55 @@ export function useAoVivo(contratos: string[], aoMudar: (mudaram: string[] | nul
         }, ESPERA_MS);
       };
 
-      const canais: RealtimeChannel[] = [];
-      const cliente = servidor();
-      void (async () => {
-        setSituacao({ estado: 'conectando', detalhe: '' });
-        try {
-          await cliente.realtime.setAuth();
-        } catch (e) {
-          // Sem o token o canal privado recusa; a busca ao voltar à aba continua valendo.
-          console.warn('[ao vivo] setAuth falhou', e);
-        }
-        if (!ativo) return;
-        for (const contrato of chave.split(',')) {
-          let jaConectou = false;
-          const canal = cliente
-            .channel(`clinica-registros:${contrato}`, { config: { private: true } })
-            .on('broadcast', { event: 'registro' }, (m) => avisar(contrato, (m.payload as { plantao?: unknown } | undefined)?.plantao !== false))
-            .subscribe((estado, erro) => {
-              if (!ativo) return;
-              if (estado !== 'SUBSCRIBED') {
-                setSituacao({ estado: estado === 'CLOSED' ? 'conectando' : 'falhou', detalhe: `${estado}${erro?.message ? `: ${erro.message}` : ''}` });
-                return;
-              }
-              setSituacao({ estado: 'ao_vivo', detalhe: '' });
-              // Reconectou depois de cair: pode ter perdido avisos.
-              if (jaConectou) avisar(null);
-              jaConectou = true;
-            });
-          canais.push(canal);
-        }
-      })();
-
-      const aoVoltar = () => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'visible') avisar(null);
-      };
-      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', aoVoltar);
+      const fechar = abrirCanais(
+        chave.split(',').map((contrato) => ({ id: contrato, canal: `clinica-registros:${contrato}` })),
+        'registro',
+        (contrato, dados) => avisar(contrato, dados?.plantao !== false),
+        setSituacao
+      );
 
       return () => {
         ativo = false;
         if (espera) clearTimeout(espera);
-        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', aoVoltar);
-        for (const canal of canais) void cliente.removeChannel(canal);
+        fechar();
       };
     }, [chave])
   );
   return situacao;
+}
+
+/** Telas abertas que querem saber dos contratos (ver useContratosAoVivo). */
+const ouvintesDosContratos = new Set<() => void>();
+
+/**
+ * Mantém aberto o canal dos contratos da clínica em uso. Fica só no layout do
+ * painel: um canal para todas as telas, sem fechar e reabrir a cada navegação.
+ */
+export function useCanalDosContratos(clinica: string | null) {
+  useEffect(() => {
+    if (!clinica) return;
+    return abrirCanais([{ id: clinica, canal: `clinica-contratos:${clinica}` }], 'contrato', () => {
+      for (const avisar of [...ouvintesDosContratos]) avisar();
+    });
+  }, [clinica]);
+}
+
+/**
+ * Chama `aoMudar`, enquanto a tela está aberta, quando um contrato da clínica ou
+ * um convite da família muda: o familiar aceitou ou recusou no app, por exemplo.
+ */
+export function useContratosAoVivo(aoMudar: () => void) {
+  const ultimo = useRef(aoMudar);
+  useEffect(() => {
+    ultimo.current = aoMudar;
+  }, [aoMudar]);
+  useFocusEffect(
+    useCallback(() => {
+      const avisar = () => ultimo.current();
+      ouvintesDosContratos.add(avisar);
+      return () => {
+        ouvintesDosContratos.delete(avisar);
+      };
+    }, [])
+  );
 }

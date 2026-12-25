@@ -37,3 +37,13 @@ Antes: migração `20270224120000_clinicas_editar_pessoas_do_contrato.sql` aplic
 13. Clicar em quem já tinha conta própria: a ficha explica que só a pessoa muda os dados. Num convite sem conta, dá para
     corrigir o CPF ou o nome e reenviar.
 14. Digitar um e-mail que já é de outra conta: aparece "Este e-mail já é usado por outra conta" e nada muda.
+
+## Atualização automática (25/12/2026)
+
+Antes: migração `20270228120000_clinicas_contratos_ao_vivo.sql` aplicada.
+
+15. Deixar **Pacientes** aberto no computador, com um paciente em "Aguardando o familiar", e aceitar o convite no app. Em
+    poucos segundos, sem recarregar, o contrato passa para **Ativo** e os números dos filtros mudam.
+16. Repetir com o **Início**, **Contratos**, a página do contrato e a página do paciente (aba **Família**) abertos. Na página
+    do paciente aparecem as abas novas, mas a aba aberta continua a mesma.
+17. Recusar um convite no app também atualiza a tela.
