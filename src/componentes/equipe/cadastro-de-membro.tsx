@@ -293,9 +293,10 @@ export function CadastroDeMembro({
 
   const comConta = () =>
     executar(async () => {
-      await cadastrarNaEquipe(clinica, { cpf, nome: '', email: '', celular: '', endereco: null, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
+      const r = await cadastrarNaEquipe(clinica, { cpf, nome: '', email: '', celular: '', endereco: null, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
       await aoMudar();
       // Já é da clínica e já tem a senha dela: a mensagem diz para entrar com a senha de sempre.
+      if (r.avisoPorEmail) avisar('Avisamos a pessoa por e-mail que ela entrou na equipe.');
       setAcesso({ link: null, emailEnviado: false, email: null, nome: pessoa?.existe ? pessoa.nome : '', telefone: null });
       setPasso('pronto');
     });

@@ -15,7 +15,7 @@
  */
 import { lerEndereco } from '@/regras/cadastros/pessoas';
 import { chamar } from '@/servidor/cliente';
-import { chamarContas } from '@/servidor/contas';
+import { chamarContas, comEmailDoConvite, lerEnvioDoConvite, type EnvioDoConvite } from '@/servidor/contas';
 import { TOM_DO_ESTADO, type EstadoDoContrato, type Gestao, type SituacaoDoFamiliar } from '@/servidor/pacientes';
 import type { Tom } from '@/tema/tokens';
 import type { Endereco, Telefone } from '@/regras/campos/mascaras';
@@ -170,6 +170,8 @@ export type ContratoCriado = {
   numero: number | null;
   /** Para o familiar indicado e cada um dos outros, na ordem enviada. */
   contas: ContaDoFamiliarNoContrato[];
+  /** O e-mail do convite de cada um, na mesma ordem. */
+  emails: EnvioDoConvite[];
 };
 
 export async function criarContrato(dados: {
@@ -193,16 +195,19 @@ export async function criarContrato(dados: {
     gestao: dados.gestao,
     familiar: dados.indicado,
     familiares: dados.outros,
+    ...comEmailDoConvite(),
   });
   const o = objeto(r.resultado) ?? {};
   const contas = Array.isArray(r.contas) ? (r.contas as unknown[]).map((v): ContaDoFamiliarNoContrato => (v === 'criada' ? 'criada' : 'existente')) : [];
-  return { tipo: o.resultado === 'pedido' ? 'pedido' : 'novo', contrato: txt(o.contrato), numero: Number(o.numero) || null, contas };
+  const recebidos: unknown[] = Array.isArray(r.emails) ? r.emails : [];
+  const emails = contas.map((_, i) => lerEnvioDoConvite(recebidos[i]));
+  return { tipo: o.resultado === 'pedido' ? 'pedido' : 'novo', contrato: txt(o.contrato), numero: Number(o.numero) || null, contas, emails };
 }
 
 /** Mais um familiar num contrato em andamento (página do contrato ou do paciente). */
-export async function adicionarFamiliar(contrato: string, familiar: FamiliarParaEnviar): Promise<ContaDoFamiliarNoContrato> {
-  const r = await chamarContas({ acao: 'adicionar_familiar_clinica', contrato, ...familiar });
-  return r.conta === 'criada' ? 'criada' : 'existente';
+export async function adicionarFamiliar(contrato: string, familiar: FamiliarParaEnviar): Promise<{ conta: ContaDoFamiliarNoContrato; email: EnvioDoConvite }> {
+  const r = await chamarContas({ acao: 'adicionar_familiar_clinica', contrato, ...familiar, ...comEmailDoConvite() });
+  return { conta: r.conta === 'criada' ? 'criada' : 'existente', email: lerEnvioDoConvite(r.email) };
 }
 
 // ------------------------------------------------ editar uma pessoa do contrato (migração 20270224120000)

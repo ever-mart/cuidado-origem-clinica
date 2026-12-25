@@ -3,7 +3,8 @@
  * 20/12/2026; migração 20270207120000 do Cuidado em Dia).
  *
  * Em linguagem simples: quando a clínica cadastra um cuidador, manda um link
- * (por e-mail ou WhatsApp) que vale 24 horas. A pessoa abre o link aqui, cria
+ * (por e-mail ou WhatsApp) que vale 7 dias. O convite de um familiar por e-mail
+ * usa o mesmo link (migração 20270226120000). A pessoa abre o link aqui, cria
  * a senha dela e depois entra no app Cuidado em Dia com o CPF e essa senha.
  * Não precisa estar logada. O link só serve uma vez; vencido, a clínica gera
  * outro na ficha da pessoa.
@@ -74,12 +75,12 @@ export default function PrimeiroAcesso() {
           tom={pronto ? 'sucesso' : 'info'}
           texto={pronto ? 'Pronto! A sua senha foi criada.' : 'Este link já foi usado: a senha já foi criada.'}
         />
-        <Texto>Abra o app Cuidado em Dia no celular e entre com o seu CPF e a senha que você criou.</Texto>
+        <Texto>Abra o app Cuidado em Dia no celular e entre com o seu CPF e a senha que você criou. Se a clínica convidou você para acompanhar alguém, o convite aparece no app para aceitar.</Texto>
         <Texto suave>Esqueceu a senha? No app, toque em &quot;Esqueci a senha&quot;.</Texto>
       </View>
     );
   } else if (link.situacao === 'vencido') {
-    conteudo = <Faixa tom="atencao" texto="Este link venceu (vale 24 horas). Peça um novo à clínica." />;
+    conteudo = <Faixa tom="atencao" texto="Este link venceu (vale 7 dias). Peça um novo à clínica." />;
   } else if (link.situacao === 'valido') {
     conteudo = (
       <View style={{ gap: esp[4] }}>
