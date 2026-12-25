@@ -23,6 +23,7 @@ import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Icone } from '@/componentes/ui/icone';
 import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
+import { useContratosAoVivo } from '@/servidor/ao-vivo';
 import type { MinhaClinica } from '@/servidor/clinica';
 import { fraseDoEnvio } from '@/servidor/contas';
 import {
@@ -122,6 +123,8 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
       void carregar();
     }, [carregar])
   );
+  // O familiar aceitou ou recusou o convite no app: atualiza sozinho.
+  useContratosAoVivo(() => void carregar());
 
   const voltar = <Botao titulo="Todos os contratos" variante="secundario" onPress={() => router.push('/contratos')} />;
 

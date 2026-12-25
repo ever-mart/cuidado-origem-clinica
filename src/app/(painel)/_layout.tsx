@@ -8,6 +8,7 @@ import { TelaSenhaInicial } from '@/componentes/senha-inicial';
 import { Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Esqueleto } from '@/componentes/ui/estados';
+import { useCanalDosContratos } from '@/servidor/ao-vivo';
 import { NOMES_FUNCAO, NOMES_SITUACAO, type MinhaClinica } from '@/servidor/clinica';
 import { useMensagensNaoLidas } from '@/servidor/chats';
 import { useSessao } from '@/sessao/sessao';
@@ -26,6 +27,8 @@ export default function LayoutDoPainel() {
   // Mensagens não lidas (equipe + Suporte): técnico e administrativo; o profissional só tem o Suporte.
   // Relê ao trocar de tela, para o número sumir depois de abrir a conversa.
   const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo || clinica.profissional) ? clinica.id : null, caminho);
+  // Contratos e convites da família ao vivo: um canal só, para todas as telas.
+  useCanalDosContratos(sessao && clinica ? clinica.id : null);
   if (sessao === undefined) {
     return (
       <Pagina estreita>

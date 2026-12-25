@@ -35,6 +35,7 @@ import type { NomeDoIcone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
 import { Texto, Titulo } from '@/componentes/ui/texto';
+import { useContratosAoVivo } from '@/servidor/ao-vivo';
 import {
   dadosDaClinica,
   dataCurta,
@@ -127,41 +128,45 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const [erro, setErro] = useState<string | null>(null);
 
   // O profissional (que não é técnico nem administrativo) só precisa da lista de pacientes.
-  useFocusEffect(
-    useCallback(() => {
-      if (responsavel || !profissional) return;
-      let vivo = true;
-      listarPacientes(clinica.id).then(
-        (ps) => vivo && (setPacientes(ps), setPacientesCarregados(true)),
-        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
-      );
-      return () => {
-        vivo = false;
-      };
-    }, [clinica.id, responsavel, profissional])
-  );
+  const buscarDoProfissional = useCallback(() => {
+    if (responsavel || !profissional) return;
+    let vivo = true;
+    listarPacientes(clinica.id).then(
+      (ps) => vivo && (setPacientes(ps), setPacientesCarregados(true)),
+      (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [clinica.id, responsavel, profissional]);
+  useFocusEffect(buscarDoProfissional);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!responsavel) return;
-      let vivo = true;
-      Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id)]).then(
-        ([d, e, ps]) => {
-          setPacientes(ps);
-          setPacientesCarregados(true);
-          if (!vivo) return;
-          setDados(d);
-          setConvites(e.convites);
-          setMembrosAtivos(e.membros.filter((m) => !m.desligadoEm).length);
-          setErro(null);
-        },
-        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
-      );
-      return () => {
-        vivo = false;
-      };
-    }, [clinica.id, responsavel])
-  );
+  const buscarDoResponsavel = useCallback(() => {
+    if (!responsavel) return;
+    let vivo = true;
+    Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id)]).then(
+      ([d, e, ps]) => {
+        setPacientes(ps);
+        setPacientesCarregados(true);
+        if (!vivo) return;
+        setDados(d);
+        setConvites(e.convites);
+        setMembrosAtivos(e.membros.filter((m) => !m.desligadoEm).length);
+        setErro(null);
+      },
+      (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [clinica.id, responsavel]);
+  useFocusEffect(buscarDoResponsavel);
+
+  // Um contrato ou convite da família mudou (o familiar aceitou no app, por exemplo): atualiza sozinho.
+  useContratosAoVivo(() => {
+    buscarDoProfissional();
+    buscarDoResponsavel();
+  });
 
   const primeiroNome = nome?.split(' ')[0];
   const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
