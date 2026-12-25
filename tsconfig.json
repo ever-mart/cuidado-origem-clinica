@@ -8,6 +8,8 @@
       "@/textos/*": ["./vendor/cuidado-em-dia/src/textos/*"],
       "@/marca/*": ["./vendor/cuidado-em-dia/src/marca/*"],
       "@/tipos/*": ["./vendor/cuidado-em-dia/src/tipos/*"],
+      "@/servicos/cep": ["./vendor/cuidado-em-dia/src/servicos/cep"],
+      "@/db/repositorios/erros": ["./vendor/cuidado-em-dia/src/db/repositorios/erros"],
       "@/*": ["./src/*"]
     }
   },

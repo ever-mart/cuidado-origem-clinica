@@ -9,6 +9,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
+import { useEnderecoPeloCep } from '@/componentes/endereco-pelo-cep';
 import { Chip, Chips, Interruptor } from '@/componentes/paciente/plano/comum';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
@@ -80,18 +81,24 @@ export function CampoTelefone({ rotulo, valor, aoMudar, erro }: { rotulo: string
 
 export function CamposEndereco({ titulo, valor, aoMudar, erro }: { titulo: string; valor: Endereco; aoMudar: (v: Endereco) => void; erro?: string }) {
   const m = (p: Partial<Endereco>) => aoMudar({ ...valor, ...p });
+  const { mudarCep, buscando, aviso } = useEnderecoPeloCep(valor, aoMudar);
   const linha = { flexDirection: 'row' as const, gap: esp[3], minWidth: 0 };
   return (
     <View style={{ gap: esp[3] }}>
       <Texto peso="forte">{titulo}</Texto>
       <View style={linha}>
         <View style={{ width: 130 }}>
-          <Campo rotulo={tc.cep} keyboardType="number-pad" value={mascararCep(valor.cep)} onChangeText={(v) => m({ cep: v.replace(/\D/g, '').slice(0, 8) })} />
+          <Campo rotulo={tc.cep} placeholder="00000-000" keyboardType="number-pad" value={mascararCep(valor.cep)} onChangeText={mudarCep} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Campo rotulo={tc.rua} value={valor.rua} onChangeText={(rua) => m({ rua })} />
         </View>
       </View>
+      {buscando || aviso ? (
+        <View accessibilityLiveRegion="polite">
+          <Texto suave pequeno>{buscando ? 'Buscando o endereço pelo CEP...' : aviso}</Texto>
+        </View>
+      ) : null}
       <View style={linha}>
         <View style={{ width: 110 }}>
           <Campo rotulo={tc.numero} value={valor.numero} onChangeText={(numero) => m({ numero })} />
