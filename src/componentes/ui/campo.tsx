@@ -29,18 +29,26 @@ export function completarHora(texto: string): string {
   return `${d.slice(0, 2)}:${d.slice(2)}`;
 }
 
+/**
+ * Máscara progressiva de CNPJ: "9746HE" → "97.46H.E". As 12 primeiras posições
+ * podem ter letras (desde julho de 2026); os 2 dígitos finais são sempre números.
+ */
+function mascaraCnpj(texto: string): string {
+  const t = texto.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const d = t.slice(0, 12) + t.slice(12).replace(/\D/g, '').slice(0, 2);
+  return [d.slice(0, 2), d.slice(2, 5), d.slice(5, 8), d.slice(8, 12), d.slice(12)].reduce(
+    (saida, parte, i) => (parte ? saida + ['', '.', '.', '/', '-'][i] + parte : saida),
+    ''
+  );
+}
+
 export function aplicarMascara(texto: string, mascara: Mascara): string {
   const d = texto.replace(/\D/g, '');
   switch (mascara) {
     case 'cpf':
       return d.slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
     case 'cnpj':
-      return d
-        .slice(0, 14)
-        .replace(/^(\d{2})(\d)/, '$1.$2')
-        .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
-        .replace(/\.(\d{3})(\d)/, '.$1/$2')
-        .replace(/(\d{4})(\d)/, '$1-$2');
+      return mascaraCnpj(texto);
     case 'hora':
       return mascaraHora(d);
     case 'data':
@@ -84,7 +92,7 @@ export function Campo({
           {...resto}
           value={value}
           onChangeText={(t) => onChangeText?.(mascara ? aplicarMascara(t, mascara) : t)}
-          keyboardType={resto.keyboardType ?? (mascara ? 'number-pad' : undefined)}
+          keyboardType={resto.keyboardType ?? (mascara && mascara !== 'cnpj' ? 'number-pad' : undefined)}
           maxLength={resto.maxLength ?? (mascara === 'hora' ? 5 : undefined)}
           onFocus={(e) => {
             setFoco(true);

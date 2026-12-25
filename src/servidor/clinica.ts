@@ -314,8 +314,9 @@ export async function sessaoAindaVale(codigoDoAparelho: string): Promise<boolean
 
 // ---------- formatos ----------
 
+/** O CNPJ pode ter letras nas 12 primeiras posições (desde julho de 2026). */
 export function formatarCnpj(cnpj: string): string {
-  const d = cnpj.replace(/\D/g, '');
+  const d = cnpj.toUpperCase().replace(/[^0-9A-Z]/g, '');
   return d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : cnpj;
 }
 
