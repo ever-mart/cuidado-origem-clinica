@@ -91,7 +91,7 @@ function Linha({ p, acao, especialidade, gestaoFamilia }: { p: PessoaDaEquipe; a
   );
 }
 
-export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: string; nomeDaClinica?: string }) {
+export function AbaEquipe({ p, clinica, aoMudar }: { p: PacienteDetalhado; clinica: string; nomeDaClinica?: string; aoMudar: () => Promise<void> }) {
   const c = useCores();
   const avisar = useAvisos();
   const [dados, setDados] = useState<EquipeDoPaciente | null>(null);
@@ -149,7 +149,8 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
         convidados.somados > 0 ? (convidados.somados === 1 ? '1 pessoa já convidada entra ao aceitar' : `${convidados.somados} pessoas já convidadas entram ao aceitar`) : null,
       ].filter(Boolean);
       avisar(`${partes.join('. ')}. Para o cuidador ver o paciente nos turnos, ponha-o na escala (menu Escalas): o app avisa a pessoa.`);
-      await carregar();
+      // Se quem entrou é a própria pessoa logada, o Plano de cuidados já abre liberado.
+      await Promise.all([carregar(), aoMudar()]);
     });
 
   const tirarConvite = (x: ConvitePendente) =>
@@ -165,7 +166,7 @@ export function AbaEquipe({ p, clinica }: { p: PacienteDetalhado; clinica: strin
       await tirarDaEquipe(p.contrato, x.usuarioId);
       setTirando(null);
       avisar(`${x.nome} saiu da equipe e da escala deste paciente. Os registros dela continuam.`);
-      await carregar();
+      await Promise.all([carregar(), aoMudar()]);
     });
 
   if (!dados) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={4} />}</Cartao>;
