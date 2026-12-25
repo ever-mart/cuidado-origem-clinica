@@ -301,7 +301,14 @@ export function AbaPlano({ p, tecnico, aoMudar }: { p: PacienteDetalhado; tecnic
               titulo="Turnos"
               gap={esp[3]}
               acao={podeEditarTurnos ? <Botao titulo="Novo turno" icone="mais" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno' })} /> : null}>
-              {plano.turnos.length === 0 ? <Texto suave>Nenhum turno cadastrado.</Texto> : null}
+              {emAndamento && !plano.turnos.some((x) => x.ativo) ? (
+                <Faixa
+                  tom="atencao"
+                  texto={`${plano.turnos.length === 0 ? 'Nenhum turno cadastrado.' : 'Nenhum turno ligado.'} Sem turno, os cuidadores não conseguem abrir o plantão nem registrar os cuidados no app.`}
+                />
+              ) : plano.turnos.length === 0 ? (
+                <Texto suave>Nenhum turno cadastrado.</Texto>
+              ) : null}
               {plano.turnos.map((tr) => (
                 <View key={tr.registroId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
                   <Icone nome="relogio" cor={c.textoSuave} />
