@@ -19,11 +19,12 @@ import * as Crypto from 'expo-crypto';
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { CamposEndereco } from '@/componentes/paciente/aba-contatos';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
 import { Gaveta } from '@/componentes/ui/gaveta';
-import { Texto, Titulo } from '@/componentes/ui/texto';
+import { Texto } from '@/componentes/ui/texto';
 import { payloadDoCuidado, validarDadosDoCuidado } from '@/regras/cadastros/fotografia';
 import { CONTROLES_NUMERICOS, lerDadosControle, TIPOS_CONTROLE_NOVOS, type TipoControle } from '@/regras/cuidados/controles';
 import {
@@ -523,34 +524,7 @@ export function EditorOutro({ paciente, cuidado, historico, aoFechar, aoSalvar, 
             {medicos.length === 0 ? 'Nenhum profissional de saúde cadastrado. Cadastre na aba Contatos do paciente.' : to.medicoAjuda}
           </Texto>
           <Campo rotulo={to.telefone} placeholder="(11) 3333-4444" value={telefone} onChangeText={(v) => setTelefone(mascararTelefone(v))} keyboardType="phone-pad" />
-          <Titulo nivel={3}>{to.endereco}</Titulo>
-          <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
-            <View style={{ width: 130 }}>
-              <Campo rotulo="CEP" value={endereco.cep} onChangeText={(cep) => setEndereco({ ...endereco, cep })} keyboardType="number-pad" />
-            </View>
-            <View style={{ flex: 1, minWidth: 200 }}>
-              <Campo rotulo="Rua" value={endereco.rua} onChangeText={(rua) => setEndereco({ ...endereco, rua })} />
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
-            <View style={{ width: 100 }}>
-              <Campo rotulo="Número" value={endereco.numero} onChangeText={(numero) => setEndereco({ ...endereco, numero })} />
-            </View>
-            <View style={{ flex: 1, minWidth: 160 }}>
-              <Campo rotulo="Complemento" value={endereco.complemento} onChangeText={(complemento) => setEndereco({ ...endereco, complemento })} />
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
-            <View style={{ flex: 1, minWidth: 150 }}>
-              <Campo rotulo="Bairro" value={endereco.bairro} onChangeText={(bairro) => setEndereco({ ...endereco, bairro })} />
-            </View>
-            <View style={{ flex: 1, minWidth: 150 }}>
-              <Campo rotulo="Cidade" value={endereco.cidade} onChangeText={(cidade) => setEndereco({ ...endereco, cidade })} />
-            </View>
-            <View style={{ width: 70 }}>
-              <Campo rotulo="UF" value={endereco.uf} onChangeText={(uf) => setEndereco({ ...endereco, uf: uf.toUpperCase().slice(0, 2) })} />
-            </View>
-          </View>
+          <CamposEndereco titulo={to.endereco} valor={endereco} aoMudar={setEndereco} />
         </Bloco>
       ) : null}
 

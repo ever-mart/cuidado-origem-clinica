@@ -23,7 +23,7 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Icone } from '@/componentes/ui/icone';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import type { Telefone } from '@/regras/campos/mascaras';
-import { gerarSenhaInicial, nomeDaConta } from '@/servidor/contas';
+import { gerarSenhaInicial, nomeDaConta, type EnvioDoConvite } from '@/servidor/contas';
 import type { EnderecoDoFamiliar, FamiliarParaEnviar } from '@/servidor/contratos';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
@@ -57,8 +57,8 @@ export function familiarVazio(): FamiliarNoFormulario {
 }
 
 const soDigitos = (v: string) => v.replace(/\D/g, '');
-const emailValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-const senhaValida = (v: string) => v.length >= 8 && v.length <= 72 && /[A-Za-z]/.test(v) && /\d/.test(v);
+export const emailValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+export const senhaValida = (v: string) => v.length >= 8 && v.length <= 72 && /[A-Za-z]/.test(v) && /\d/.test(v);
 
 /** O CPF já foi conferido e tem conta. */
 export const temConta = (f: FamiliarNoFormulario) => f.conta?.cpf === soDigitos(f.cpf) && f.conta.existe;
@@ -185,12 +185,13 @@ export function FormularioDoFamiliar(props: {
 }
 
 /** Familiar cuja conta foi criada agora, para mostrar os dados de acesso uma vez. */
-export type AcessoCriado = { nome: string; cpf: string; email: string; senha: string };
+export type AcessoCriado = { nome: string; cpf: string; email: string; senha: string; envio: EnvioDoConvite };
 
 /**
  * Os dados de acesso ao app Cuidado em Dia dos familiares com conta nova.
  * A senha inicial só aparece aqui, uma vez: depois de fechar, não dá para ver
- * de novo (o administrativo pode criar outro contrato, mas não rever a senha).
+ * de novo. Antes do aceite do convite, o administrativo cria outra em Contratos →
+ * a pessoa.
  */
 export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: AcessoCriado[]; nomeDaClinica: string }) {
   const avisar = useAvisos();
@@ -210,7 +211,7 @@ export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: Aces
             <Texto>Usuário: {cpf}</Texto>
             <Texto>Senha inicial: {a.senha}</Texto>
             <Texto suave pequeno>
-              E-mail da conta: {a.email}
+              {a.envio === 'enviado' ? `Convite enviado para ${a.email}.` : `O e-mail para ${a.email} não saiu: mande os dados de acesso por outro canal.`}
             </Texto>
             <Botao
               titulo="Copiar os dados de acesso"
@@ -228,7 +229,8 @@ export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: Aces
         );
       })}
       <Texto suave pequeno>
-        Entregue a senha inicial a cada pessoa por um canal seguro. Ela só aparece agora: depois de fechar, não dá para ver de novo. No primeiro acesso, o app pede uma senha nova.
+        O e-mail do convite leva um link para a pessoa criar a própria senha (vale 7 dias). A senha inicial é a alternativa para quem não receber o e-mail: entregue por um canal seguro. Ela deixa de valer
+        quando a pessoa cria a senha dela e só aparece agora: depois de fechar, não dá para ver de novo.
       </Texto>
     </View>
   );

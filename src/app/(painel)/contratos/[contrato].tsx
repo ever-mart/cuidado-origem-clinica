@@ -1,16 +1,18 @@
 /**
  * contratos/[contrato].tsx — um contrato (só o administrativo): número,
  * situação, paciente, gestão, aviso prévio combinado, datas e as pessoas do
- * contrato (a família no app e os convites em aberto).
+ * contrato (a família no app e os convites em aberto). Clicar numa pessoa abre
+ * a ficha dela, para corrigir os dados cadastrais.
  *
  * As pessoas são as mesmas da aba Família do paciente: quem é adicionado lá
  * aparece aqui, e quem é adicionado aqui aparece lá.
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
+import { FichaDaPessoaDoContrato } from '@/componentes/contratos/ficha-da-pessoa';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -18,9 +20,11 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto, EstadoVazio } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
+import { Icone } from '@/componentes/ui/icone';
 import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
+import { fraseDoEnvio } from '@/servidor/contas';
 import {
   numeroDoContrato,
   pacienteDoContrato,
@@ -32,7 +36,8 @@ import {
 } from '@/servidor/contratos';
 import { NOMES_GESTAO, NOMES_SITUACAO_FAMILIAR } from '@/servidor/pacientes';
 import { ComClinica } from '@/sessao/guarda';
-import { esp } from '@/tema/tokens';
+import { useCores } from '@/tema/tema';
+import { esp, raio } from '@/tema/tokens';
 
 const data = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
@@ -54,19 +59,42 @@ function papelDe(p: PessoaDoContrato): string {
   return p.papel || 'Familiar';
 }
 
-function Pessoa({ p }: { p: PessoaDoContrato }) {
+/** Uma pessoa do contrato: clicar no nome abre a ficha (o telefone continua sendo um link à parte). */
+function Pessoa({ p, aoAbrir }: { p: PessoaDoContrato; aoAbrir: () => void }) {
+  const c = useCores();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], flexWrap: 'wrap' }}>
-      <Avatar nome={p.nome} chave={p.chave} />
-      <View style={{ flex: 1, minWidth: 180 }}>
-        <Texto peso="forte">{p.nome}</Texto>
-        <Texto suave pequeno>
-          {p.tipo === 'familia'
-            ? papelDe(p)
-            : `${NOMES_SITUACAO_FAMILIAR[p.situacao]}${p.situacao === 'aguardando' && p.expiraEm ? ` · vale até ${data(p.expiraEm)}` : ''}${p.temConta ? '' : ' · ainda sem conta'}`}
-        </Texto>
-      </View>
-      {p.telefone ? <LinkTelefone telefone={p.telefone} /> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir os dados de ${p.nome}`}
+        onPress={aoAbrir}
+        style={(s: { hovered?: boolean; pressed: boolean }) => ({
+          flex: 1,
+          minWidth: 240,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: esp[3],
+          padding: esp[2],
+          borderRadius: raio.m,
+          backgroundColor: s.hovered || s.pressed ? c.superficie2 : 'transparent',
+        })}>
+        <Avatar nome={p.nome} chave={p.chave} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Texto peso="forte">{p.nome}</Texto>
+          <Texto suave pequeno>
+            {p.tipo === 'familia'
+              ? papelDe(p)
+              : `${NOMES_SITUACAO_FAMILIAR[p.situacao]}${p.situacao === 'aguardando' && p.expiraEm ? ` · vale até ${data(p.expiraEm)}` : ''}${p.temConta ? '' : ' · ainda sem conta'}`}
+          </Texto>
+        </View>
+        <Icone nome="seta" cor={c.textoSuave} />
+      </Pressable>
+      {/* A View centraliza o link na linha (ele se alinha ao topo sozinho). */}
+      {p.telefone ? (
+        <View>
+          <LinkTelefone telefone={p.telefone} />
+        </View>
+      ) : null}
       {p.indicado ? <Etiqueta texto="Indicado" tom="info" icone={null} /> : null}
     </View>
   );
@@ -78,6 +106,7 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
   const [c, setC] = useState<ContratoDetalhado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
+  const [aberta, setAberta] = useState<PessoaDoContrato | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -162,8 +191,8 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
                   nomeDaClinica={clinica.nome}
                   contrato={c.contrato}
                   aoTerminar={() => setAdicionando(false)}
-                  aoAdicionar={(criada) => {
-                    avisar(criada ? 'Conta criada e convite enviado.' : 'Convite enviado. A pessoa aceita no app.');
+                  aoAdicionar={(criada, email) => {
+                    avisar(`${criada ? 'Conta criada e convite feito.' : 'Convite feito.'} ${fraseDoEnvio(email)}`, email === 'enviado' ? undefined : 'erro');
                     void carregar();
                   }}
                 />
@@ -175,7 +204,7 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
               ) : c.pessoas.length === 0 ? (
                 <Texto suave>Ninguém ainda.</Texto>
               ) : (
-                c.pessoas.map((p) => <Pessoa key={`${p.tipo}-${p.chave}`} p={p} />)
+                c.pessoas.map((p) => <Pessoa key={`${p.tipo}-${p.chave}`} p={p} aoAbrir={() => setAberta(p)} />)
               )}
             </Cartao>
           </>
@@ -202,6 +231,18 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
           </Cartao>
         }
       />
+      {aberta ? (
+        <FichaDaPessoaDoContrato
+          key={aberta.chave}
+          clinica={clinica.id}
+          nomeDaClinica={clinica.nome}
+          contrato={c.contrato}
+          pessoa={aberta}
+          podeMudar={podeAdicionar}
+          aoFechar={() => setAberta(null)}
+          aoMudar={carregar}
+        />
+      ) : null}
     </Pagina>
   );
 }
