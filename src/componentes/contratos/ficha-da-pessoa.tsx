@@ -2,16 +2,17 @@
  * ficha-da-pessoa.tsx — Contratos → um contrato → clicar numa pessoa: ver e
  * corrigir os dados cadastrais dela (pedido do Everson, 24/12/2026).
  *
- * O banco diz o que dá para mudar (migração 20270224120000 do Cuidado em Dia):
- *  - conta criada pela clínica, sem o primeiro acesso: nome, e-mail, celular,
- *    endereço e uma nova senha inicial;
- *  - conta criada pela clínica, depois do primeiro acesso: celular e endereço;
- *  - conta da própria pessoa: nada (ela muda no app);
+ * O limite é o aceite do convite (decisão dele; quem confere é o banco, migração
+ * 20270224120000 do Cuidado em Dia):
+ *  - conta criada pela clínica, antes do aceite: nome, e-mail, celular, endereço
+ *    e uma nova senha inicial. "Salvar e enviar de novo" cria outra senha, renova
+ *    o convite por 30 dias e mostra os dados de acesso para mandar à pessoa;
+ *  - depois do aceite, ou conta da própria pessoa: nada (ela muda no app);
  *  - convite em aberto de quem não tem conta, ou tem conta própria: corrigir o
  *    CPF ou o nome do convite e reenviar.
  *
- * A senha inicial atual não fica guardada, então não dá para vê-la: só criar
- * outra. A nova aparece uma vez, nos dados de acesso, depois de salvar.
+ * A senha inicial atual não fica guardada, então não dá para vê-la: por isso
+ * enviar de novo sempre cria outra.
  */
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -27,7 +28,7 @@ import { Esqueleto } from '@/componentes/ui/estados';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto } from '@/componentes/ui/texto';
 import type { Endereco, Telefone } from '@/regras/campos/mascaras';
-import { gerarSenhaInicial } from '@/servidor/contas';
+import { gerarSenhaInicial, reenviarConviteDoFamiliarEditado } from '@/servidor/contas';
 import { salvarPessoaDoContrato, verPessoaDoContrato, type FichaDaPessoa, type PessoaDoContrato } from '@/servidor/contratos';
 import { esp } from '@/tema/tokens';
 
@@ -83,7 +84,7 @@ export function FichaDaPessoaDoContrato({
       (r) => {
         if (!vivo) return;
         setFicha(r);
-        if (r.nivel === 'tudo' || r.nivel === 'contato') {
+        if (r.nivel === 'tudo') {
           setF({
             nome: r.nome,
             email: r.email,
@@ -100,13 +101,12 @@ export function FichaDaPessoaDoContrato({
     };
   }, [contrato, pessoa]);
 
-  const tudo = ficha?.nivel === 'tudo';
   const editavel = podeMudar && f !== null && !acesso;
   const falta = !f
     ? null
-    : tudo && f.nome.trim().length < 3
+    : f.nome.trim().length < 3
       ? 'nome completo'
-      : tudo && !emailValido(f.email)
+      : !emailValido(f.email)
         ? 'e-mail'
         : f.telefone.numero.length < 10
           ? 'celular com DDD'
@@ -114,21 +114,24 @@ export function FichaDaPessoaDoContrato({
             ? 'senha inicial'
             : null;
 
-  async function salvar() {
+  async function salvar(enviarDeNovo: boolean) {
     if (!f || falta) return;
     setErro(null);
     setOcupado(true);
     try {
       const nome = f.nome.trim().replace(/\s+/g, ' ');
       const email = f.email.trim().toLowerCase();
-      const r = await salvarPessoaDoContrato(contrato, pessoa, {
-        telefone: f.telefone,
-        endereco: f.endereco,
-        cadastro: tudo ? { nome, email, senha: f.senha } : null,
-      });
-      avisar(`Dados de ${nome} atualizados.`);
-      if (f.senha !== null) setAcesso({ nome, email, cpf: r.cpf, senha: f.senha, telefone: f.telefone });
-      else aoFechar();
+      const senha = f.senha ?? (enviarDeNovo ? gerarSenhaInicial() : null);
+      const r = await salvarPessoaDoContrato(contrato, pessoa, { nome, email, telefone: f.telefone, endereco: f.endereco, senha });
+      if (senha !== null) setAcesso({ nome, email, cpf: r.cpf, senha, telefone: f.telefone });
+      // Os dados e a senha já valem: se só a renovação do convite falhar, os dados de acesso continuam na tela.
+      if (enviarDeNovo && pessoa.tipo === 'convite' && r.cpf) {
+        await reenviarConviteDoFamiliarEditado(pessoa.chave, r.cpf, nome).then(
+          () => avisar(`Dados de ${nome} atualizados e convite renovado por 30 dias.`),
+          (e: unknown) => avisar(`Dados atualizados, mas o convite não foi renovado: ${e instanceof Error ? e.message : String(e)}`, 'erro')
+        );
+      } else avisar(`Dados de ${nome} atualizados.`);
+      if (senha === null) aoFechar();
       await aoMudar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -149,7 +152,8 @@ export function FichaDaPessoaDoContrato({
         editavel ? (
           <>
             <Botao titulo="Cancelar" variante="secundario" onPress={aoFechar} />
-            <Botao titulo="Salvar" ocupado={ocupado} desabilitado={falta !== null} onPress={() => void salvar()} />
+            <Botao titulo="Só salvar" variante="secundario" ocupado={ocupado} desabilitado={falta !== null} onPress={() => void salvar(false)} />
+            <Botao titulo="Salvar e enviar de novo" ocupado={ocupado} desabilitado={falta !== null} onPress={() => void salvar(true)} />
           </>
         ) : corrigirConvite && podeMudar ? undefined : (
           <Botao titulo="Fechar" variante="secundario" onPress={aoFechar} />
@@ -157,6 +161,9 @@ export function FichaDaPessoaDoContrato({
       }>
       {!ficha && !erro ? <Esqueleto linhas={6} /> : null}
 
+      {ficha?.nivel === 'aceito' ? (
+        <Faixa tom="info" texto="Esta pessoa já aceitou o convite. Agora só ela muda os dados cadastrais, no app Cuidado em Dia (Perfil → Dados cadastrais)." />
+      ) : null}
       {ficha?.nivel === 'nada' ? (
         <Faixa tom="info" texto="Esta conta não foi criada pela sua clínica. Nome, e-mail, celular, endereço e senha só a própria pessoa muda, no app Cuidado em Dia (Perfil → Dados cadastrais)." />
       ) : null}
@@ -177,7 +184,7 @@ export function FichaDaPessoaDoContrato({
         <DadosDeAcesso nome={acesso.nome} email={acesso.email} cpf={acesso.cpf} senha={acesso.senha} nomeDaClinica={nomeDaClinica} telefone={acesso.telefone} />
       ) : null}
 
-      {f && ficha && !acesso && (ficha.nivel === 'tudo' || ficha.nivel === 'contato') ? (
+      {f && ficha && !acesso && ficha.nivel === 'tudo' ? (
         !podeMudar ? (
           <>
             <Dado rotulo="E-mail" valor={f.email || '—'} />
@@ -186,33 +193,24 @@ export function FichaDaPessoaDoContrato({
           </>
         ) : (
           <>
-            {tudo ? (
-              <>
-                <Faixa tom="info" texto="Conta criada pela clínica, ainda sem o primeiro acesso: você pode corrigir todos os dados abaixo." />
-                <Campo rotulo="Nome completo" value={f.nome} onChangeText={(nome) => setF({ ...f, nome })} maxLength={80} />
-                <Campo
-                  rotulo="E-mail"
-                  value={f.email}
-                  onChangeText={(email) => setF({ ...f, email })}
-                  autoCapitalize="none"
-                  keyboardType="email-address"
-                  ajuda="Para os códigos de segurança e para recuperar a senha."
-                  erro={f.email.trim() && !emailValido(f.email) ? 'E-mail inválido.' : null}
-                />
-              </>
-            ) : (
-              <>
-                <Faixa tom="info" texto="Esta pessoa já fez o primeiro acesso: aqui você muda o celular e o endereço. Nome, e-mail e senha só ela muda, no app." />
-                <Dado rotulo="E-mail" valor={f.email || '—'} />
-              </>
-            )}
+            <Faixa tom="info" texto="Esta pessoa ainda não aceitou o convite: você pode corrigir os dados e enviar o acesso de novo. Depois do aceite, só ela muda." />
+            <Campo rotulo="Nome completo" value={f.nome} onChangeText={(nome) => setF({ ...f, nome })} maxLength={80} />
+            <Campo
+              rotulo="E-mail"
+              value={f.email}
+              onChangeText={(email) => setF({ ...f, email })}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              ajuda="Para os códigos de segurança e para recuperar a senha."
+              erro={f.email.trim() && !emailValido(f.email) ? 'E-mail inválido.' : null}
+            />
             <Dado rotulo="CPF" valor={ficha.cpf ?? '—'} />
             <CampoTelefone rotulo="Celular com DDD" valor={f.telefone} aoMudar={(telefone) => setF({ ...f, telefone })} />
             <CamposEndereco titulo="Endereço (opcional)" valor={f.endereco} aoMudar={(endereco) => setF({ ...f, endereco })} />
-            {tudo && f.senha === null ? (
-              <Botao titulo="Criar nova senha inicial" variante="secundario" onPress={() => setF({ ...f, senha: gerarSenhaInicial() })} />
+            {f.senha === null ? (
+              <Botao titulo="Escolher a nova senha inicial" variante="secundario" onPress={() => setF({ ...f, senha: gerarSenhaInicial() })} />
             ) : null}
-            {tudo && f.senha !== null ? (
+            {f.senha !== null ? (
               <View style={{ gap: esp[2] }}>
                 <Campo
                   rotulo="Nova senha inicial"
@@ -229,6 +227,9 @@ export function FichaDaPessoaDoContrato({
                 </View>
               </View>
             ) : null}
+            <Texto suave pequeno>
+              &quot;Salvar e enviar de novo&quot; cria uma nova senha inicial (a anterior deixa de valer), renova o convite por 30 dias e mostra os dados para mandar por WhatsApp ou e-mail.
+            </Texto>
             {falta ? (
               <Texto suave pequeno>
                 Falta: {falta}.

@@ -208,24 +208,24 @@ export async function adicionarFamiliar(contrato: string, familiar: FamiliarPara
 // ------------------------------------------------ editar uma pessoa do contrato (migração 20270224120000)
 
 /**
- * O que a clínica pode mudar (quem decide é o banco):
- *  - tudo: conta criada pela clínica, ainda sem o primeiro acesso;
- *  - contato: conta criada pela clínica, depois do primeiro acesso (celular e endereço);
+ * O que a clínica pode mudar (quem decide é o banco). O limite é o aceite:
+ *  - tudo: conta criada pela clínica, de quem ainda não aceitou o convite;
+ *  - aceito: a pessoa já aceitou; agora só ela muda, no app;
  *  - nada: a conta é da própria pessoa;
  *  - sem_conta: convite de quem ainda não tem conta.
  */
 export type FichaDaPessoa =
-  | { nivel: 'nada' | 'sem_conta' }
-  | { nivel: 'tudo' | 'contato'; nome: string; email: string; cpf: string | null; telefone: Telefone | null; endereco: Endereco | null };
+  | { nivel: 'aceito' | 'nada' | 'sem_conta' }
+  | { nivel: 'tudo'; nome: string; email: string; cpf: string | null; telefone: Telefone | null; endereco: Endereco | null };
 
 const alvoDe = (p: PessoaDoContrato) => (p.tipo === 'familia' ? { usuario: p.chave, convite: null } : { usuario: null, convite: p.chave });
 
 export async function verPessoaDoContrato(contrato: string, pessoa: PessoaDoContrato): Promise<FichaDaPessoa> {
   const alvo = alvoDe(pessoa);
   const o = await chamar<Record<string, unknown>>('clinica_ver_pessoa_do_contrato', { p_contrato: contrato, p_usuario: alvo.usuario, p_convite: alvo.convite });
-  if (o.nivel !== 'tudo' && o.nivel !== 'contato') return { nivel: o.nivel === 'sem_conta' ? 'sem_conta' : 'nada' };
+  if (o.nivel !== 'tudo') return { nivel: o.nivel === 'sem_conta' || o.nivel === 'aceito' ? o.nivel : 'nada' };
   return {
-    nivel: o.nivel,
+    nivel: 'tudo',
     nome: txt(o.nome),
     email: txt(o.email),
     cpf: txtOuNulo(o.cpf),
@@ -235,22 +235,14 @@ export async function verPessoaDoContrato(contrato: string, pessoa: PessoaDoCont
 }
 
 /**
- * Salva os dados. `cadastro` (nome, e-mail e, se for o caso, a nova senha
- * inicial) só vai no nível "tudo". Devolve o CPF (o usuário do login) quando
- * a senha mudou, para entregar os dados de acesso.
+ * Salva os dados. Com `senha`, cria uma nova senha inicial e devolve o CPF (o
+ * usuário do login), para entregar os dados de acesso.
  */
 export async function salvarPessoaDoContrato(
   contrato: string,
   pessoa: PessoaDoContrato,
-  dados: { telefone: Telefone; endereco: Endereco; cadastro: { nome: string; email: string; senha: string | null } | null }
+  dados: { nome: string; email: string; telefone: Telefone; endereco: Endereco; senha: string | null }
 ): Promise<{ cpf: string | null }> {
-  const r = await chamarContas({
-    acao: 'mudar_pessoa_contrato_clinica',
-    contrato,
-    ...alvoDe(pessoa),
-    telefone: dados.telefone,
-    endereco: dados.endereco,
-    ...(dados.cadastro ?? {}),
-  });
+  const r = await chamarContas({ acao: 'mudar_pessoa_contrato_clinica', contrato, ...alvoDe(pessoa), ...dados });
   return { cpf: txtOuNulo(r.cpf) };
 }

@@ -190,7 +190,7 @@ export type AcessoCriado = { nome: string; cpf: string; email: string; senha: st
 /**
  * Os dados de acesso ao app Cuidado em Dia dos familiares com conta nova.
  * A senha inicial só aparece aqui, uma vez: depois de fechar, não dá para ver
- * de novo. Antes do primeiro acesso, o administrativo cria outra em Contratos →
+ * de novo. Antes do aceite do convite, o administrativo cria outra em Contratos →
  * a pessoa.
  */
 export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: AcessoCriado[]; nomeDaClinica: string }) {
