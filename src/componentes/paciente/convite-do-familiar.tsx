@@ -20,7 +20,7 @@ import { aplicarMascara } from '@/componentes/ui/campo';
 import { Esqueleto } from '@/componentes/ui/estados';
 import { Icone } from '@/componentes/ui/icone';
 import { Texto } from '@/componentes/ui/texto';
-import { reenviarConviteDoFamiliarEditado } from '@/servidor/contas';
+import { fraseDoEnvio, reenviarConviteDoFamiliarEditado } from '@/servidor/contas';
 import { verConviteDoFamiliar, type ConviteDaFamilia, type ConviteDaFamiliaAberto } from '@/servidor/pacientes';
 import { useCores } from '@/tema/tema';
 import { esp, raio } from '@/tema/tokens';
@@ -144,11 +144,8 @@ export function EditorDoConvite({
             setOcupado(true);
             reenviarConviteDoFamiliarEditado(convite, cpf, nome.trim())
               .then(async (r) => {
-                avisar(
-                  r.temConta
-                    ? 'Convite reenviado. O anterior foi apagado; a pessoa aceita no app.'
-                    : 'Convite reenviado. O anterior foi apagado; a pessoa cria a conta no Cuidado em Dia com este CPF e aceita.'
-                );
+                const saiu = r.email === 'enviado' || r.email === 'sem_conta';
+                avisar(`Convite refeito, o anterior foi apagado. ${fraseDoEnvio(r.email)}`, saiu ? undefined : 'erro');
                 await aoReenviar();
               })
               .catch((e: unknown) => {

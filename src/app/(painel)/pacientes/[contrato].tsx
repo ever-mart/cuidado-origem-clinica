@@ -35,7 +35,7 @@ import { Icone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
-import { trocarFamiliarIndicado } from '@/servidor/contas';
+import { fraseDoEnvio, trocarFamiliarIndicado } from '@/servidor/contas';
 import { numeroDoContrato } from '@/servidor/contratos';
 import {
   cancelarContrato,
@@ -299,9 +299,9 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
                   botao="Enviar o convite"
                   aoCancelar={() => setTrocando(false)}
                   aoEnviar={async (cpf, nome) => {
-                    await trocarFamiliarIndicado(p.contrato, cpf, nome);
+                    const email = await trocarFamiliarIndicado(p.contrato, cpf, nome);
                     setTrocando(false);
-                    avisar('Convite enviado ao familiar indicado.');
+                    avisar(`Convite do familiar indicado feito. ${fraseDoEnvio(email)}`, email === 'enviado' || email === 'sem_conta' ? undefined : 'erro');
                     await aoMudar();
                   }}
                 />
@@ -387,8 +387,8 @@ function AbaFamilia({
               nomeDaClinica={nomeDaClinica}
               contrato={p.contrato}
               aoTerminar={() => setConvidando(false)}
-              aoAdicionar={(criada) => {
-                avisar(criada ? 'Conta criada e convite enviado. A pessoa também aparece no contrato.' : 'Convite enviado. A pessoa aceita no app e também aparece no contrato.');
+              aoAdicionar={(criada, email) => {
+                avisar(`${criada ? 'Conta criada e convite feito.' : 'Convite feito.'} ${fraseDoEnvio(email)} A pessoa também aparece no contrato.`, email === 'enviado' ? undefined : 'erro');
                 void aoMudar();
               }}
             />

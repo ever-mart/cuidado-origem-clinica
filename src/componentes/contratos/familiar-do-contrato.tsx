@@ -23,7 +23,7 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Icone } from '@/componentes/ui/icone';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import type { Telefone } from '@/regras/campos/mascaras';
-import { gerarSenhaInicial, nomeDaConta } from '@/servidor/contas';
+import { gerarSenhaInicial, nomeDaConta, type EnvioDoConvite } from '@/servidor/contas';
 import type { EnderecoDoFamiliar, FamiliarParaEnviar } from '@/servidor/contratos';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
@@ -185,7 +185,7 @@ export function FormularioDoFamiliar(props: {
 }
 
 /** Familiar cuja conta foi criada agora, para mostrar os dados de acesso uma vez. */
-export type AcessoCriado = { nome: string; cpf: string; email: string; senha: string };
+export type AcessoCriado = { nome: string; cpf: string; email: string; senha: string; envio: EnvioDoConvite };
 
 /**
  * Os dados de acesso ao app Cuidado em Dia dos familiares com conta nova.
@@ -211,7 +211,7 @@ export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: Aces
             <Texto>Usuário: {cpf}</Texto>
             <Texto>Senha inicial: {a.senha}</Texto>
             <Texto suave pequeno>
-              E-mail da conta: {a.email}
+              {a.envio === 'enviado' ? `Convite enviado para ${a.email}.` : `O e-mail para ${a.email} não saiu: mande os dados de acesso por outro canal.`}
             </Texto>
             <Botao
               titulo="Copiar os dados de acesso"
@@ -229,7 +229,8 @@ export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: Aces
         );
       })}
       <Texto suave pequeno>
-        Entregue a senha inicial a cada pessoa por um canal seguro. Ela só aparece agora: depois de fechar, não dá para ver de novo. No primeiro acesso, o app pede uma senha nova.
+        O e-mail do convite leva um link para a pessoa criar a própria senha (vale 7 dias). A senha inicial é a alternativa para quem não receber o e-mail: entregue por um canal seguro. Ela deixa de valer
+        quando a pessoa cria a senha dela e só aparece agora: depois de fechar, não dá para ver de novo.
       </Texto>
     </View>
   );

@@ -9,7 +9,8 @@
  *    (migração 20270209120000): cada pessoa já entra na clínica; quem ainda
  *    não tem conta ganha a conta e recebe por e-mail o link de primeiro acesso
  *    (7 dias). Na lista do resultado, cada pessoa nova tem o botão para mandar
- *    o mesmo link pelo WhatsApp. Quem já tem conta entra com a senha de sempre.
+ *    o mesmo link pelo WhatsApp. Quem já tem conta entra com a senha de sempre e
+ *    recebe um aviso por e-mail (migração 20270226120000).
  *
  * Só o administrativo vê o botão. O resultado baixado (CSV) não traz links.
  */
@@ -142,7 +143,7 @@ function LinhaDaLista({ l, nomeDaClinica }: { l: Linha; nomeDaClinica: string })
         </View>
       ) : l.resultado?.ok && !l.resultado.contaNova ? (
         <Texto suave pequeno>
-          Já tinha conta: entra no app com a senha de sempre.
+          Já tinha conta: entra no app com a senha de sempre. {l.resultado.avisoPorEmail ? 'Avisamos por e-mail.' : 'O e-mail de aviso não saiu.'}
         </Texto>
       ) : null}
     </View>
@@ -246,7 +247,7 @@ export function ImportarPlanilha({
   const visiveis = filtro === 'problema' ? linhas.filter((l) => (l.resultado ? !l.resultado.ok : !prontaParaImportar(l))) : linhas;
   const cadastradas = linhas.filter((l) => l.resultado?.ok).length;
   const contasNovas = linhas.filter((l) => l.resultado?.ok && l.resultado.contaNova).length;
-  const emailsEnviados = linhas.filter((l) => l.resultado?.ok && l.resultado.acesso?.emailEnviado).length;
+  const emailsEnviados = linhas.filter((l) => l.resultado?.ok && (l.resultado.acesso?.emailEnviado || l.resultado.avisoPorEmail)).length;
   const naoImportadas = linhas.length - cadastradas;
 
   const rodape =
@@ -296,7 +297,7 @@ export function ImportarPlanilha({
           />
           <Texto>2. Envie a planilha preenchida. O painel confere os CPFs e mostra a lista antes de importar.</Texto>
           <Texto suave pequeno>
-            Sem convite e sem senha: cada pessoa já entra na clínica. Quem ainda não tem conta recebe por e-mail um link para criar a senha (vale 7 dias); no fim, você também pode mandar o link pelo WhatsApp.
+            Sem convite e sem senha: cada pessoa já entra na clínica. Todos recebem um e-mail já na importação: quem ainda não tem conta, com um link para criar a senha (vale 7 dias); no fim, você também pode mandar o link pelo WhatsApp.
           </Texto>
         </>
       ) : null}
@@ -319,16 +320,18 @@ export function ImportarPlanilha({
             />
           )}
 
-          {passo === 'pronto' && contasNovas > 0 ? (
+          {passo === 'pronto' && cadastradas > 0 ? (
             <Cartao gap={esp[2]}>
-              <Texto peso="forte">Acesso ao app das contas novas</Texto>
+              <Texto peso="forte">E-mails enviados</Texto>
               <Texto>
-                {emailsEnviados === contasNovas
-                  ? `O link de primeiro acesso foi enviado por e-mail para ${contasNovas === 1 ? 'a pessoa nova' : `as ${contasNovas} pessoas novas`}.`
-                  : `${emailsEnviados} de ${contasNovas} e-mails com o link saíram. Para os outros, use o botão WhatsApp na lista.`}
+                {emailsEnviados === cadastradas
+                  ? cadastradas === 1
+                    ? 'A pessoa cadastrada já recebeu o e-mail.'
+                    : `As ${cadastradas} pessoas cadastradas já receberam o e-mail.`
+                  : `${emailsEnviados} de ${cadastradas} e-mails saíram. Veja na lista quem não recebeu: para as contas novas, use o botão WhatsApp.`}
               </Texto>
               <Texto suave pequeno>
-                Se um link vencer, reenvie pela tela Equipe (coluna Acesso ao app).
+                Conta nova recebe o link para criar a senha; quem já tinha conta recebe um aviso. Se um link vencer, reenvie pela tela Equipe (coluna Acesso ao app).
               </Texto>
             </Cartao>
           ) : null}

@@ -107,6 +107,9 @@ export function NovoContrato({
   const [ocupado, setOcupado] = useState(false);
   const [criado, setCriado] = useState<ContratoCriado | null>(null);
   const [acessos, setAcessos] = useState<AcessoCriado[]>([]);
+  // Quem já tinha conta e não recebeu o e-mail (o painel só sabe o primeiro nome, com asteriscos).
+  const [comContaSemEmail, setComContaSemEmail] = useState<string[]>([]);
+  const emailsQueFaltaram = criado ? criado.emails.filter((e) => e !== 'enviado').length : 0;
 
   function fechar() {
     // As senhas iniciais saem da memória da tela aqui.
@@ -122,6 +125,7 @@ export function NovoContrato({
     setErro(null);
     setCriado(null);
     setAcessos([]);
+    setComContaSemEmail([]);
     aoFechar();
   }
 
@@ -170,9 +174,11 @@ export function NovoContrato({
       const enviados = novo ? todos : [];
       setAcessos(
         enviados
-          .filter((f, i) => r.contas[i] === 'criada' && !temConta(f))
-          .map((f) => ({ nome: f.nome.trim(), cpf: f.cpf.replace(/\D/g, ''), email: f.email.trim().toLowerCase(), senha: f.senha }))
+          .map((f, i) => ({ f, i }))
+          .filter(({ f, i }) => r.contas[i] === 'criada' && !temConta(f))
+          .map(({ f, i }) => ({ nome: f.nome.trim(), cpf: f.cpf.replace(/\D/g, ''), email: f.email.trim().toLowerCase(), senha: f.senha, envio: r.emails[i] }))
       );
+      setComContaSemEmail(enviados.filter((f, i) => r.contas[i] !== 'criada' && r.emails[i] !== 'enviado').map((f) => f.conta?.nome ?? f.cpf));
       setCriado(r);
       setPasso('pronto');
       aoCriar(r);
@@ -319,13 +325,24 @@ export function NovoContrato({
       {passo === 'pronto' && criado ? (
         <>
           <Faixa
-            tom="sucesso"
+            tom={emailsQueFaltaram === 0 ? 'sucesso' : 'atencao'}
             texto={
               criado.tipo === 'pedido'
                 ? `Contrato ${numeroDoContrato(criado.numero)} criado como pedido ao titular. Ele aprova no app.`
-                : `Contrato ${numeroDoContrato(criado.numero)} criado. Os convites foram enviados: o contrato começa quando o familiar indicado aceitar no app.`
+                : `Contrato ${numeroDoContrato(criado.numero)} criado. ${
+                    emailsQueFaltaram === 0
+                      ? criado.emails.length === 1
+                        ? 'O convite foi enviado por e-mail'
+                        : `Os ${criado.emails.length} convites foram enviados por e-mail`
+                      : `O convite já aparece no app, mas ${emailsQueFaltaram} de ${criado.emails.length} e-mails não ${emailsQueFaltaram === 1 ? 'saiu' : 'saíram'}${criado.emails.includes('limite') ? ' (limite de envios atingido)' : ''}: veja abaixo quem avisar`
+                  }. O contrato começa quando o familiar indicado aceitar no app.`
             }
           />
+          {comContaSemEmail.length > 0 ? (
+            <Texto>
+              Já {comContaSemEmail.length === 1 ? 'tem' : 'têm'} conta e o e-mail não saiu, avise para abrir o app e aceitar o convite: {comContaSemEmail.join(', ')}.
+            </Texto>
+          ) : null}
           <AcessosDosFamiliares acessos={acessos} nomeDaClinica={nomeDaClinica} />
         </>
       ) : null}

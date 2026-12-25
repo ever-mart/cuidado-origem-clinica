@@ -187,7 +187,7 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
         aberta={novo}
         aoFechar={() => setNovo(false)}
         aoCriar={(r) => {
-          avisar(r.tipo === 'pedido' ? 'Pedido enviado ao titular. Ele aprova no app.' : 'Contrato criado. Os convites foram enviados.');
+          avisar(r.tipo === 'pedido' ? 'Pedido enviado ao titular. Ele aprova no app.' : r.emails.every((e) => e === 'enviado') ? 'Contrato criado e convites enviados por e-mail.' : 'Contrato criado, mas nem todos os e-mails saíram.');
           if (filtro === 'vigentes') void carregar();
         }}
       />

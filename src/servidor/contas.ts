@@ -194,18 +194,48 @@ export async function nomeDaConta(clinica: string, cpf: string): Promise<{ exist
   return { existe: o.existe === true, nome: typeof o.nome === 'string' ? o.nome : null };
 }
 
+/**
+ * O que aconteceu com o e-mail do convite (migração 20270226120000). O convite
+ * vale no app em qualquer caso.
+ *  - sem_conta: o CPF ainda não tem conta, e a clínica não tem o e-mail da pessoa;
+ *  - limite: a cota de envios acabou;
+ *  - sem_configuracao: faltam os segredos da Resend na função "contas";
+ *  - sem_resposta: a função "contas" publicada ainda não manda este e-mail.
+ */
+export type EnvioDoConvite = 'enviado' | 'sem_conta' | 'limite' | 'sem_configuracao' | 'falhou' | 'sem_resposta';
+const ENVIOS: EnvioDoConvite[] = ['enviado', 'sem_conta', 'limite', 'sem_configuracao', 'falhou'];
+export const lerEnvioDoConvite = (v: unknown): EnvioDoConvite => (ENVIOS.includes(v as EnvioDoConvite) ? (v as EnvioDoConvite) : 'sem_resposta');
+
+/** O que vai em todo pedido que convida um familiar: mandar o e-mail, com o link deste painel. */
+export const comEmailDoConvite = () => ({ enviar_email: true, painel: basePainel() });
+
+/** Uma frase sobre o e-mail do convite, para os avisos. */
+export function fraseDoEnvio(e: EnvioDoConvite): string {
+  switch (e) {
+    case 'enviado':
+      return 'O convite foi enviado por e-mail.';
+    case 'sem_conta':
+      return 'Este CPF ainda não tem conta, então não há e-mail para enviar: avise a pessoa para criar a conta no app com este CPF.';
+    case 'limite':
+      return 'O e-mail não saiu: o limite de envios foi atingido. Avise a pessoa ou reenvie amanhã.';
+    default:
+      return 'O e-mail não saiu: avise a pessoa por outro canal ou reenvie mais tarde.';
+  }
+}
+
 /** Trocar o familiar indicado (antes de o contrato começar): o convite anterior deixa de valer. */
-export async function trocarFamiliarIndicado(contrato: string, cpf: string, nome: string): Promise<void> {
-  await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome });
+export async function trocarFamiliarIndicado(contrato: string, cpf: string, nome: string): Promise<EnvioDoConvite> {
+  const r = await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome, ...comEmailDoConvite() });
+  return lerEnvioDoConvite(r.email);
 }
 
 /**
  * Reenviar um convite da família em aberto, com o CPF corrigido ou o mesmo: o
  * convite anterior é apagado e nasce um novo, com prazo de 30 dias.
  */
-export async function reenviarConviteDoFamiliarEditado(convite: string, cpf: string, nome: string): Promise<{ temConta: boolean }> {
-  const r = await chamarContas({ acao: 'reenviar_convite_familiar_clinica', convite, cpf, nome });
-  return { temConta: (r.resultado as { tem_conta?: boolean } | undefined)?.tem_conta === true };
+export async function reenviarConviteDoFamiliarEditado(convite: string, cpf: string, nome: string): Promise<{ email: EnvioDoConvite }> {
+  const r = await chamarContas({ acao: 'reenviar_convite_familiar_clinica', convite, cpf, nome, ...comEmailDoConvite() });
+  return { email: lerEnvioDoConvite(r.email) };
 }
 
 // ------------------------------------------------ cadastro de membros (migração 20261231120000)
@@ -302,18 +332,20 @@ function lerAcessoNoCadastro(v: unknown): AcessoNoCadastro | null {
  * clínica, sem convite (migração 20270209120000). Sem conta: cria a conta com
  * os dados, sem senha no painel; o servidor gera o link de primeiro acesso
  * (7 dias) e manda o e-mail. Com conta: só o cadastro na clínica (nome,
- * e-mail e senha ficam como a pessoa deixou). Quem cuida de quem é a escala.
+ * e-mail e senha ficam como a pessoa deixou), e o servidor avisa por e-mail
+ * (avisoPorEmail). Quem cuida de quem é a escala.
  */
 export async function cadastrarNaEquipe(
   clinica: string,
   pessoa: PessoaDaEquipeNova
-): Promise<{ contaNova: boolean; usuarioId: string | null; acesso: AcessoNoCadastro | null }> {
+): Promise<{ contaNova: boolean; usuarioId: string | null; acesso: AcessoNoCadastro | null; avisoPorEmail: boolean }> {
   const r = (await chamarContas({ acao: 'cadastrar_na_equipe_clinica', clinica, acesso: 'link', painel: basePainel(), ...corpoDaPessoa(pessoa) })) as Sucesso & {
     conta_nova?: boolean;
     usuario_id?: unknown;
     acesso?: unknown;
+    aviso_por_email?: boolean;
   };
-  return { contaNova: r.conta_nova === true, usuarioId: typeof r.usuario_id === 'string' ? r.usuario_id : null, acesso: lerAcessoNoCadastro(r.acesso) };
+  return { contaNova: r.conta_nova === true, usuarioId: typeof r.usuario_id === 'string' ? r.usuario_id : null, acesso: lerAcessoNoCadastro(r.acesso), avisoPorEmail: r.aviso_por_email === true };
 }
 
 /** Situação de um CPF da planilha na clínica. */
@@ -327,12 +359,13 @@ export async function conferirCpfsDaEquipe(clinica: string, cpfs: string[]): Pro
   return cpfs.map((_, i) => (SITUACOES.includes(lista[i] as SituacaoDoCpf) ? (lista[i] as SituacaoDoCpf) : 'invalido'));
 }
 
-export type ResultadoDaLinha = { ok: true; contaNova: boolean; usuarioId: string | null; acesso: AcessoNoCadastro | null } | { ok: false; motivo: string };
+export type ResultadoDaLinha = { ok: true; contaNova: boolean; usuarioId: string | null; acesso: AcessoNoCadastro | null; avisoPorEmail: boolean } | { ok: false; motivo: string };
 export const LOTE_DA_PLANILHA = 20;
 
 /**
  * Cadastra até 20 pessoas da planilha, sem senha (migração 20270209120000):
- * cada pessoa nova recebe o link de primeiro acesso por e-mail. Devolve o
+ * cada pessoa nova recebe o link de primeiro acesso por e-mail, e quem já
+ * tinha conta, um aviso de que entrou na equipe. Devolve o
  * resultado de cada uma, na ordem.
  */
 export async function importarLoteDaEquipe(clinica: string, pessoas: PessoaDaEquipeNova[]): Promise<ResultadoDaLinha[]> {
@@ -346,7 +379,7 @@ export async function importarLoteDaEquipe(clinica: string, pessoas: PessoaDaEqu
   const lista = Array.isArray(r.resultados) ? (r.resultados as Record<string, unknown>[]) : [];
   return pessoas.map((_, i) => {
     const x = lista[i];
-    if (x?.ok === true) return { ok: true, contaNova: x.conta_nova === true, usuarioId: typeof x.usuario_id === 'string' ? x.usuario_id : null, acesso: lerAcessoNoCadastro(x.acesso) };
+    if (x?.ok === true) return { ok: true, contaNova: x.conta_nova === true, usuarioId: typeof x.usuario_id === 'string' ? x.usuario_id : null, acesso: lerAcessoNoCadastro(x.acesso), avisoPorEmail: x.aviso_por_email === true };
     return { ok: false, motivo: x ? mensagem({ ok: false, erro: String(x.erro ?? 'mensagem'), motivo: typeof x.motivo === 'string' ? x.motivo : undefined }) : 'Sem resposta do servidor.' };
   });
 }
