@@ -24,6 +24,7 @@ import { Icone } from '@/componentes/ui/icone';
 import { LinkTelefone } from '@/componentes/ui/telefone';
 import { Texto } from '@/componentes/ui/texto';
 import type { MinhaClinica } from '@/servidor/clinica';
+import { fraseDoEnvio } from '@/servidor/contas';
 import {
   numeroDoContrato,
   pacienteDoContrato,
@@ -190,8 +191,8 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
                   nomeDaClinica={clinica.nome}
                   contrato={c.contrato}
                   aoTerminar={() => setAdicionando(false)}
-                  aoAdicionar={(criada) => {
-                    avisar(criada ? 'Conta criada e convite enviado.' : 'Convite enviado. A pessoa aceita no app.');
+                  aoAdicionar={(criada, email) => {
+                    avisar(`${criada ? 'Conta criada e convite feito.' : 'Convite feito.'} ${fraseDoEnvio(email)}`, email === 'enviado' ? undefined : 'erro');
                     void carregar();
                   }}
                 />

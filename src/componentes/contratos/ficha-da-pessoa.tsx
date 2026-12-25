@@ -6,7 +6,8 @@
  * 20270224120000 do Cuidado em Dia):
  *  - conta criada pela clínica, antes do aceite: nome, e-mail, celular, endereço
  *    e uma nova senha inicial. "Salvar e enviar de novo" cria outra senha, renova
- *    o convite por 30 dias e mostra os dados de acesso para mandar à pessoa;
+ *    o convite por 30 dias, manda por e-mail (link para criar a senha) e mostra
+ *    os dados de acesso para mandar também por WhatsApp;
  *  - depois do aceite, ou conta da própria pessoa: nada (ela muda no app);
  *  - convite em aberto de quem não tem conta, ou tem conta própria: corrigir o
  *    CPF ou o nome do convite e reenviar.
@@ -28,7 +29,7 @@ import { Esqueleto } from '@/componentes/ui/estados';
 import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto } from '@/componentes/ui/texto';
 import type { Endereco, Telefone } from '@/regras/campos/mascaras';
-import { gerarSenhaInicial, reenviarConviteDoFamiliarEditado } from '@/servidor/contas';
+import { fraseDoEnvio, gerarSenhaInicial, reenviarConviteDoFamiliarEditado } from '@/servidor/contas';
 import { salvarPessoaDoContrato, verPessoaDoContrato, type FichaDaPessoa, type PessoaDoContrato } from '@/servidor/contratos';
 import { esp } from '@/tema/tokens';
 
@@ -77,6 +78,9 @@ export function FichaDaPessoaDoContrato({
   const [ocupado, setOcupado] = useState(false);
   // Depois de salvar com uma senha nova: os dados de acesso, uma vez só.
   const [acesso, setAcesso] = useState<{ nome: string; email: string; cpf: string | null; senha: string; telefone: Telefone } | null>(null);
+
+  // O e-mail que recebeu o convite agora (null = não saiu ou não foi pedido).
+  const [enviadoPara, setEnviadoPara] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -127,9 +131,14 @@ export function FichaDaPessoaDoContrato({
       // Os dados e a senha já valem: se só a renovação do convite falhar, os dados de acesso continuam na tela.
       if (enviarDeNovo && pessoa.tipo === 'convite' && r.cpf) {
         await reenviarConviteDoFamiliarEditado(pessoa.chave, r.cpf, nome).then(
-          () => avisar(`Dados de ${nome} atualizados e convite renovado por 30 dias.`),
+          ({ email: envio }) => {
+            if (envio === 'enviado') setEnviadoPara(email);
+            avisar(`Dados de ${nome} atualizados e convite renovado por 30 dias. ${fraseDoEnvio(envio)}`, envio === 'enviado' ? undefined : 'erro');
+          },
           (e: unknown) => avisar(`Dados atualizados, mas o convite não foi renovado: ${e instanceof Error ? e.message : String(e)}`, 'erro')
         );
+      } else if (ficha?.nivel === 'tudo' && email !== ficha.email.toLowerCase()) {
+        avisar(`Dados de ${nome} atualizados. O link enviado ao e-mail anterior deixou de valer: use "Salvar e enviar de novo" para mandar o convite ao novo e-mail.`);
       } else avisar(`Dados de ${nome} atualizados.`);
       if (senha === null) aoFechar();
       await aoMudar();
@@ -180,6 +189,9 @@ export function FichaDaPessoaDoContrato({
         />
       ) : null}
 
+      {acesso && enviadoPara ? (
+        <Faixa tom="sucesso" texto={`Convite enviado para ${enviadoPara}, com um link para a pessoa criar a própria senha (vale 7 dias). Os dados abaixo são a alternativa, se ela não receber.`} />
+      ) : null}
       {acesso ? (
         <DadosDeAcesso nome={acesso.nome} email={acesso.email} cpf={acesso.cpf} senha={acesso.senha} nomeDaClinica={nomeDaClinica} telefone={acesso.telefone} />
       ) : null}
@@ -228,7 +240,7 @@ export function FichaDaPessoaDoContrato({
               </View>
             ) : null}
             <Texto suave pequeno>
-              &quot;Salvar e enviar de novo&quot; cria uma nova senha inicial (a anterior deixa de valer), renova o convite por 30 dias e mostra os dados para mandar por WhatsApp ou e-mail.
+              &quot;Salvar e enviar de novo&quot; cria uma nova senha inicial (a anterior deixa de valer), renova o convite por 30 dias e manda por e-mail, com um link para criar a senha. Os dados de acesso aparecem no fim, para mandar também por WhatsApp.
             </Texto>
             {falta ? (
               <Texto suave pequeno>

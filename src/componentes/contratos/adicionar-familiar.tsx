@@ -20,6 +20,7 @@ import {
 } from '@/componentes/contratos/familiar-do-contrato';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
+import type { EnvioDoConvite } from '@/servidor/contas';
 import { adicionarFamiliar } from '@/servidor/contratos';
 import { esp } from '@/tema/tokens';
 
@@ -35,8 +36,8 @@ export function AdicionarFamiliar({
   contrato: string;
   /** Fechar o formulário (cancelar ou depois de ver os dados de acesso). */
   aoTerminar: () => void;
-  /** O convite saiu: a tela recarrega as pessoas. */
-  aoAdicionar: (contaCriada: boolean) => void;
+  /** O convite foi feito: a tela avisa o que houve com o e-mail e recarrega as pessoas. */
+  aoAdicionar: (contaCriada: boolean, email: EnvioDoConvite) => void;
 }) {
   const [familiar, setFamiliar] = useState(familiarVazio);
   const [acesso, setAcesso] = useState<AcessoCriado | null>(null);
@@ -59,11 +60,11 @@ export function AdicionarFamiliar({
     setErro(null);
     setOcupado(true);
     adicionarFamiliar(contrato, paraEnviar(familiar))
-      .then((conta) => {
+      .then(({ conta, email }) => {
         const criada = conta === 'criada' && !temConta(familiar);
-        aoAdicionar(criada);
+        aoAdicionar(criada, email);
         if (criada) {
-          setAcesso({ nome: familiar.nome.trim(), cpf: familiar.cpf.replace(/\D/g, ''), email: familiar.email.trim().toLowerCase(), senha: familiar.senha });
+          setAcesso({ nome: familiar.nome.trim(), cpf: familiar.cpf.replace(/\D/g, ''), email: familiar.email.trim().toLowerCase(), senha: familiar.senha, envio: email });
         } else {
           aoTerminar();
         }
@@ -77,7 +78,7 @@ export function AdicionarFamiliar({
       <FormularioDoFamiliar
         clinica={clinica}
         titulo="Adicionar familiar (só acompanha)"
-        explicacao="Recebe o convite no app e entra nas pessoas do contrato."
+        explicacao="Recebe o convite por e-mail e no app e entra nas pessoas do contrato."
         valor={familiar}
         aoMudar={setFamiliar}
       />
