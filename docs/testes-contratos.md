@@ -22,3 +22,18 @@ ambiente de desenvolvimento. Entrar no painel como o responsável administrativo
    Pessoas do contrato.
 8. Página do paciente → aba **Contrato**: mostra o número do contrato (não mais o aviso prévio) e **Abrir o contrato**.
 9. **Pacientes** não tem mais o botão "Novo paciente". O atalho do Início agora é **Novo contrato**.
+
+## Editar as pessoas do contrato (24/12/2026)
+
+Antes: migração `20270224120000_clinicas_editar_pessoas_do_contrato.sql` aplicada e a função `contas` nova publicada.
+
+10. Contrato → **Pessoas do contrato** → clicar no nome de um familiar com conta criada pela clínica que ainda não aceitou o
+    convite. Corrigir o e-mail e **Salvar e enviar de novo**: aparecem os dados de acesso com uma senha nova, para mandar por
+    WhatsApp ou e-mail, e o convite passa a valer 30 dias. No app, a senha antiga não entra mais; a nova entra e o app pede
+    para escolher outra.
+11. **Só salvar** muda os dados sem mexer na senha nem no convite.
+12. A pessoa entra no app, mas não responde ao convite: a clínica ainda corrige os dados. Depois que ela aceita, a ficha
+    avisa que só ela muda.
+13. Clicar em quem já tinha conta própria: a ficha explica que só a pessoa muda os dados. Num convite sem conta, dá para
+    corrigir o CPF ou o nome e reenviar.
+14. Digitar um e-mail que já é de outra conta: aparece "Este e-mail já é usado por outra conta" e nada muda.

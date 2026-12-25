@@ -57,8 +57,8 @@ export function familiarVazio(): FamiliarNoFormulario {
 }
 
 const soDigitos = (v: string) => v.replace(/\D/g, '');
-const emailValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
-const senhaValida = (v: string) => v.length >= 8 && v.length <= 72 && /[A-Za-z]/.test(v) && /\d/.test(v);
+export const emailValido = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+export const senhaValida = (v: string) => v.length >= 8 && v.length <= 72 && /[A-Za-z]/.test(v) && /\d/.test(v);
 
 /** O CPF já foi conferido e tem conta. */
 export const temConta = (f: FamiliarNoFormulario) => f.conta?.cpf === soDigitos(f.cpf) && f.conta.existe;
@@ -190,7 +190,8 @@ export type AcessoCriado = { nome: string; cpf: string; email: string; senha: st
 /**
  * Os dados de acesso ao app Cuidado em Dia dos familiares com conta nova.
  * A senha inicial só aparece aqui, uma vez: depois de fechar, não dá para ver
- * de novo (o administrativo pode criar outro contrato, mas não rever a senha).
+ * de novo. Antes do aceite do convite, o administrativo cria outra em Contratos →
+ * a pessoa.
  */
 export function AcessosDosFamiliares({ acessos, nomeDaClinica }: { acessos: AcessoCriado[]; nomeDaClinica: string }) {
   const avisar = useAvisos();
