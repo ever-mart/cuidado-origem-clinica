@@ -6,8 +6,8 @@
  * Escalas: quem cuida de cada paciente em cada turno (pedido do
  * Everson em 20/12/2026; protótipo aprovado no mesmo dia).
  *
- * - Grade da semana: pacientes e turnos nas linhas, segunda a domingo nas
- *   colunas, uma vaga por cuidador que o turno pede.
+ * - Grade da semana: pacientes e turnos nas linhas, domingo a sábado nas
+ *   colunas (pedido do Everson em 25/12/2026), uma vaga por cuidador que o turno pede.
  * - Escala fixa (azul) se repete toda semana; troca (amarela) vale só para o
  *   dia. A escolha "Toda semana / Só neste dia" vale para tudo que se faz na
  *   tela. "Voltar à escala fixa" desfaz as trocas do dia.
@@ -39,7 +39,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
-import { baseDoTurno, chaveDaCelula, contarSemana, resumirSemana, diasDaSemana, formatarHoras, horarioCurto, horarioDoTurno, HORAS_NA_SEMANA, ocupadoEm, segundaDaSemana, type CelulaDaVaga, type ContasDaSemana } from '@/componentes/escalas/semana';
+import { baseDoTurno, chaveDaCelula, contarSemana, resumirSemana, diasDaSemana, formatarHoras, horarioCurto, horarioDoTurno, HORAS_NA_SEMANA, ocupadoEm, domingoDaSemana, type CelulaDaVaga, type ContasDaSemana } from '@/componentes/escalas/semana';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao, BotaoIcone } from '@/componentes/ui/botao';
@@ -112,8 +112,8 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
     };
   }, [org]);
 
-  const segunda = useMemo(() => segundaDaSemana(new Date(), semana), [semana]);
-  const dias = useMemo(() => diasDaSemana(segunda), [segunda]);
+  const domingo = useMemo(() => domingoDaSemana(new Date(), semana), [semana]);
+  const dias = useMemo(() => diasDaSemana(domingo), [domingo]);
 
   const busca = useRef(0);
   const carregar = useCallback(() => {
