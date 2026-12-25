@@ -47,7 +47,7 @@ import {
   type DadosDaClinica,
   type MinhaClinica,
 } from '@/servidor/clinica';
-import { listarPacientes, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
+import { contratosSemTurno, listarPacientes, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import { useSessao } from '@/sessao/sessao';
 import { useCores } from '@/tema/tema';
 import { esp, type Tom } from '@/tema/tokens';
@@ -67,8 +67,16 @@ const diasAte = (iso: string) => Math.ceil((new Date(`${iso.slice(0, 10)}T23:59:
 type ItemPendente = { tom: Tom; icone: NomeDoIcone; titulo: string; detalhe: string; acao?: { titulo: string; ir: () => void } };
 
 /** O que precisa de atenção, do mais grave para o menos grave. */
-function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[], pacientes: Paciente[]): ItemPendente[] {
+function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[], pacientes: Paciente[], semTurno: string[]): ItemPendente[] {
   const itens: ItemPendente[] = [];
+  for (const p of pacientes.filter((x) => semTurno.includes(x.contrato)))
+    itens.push({
+      tom: 'perigo',
+      icone: 'relogio',
+      titulo: `${nomeDoPaciente(p)}: paciente com cuidador e sem turnos`,
+      detalhe: 'Sem turno, o cuidador não consegue abrir o plantão nem registrar os cuidados. Cadastre os turnos no Plano de cuidados.',
+      acao: { titulo: 'Abrir', ir: () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato, aba: 'plano' } }) },
+    });
   const irPaciente = (p: Paciente) => () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato } });
   for (const p of pacientes) {
     if (p.estado === 'aguardando_familiar' && p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao))
@@ -124,6 +132,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const [dados, setDados] = useState<DadosDaClinica | null>(null);
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
+  const [semTurno, setSemTurno] = useState<string[]>([]);
   const [membrosAtivos, setMembrosAtivos] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -144,12 +153,13 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const buscarDoResponsavel = useCallback(() => {
     if (!responsavel) return;
     let vivo = true;
-    Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id)]).then(
-      ([d, e, ps]) => {
+    Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id), contratosSemTurno(clinica.id)]).then(
+      ([d, e, ps, st]) => {
         setPacientes(ps);
         setPacientesCarregados(true);
         if (!vivo) return;
         setDados(d);
+        setSemTurno(st);
         setConvites(e.convites);
         setMembrosAtivos(e.membros.filter((m) => !m.desligadoEm).length);
         setErro(null);
@@ -169,7 +179,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   });
 
   const primeiroNome = nome?.split(' ')[0];
-  const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
+  const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes, semTurno) : [];
   const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
   const plantoes = usePlantoesAgora(clinica.id, responsavel ? contratosAtivos : []);
