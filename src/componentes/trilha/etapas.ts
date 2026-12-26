@@ -10,9 +10,13 @@
  *  3. Aceite da família (familiar indicado ou titular, no app; se o convite
  *     venceu ou foi recusado, volta para o administrativo)
  *  4. Equipe do paciente (responsável técnico)
- *  5. Plano de cuidados e turnos (profissional da equipe do paciente; na gestão
- *     pela família, a família monta os cuidados e o profissional os turnos)
- *  6. Escala (responsável técnico; o profissional da equipe entra na fase 2)
+ *  5. Plano de cuidados e turnos (coordenador de cuidados: o profissional da
+ *     clínica na equipe do paciente; na gestão pela família, a família monta os
+ *     cuidados e o coordenador os turnos)
+ *  6. Escala (responsável técnico; o coordenador de cuidados entra na fase 2)
+ *
+ * "Coordenador de cuidados" é o nome escolhido pelo Everson em 26/12/2026 para
+ * o profissional da equipe do paciente (no banco continua "profissional").
  *
  * O paciente sai da preparação quando todas as vagas dos próximos 7 dias têm
  * cuidador (decisão de 26/12/2026). Os dias que já passaram não entram na conta
@@ -46,7 +50,7 @@ export const NOMES_DONO: Record<Dono, string> = {
   administrativo: 'Administrativo',
   familia: 'Família',
   tecnico: 'Responsável técnico',
-  profissional: 'Profissional da equipe',
+  profissional: 'Coordenador de cuidados',
 };
 
 export type PerfilNaTrilha = { tecnico: boolean; administrativo: boolean };
@@ -109,8 +113,8 @@ export function montarEtapas(
     detalhe: !comecou
       ? 'Abre quando o contrato começar.'
       : temProfissional
-        ? `${plural(n.profissionaisNaEquipe, 'profissional', 'profissionais')} e ${plural(n.cuidadoresNaEquipe, 'cuidador', 'cuidadores')} na equipe.`
-        : 'Ponha ao menos um profissional na equipe para montar o plano de cuidados.',
+        ? `${plural(n.profissionaisNaEquipe, 'coordenador de cuidados', 'coordenadores de cuidados')} e ${plural(n.cuidadoresNaEquipe, 'cuidador', 'cuidadores')} na equipe.`
+        : 'Ponha ao menos um coordenador de cuidados na equipe para montar o plano de cuidados.',
     estado: !comecou ? 'depois' : temProfissional ? 'feito' : 'agora',
     dono: 'tecnico',
     destino: { tipo: 'aba', aba: 'equipe' },
@@ -127,8 +131,8 @@ export function montarEtapas(
       : temTurno
         ? `${plural(n.turnosAtivos, 'turno ativo', 'turnos ativos')} no plano.`
         : p.gestao === 'familia'
-          ? 'A família monta os cuidados no app. O profissional da equipe cadastra os turnos.'
-          : 'O profissional da equipe monta os cuidados e cadastra os turnos. A escala precisa de ao menos um turno.',
+          ? 'A família monta os cuidados no app. O coordenador de cuidados cadastra os turnos.'
+          : 'O coordenador de cuidados monta os cuidados e cadastra os turnos. A escala precisa de ao menos um turno.',
     estado: !planoAbre ? 'depois' : temTurno ? 'feito' : 'agora',
     dono: 'profissional',
     destino: { tipo: 'aba', aba: 'plano' },

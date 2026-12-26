@@ -53,7 +53,6 @@ import {
   nomeDoPaciente,
   NOMES_CAMINHO,
   NOMES_GESTAO,
-  NOMES_SITUACAO_FAMILIAR,
   pedidoRecusado,
   reenviarConviteDoFamiliar,
   rotuloDoEstado,
