@@ -5,8 +5,9 @@
  * Em linguagem simples: para cada paciente com contrato vivo, diz em que etapa
  * ele está, quem faz cada uma e se ela é "com você" para quem está logado.
  *
- *  1. Cadastrar a equipe da clínica (administrativo)
- *  2. Criar o contrato (administrativo)
+ *  1. Criar o contrato (administrativo): o primeiro passo (pedido do Everson
+ *     em 26/12/2026). Paciente novo começa no assistente, pelo "Criar contrato"
+ *  2. Cadastrar a equipe da clínica (administrativo; pode ser antes ou depois)
  *  3. Aceite da família (familiar indicado ou titular, no app; se o convite
  *     venceu ou foi recusado, volta para o administrativo)
  *  4. Equipe do paciente (responsável técnico)
@@ -68,7 +69,10 @@ export function montarEtapas(
   const comecou = p.estado === 'ativo' || p.estado === 'em_aviso';
   const etapas: Omit<Etapa, 'comigo'>[] = [];
 
-  // 1. Equipe da clínica: pode ser feita antes ou depois do contrato.
+  // 1. Contrato: existe sempre que o paciente aparece aqui.
+  etapas.push({ chave: 'contrato', titulo: 'Criar o contrato', detalhe: `Criado em ${data(p.criadoEm)}.`, estado: 'feito', dono: 'administrativo', destino: null });
+
+  // 2. Equipe da clínica: pode ser feita antes ou depois do contrato.
   const temCuidador = cuidadoresCadastrados === null || cuidadoresCadastrados > 0;
   etapas.push({
     chave: 'equipe_clinica',
@@ -82,9 +86,6 @@ export function montarEtapas(
     dono: 'administrativo',
     destino: { tipo: 'menu_equipe' },
   });
-
-  // 2. Contrato: existe sempre que o paciente aparece aqui.
-  etapas.push({ chave: 'contrato', titulo: 'Criar o contrato', detalhe: `Criado em ${data(p.criadoEm)}.`, estado: 'feito', dono: 'administrativo', destino: null });
 
   // 3. Aceite da família.
   const problema = p.estado === 'aguardando_familiar' && !!p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao);

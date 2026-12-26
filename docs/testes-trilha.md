@@ -6,16 +6,23 @@ Precisa da migração `20270304120000_clinicas_trilha_do_paciente.sql` do Cuidad
 ## O que é
 
 - **Página do paciente:** acima das abas, o cartão "Preparação do paciente" com 6 etapas
-  (equipe da clínica, contrato, aceite da família, equipe do paciente, plano e turnos, escala),
+  (contrato, equipe da clínica, aceite da família, equipe do paciente, plano e turnos, escala),
   quem faz cada uma e o botão "Continuar" na etapa que é de quem está logado.
 - **Início (técnico e administrativo):** o cartão "Pacientes em preparação", primeiro o que é
   "Com você", depois o que está com outra pessoa.
 - O paciente sai da preparação quando todas as vagas dos próximos 7 dias têm cuidador.
   A trilha some sozinha.
 
+- **Ícone de lista na barra de cima:** abre o assistente. O primeiro passo é "1. Criar o contrato"
+  (paciente novo): para o administrativo, "Criar contrato" abre o Novo contrato no menu Contratos.
+  Abaixo, os pacientes em preparação.
+
 ## Roteiro
 
-1. Entre como **administrativo** numa clínica sem cuidadores. Crie um contrato.
+0. Como **administrativo**, abra o assistente pelo ícone da barra de cima e toque em "Criar contrato":
+   o Novo contrato abre direto. Com outro perfil, o passo aparece sem botão, dizendo que é do administrativo.
+
+1. Numa clínica sem cuidadores, crie o contrato.
    - Início: o paciente aparece com "Cadastrar a equipe da clínica", com você.
    - Página do paciente: "Continuar" abre o menu Equipe.
 2. Cadastre um cuidador. A etapa 1 fica feita; a atual vira "Aceite da família", com a Família
