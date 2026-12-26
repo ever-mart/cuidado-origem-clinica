@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View, type TextInputKeyPressEvent } from 'react-native';
 
+import { caixaDeDigitacao } from '@/componentes/ui/campo';
 import { Icone } from '@/componentes/ui/icone';
 import { useCores } from '@/tema/tema';
 import { esp, fonte, raio, tamanho } from '@/tema/tokens';
@@ -59,10 +60,7 @@ export function SelecaoDigitavel<T extends string>(props: {
           flexDirection: 'row',
           alignItems: 'center',
           gap: esp[2],
-          borderWidth: 1,
-          borderColor: aberto ? c.destaque : c.borda,
-          borderRadius: raio.m,
-          backgroundColor: c.superficie,
+          ...caixaDeDigitacao(c, { foco: aberto }),
           paddingHorizontal: esp[3],
         }}>
         <Icone nome="busca" cor={c.textoSuave} tamanho={16} />

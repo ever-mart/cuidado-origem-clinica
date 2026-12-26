@@ -177,6 +177,20 @@ export async function listarPacientes(org: string): Promise<Paciente[]> {
   return objetos(await chamar('clinica_pacientes', { p_org: org })).map(pacienteDe);
 }
 
+/**
+ * Contratos com cuidador na equipe e nenhum turno ativo: o cuidador não consegue
+ * abrir o plantão nem registrar (migração 20270302120000 do Cuidado em Dia).
+ * Banco sem a migração: lista vazia (o aviso só não aparece).
+ */
+export async function contratosSemTurno(org: string): Promise<string[]> {
+  try {
+    const r = await chamar<unknown>('clinica_pacientes_sem_turno', { p_org: org });
+    return Array.isArray(r) ? r.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function verPaciente(contrato: string): Promise<PacienteDetalhado> {
   const o = await chamar<Record<string, unknown>>('clinica_paciente', { p_contrato: contrato });
   return {

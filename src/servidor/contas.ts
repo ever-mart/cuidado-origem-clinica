@@ -11,7 +11,7 @@ import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 import { dadosDoAparelho } from '@/servidor/aparelho';
 import { servidor } from '@/servidor/cliente';
 
-type Falha = { ok: false; erro: string; restantes?: number; liberado_em?: string; motivo?: string; email?: string };
+type Falha = { ok: false; erro: string; restantes?: number; liberado_em?: string; motivo?: string; email?: string; senha_trocada?: boolean };
 type Sucesso = { ok: true; sessao?: { access_token: string; refresh_token: string }; resultado?: unknown; [outro: string]: unknown };
 
 /** O servidor pediu o código enviado por e-mail (navegador novo para a conta). */
@@ -33,6 +33,13 @@ export const MSG_SEM_ACESSO_PAINEL =
 export class ContaSemConvite extends Error {
   constructor() {
     super(MSG_SEM_ACESSO_PAINEL);
+  }
+}
+
+/** "Esqueci a senha": a senha já mudou, mas não deu para entrar em seguida (o motivo vai na mensagem). */
+export class SenhaTrocadaSemEntrar extends Error {
+  constructor(motivo = 'Entre com o CPF e a nova senha.') {
+    super(`Senha trocada! ${motivo}`);
   }
 }
 
@@ -58,6 +65,8 @@ function mensagem(f: Falha): string {
       return `Código incorreto ou vencido. ${r} ${plural(r, 'tentativa', 'tentativas')} antes do bloqueio de 1 hora.`;
     case 'bloqueado':
       return `Muitas tentativas erradas. Por segurança, este CPF está bloqueado até ${hora(f.liberado_em)}.`;
+    case 'codigo_vazio':
+      return 'Digite o código que chegou por e-mail.';
     case 'email_nao_enviado':
       return 'Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.';
     case 'limite_aparelhos':
@@ -108,7 +117,9 @@ export async function chamarContas(corpo: Record<string, unknown>, trocas: Parti
   if (!r || typeof r !== 'object') throw new Error('Erro no servidor. Tente de novo em instantes.');
   if (!r.ok) {
     if (r.erro === 'codigo_aparelho') throw new PrecisaCodigo(r.email ?? '');
-    throw new Error(trocas[r.erro] ?? mensagem(r));
+    const texto = trocas[r.erro] ?? mensagem(r);
+    if (r.senha_trocada) throw new SenhaTrocadaSemEntrar(texto);
+    throw new Error(texto);
   }
   return r;
 }
@@ -119,6 +130,22 @@ export async function entrar(cpf: string, senha: string, codigo = ''): Promise<v
   if (!r.sessao) throw new Error('Erro no servidor. Tente de novo em instantes.');
   const { error } = await servidor().auth.setSession(r.sessao);
   if (error) throw new Error('Erro no servidor. Tente de novo em instantes.');
+}
+
+/** "Esqueci a senha": pede o código por e-mail (a mesma ação do app). Não diz se o CPF tem conta. */
+export async function pedirCodigoDeSenha(cpf: string): Promise<void> {
+  await chamarContas({ acao: 'recuperar', cpf });
+}
+
+/**
+ * Código do e-mail + nova senha: troca a senha (vale também no app) e já entra.
+ * Se a senha mudou mas o painel não abriu, lança SenhaTrocadaSemEntrar.
+ */
+export async function redefinirSenha(cpf: string, codigo: string, senha: string): Promise<void> {
+  const r = await chamarContas({ acao: 'redefinir', cpf, codigo, senha, aparelho: dadosDoAparelho() });
+  if (!r.sessao) throw new SenhaTrocadaSemEntrar();
+  const { error } = await servidor().auth.setSession(r.sessao);
+  if (error) throw new SenhaTrocadaSemEntrar();
 }
 
 /**
@@ -140,7 +167,7 @@ export async function criarConta(dados: {
   try {
     r = await chamarContas(
       { acao: 'criar', ...dados, aparelho: dadosDoAparelho() },
-      { cpf_existe: 'Este CPF já tem conta no Cuidado em Dia. Volte e entre com o CPF e a senha (se esqueceu a senha, troque pelo app).' }
+      { cpf_existe: 'Este CPF já tem conta no Cuidado em Dia. Volte e entre com o CPF e a senha (se esqueceu a senha, use "Esqueci a senha").' }
     );
   } catch (e) {
     if (e instanceof Error && e.message === MSG_SEM_ACESSO_PAINEL) throw new ContaSemConvite();

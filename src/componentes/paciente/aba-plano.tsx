@@ -11,13 +11,16 @@
  * controle de estoque mostram quanto resta (a mesma conta do app).
  * Quem muda são os profissionais da equipe do paciente (Corresponsáveis),
  * aqui ou no app. O técnico e os cuidadores só veem.
+ * Entrar na equipe (25/12/2026): o responsável técnico que ainda não está na
+ * equipe do paciente entra por aqui, com um botão, sem passar pela aba Equipe.
+ * Quem confere se ele pode é o banco (clinica_adicionar_a_equipe).
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { EditorDeCuidado, EditorDeTurno, type Edicao } from '@/componentes/paciente/editor-plano';
-import { Faixa } from '@/componentes/ui/avisos';
+import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto } from '@/componentes/ui/estados';
@@ -33,8 +36,9 @@ import type { CategoriaCuidado } from '@/regras/cuidados/tipos';
 import { NOMES_DIAS, normalizarDias, type DiaSemana } from '@/regras/turnos/horario';
 import { t } from '@/textos';
 import { useAoVivo } from '@/servidor/ao-vivo';
-import { planoDoPaciente, type CuidadoDoPlano, type PlanoCompleto, type TurnoDoPlano } from '@/servidor/paciente-clinico';
+import { adicionarAEquipe, planoDoPaciente, type CuidadoDoPlano, type PlanoCompleto, type TurnoDoPlano } from '@/servidor/paciente-clinico';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
+import { useSessao } from '@/sessao/sessao';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -92,8 +96,11 @@ export function diasDoTurno(dias: DiaSemana[]): string {
   return n.map((d) => SIGLA[d]).join(', ');
 }
 
-export function AbaPlano({ p }: { p: PacienteDetalhado }) {
+export function AbaPlano({ p, tecnico, aoMudar }: { p: PacienteDetalhado; tecnico: boolean; aoMudar: () => Promise<void> }) {
   const c = useCores();
+  const avisar = useAvisos();
+  const usuarioId = useSessao().sessao?.user.id ?? null;
+  const [entrando, setEntrando] = useState(false);
   const [plano, setPlano] = useState<PlanoCompleto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
@@ -105,6 +112,7 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
   // Cuidador e muda só os turnos (escala dos cuidadores); o banco confere de novo.
   const gestaoFamilia = p.gestao === 'familia';
   const podeEditarTurnos = podeEditar || (gestaoFamilia && p.minhaEquipe && p.meuPapel === 'cuidador' && emAndamento);
+  const podeEntrar = tecnico && !!usuarioId && !p.minhaEquipe && emAndamento;
 
   const carregar = useCallback(async () => {
     try {
@@ -136,6 +144,21 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
   const aoSalvar = async () => {
     setEdicao(null);
     await carregar();
+  };
+
+  const entrarNaEquipe = async () => {
+    if (!usuarioId) return;
+    setEntrando(true);
+    try {
+      await adicionarAEquipe(p.contrato, [usuarioId]);
+      avisar(gestaoFamilia ? 'Você entrou na equipe deste paciente. Já pode ajustar os turnos.' : 'Você entrou na equipe deste paciente. Já pode mudar o plano de cuidados.');
+      // O papel novo vem com o paciente; o plano vem junto para a tela já abrir atualizada.
+      await Promise.all([aoMudar(), carregar()]);
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : String(e), 'erro');
+    } finally {
+      setEntrando(false);
+    }
   };
 
   function cartaoDa(categoria: CategoriaCuidado, icone: NomeDoIcone) {
@@ -234,6 +257,18 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
       <DuasColunas
         principal={
           <>
+            {podeEntrar ? (
+              <Cartao titulo={gestaoFamilia ? 'Quer ajustar os turnos?' : 'Quer mudar este plano?'}>
+                <Texto suave>
+                  {gestaoFamilia
+                    ? 'Você ainda não está na equipe deste paciente. Entre na equipe para ajustar os turnos; os cuidados continuam com a família.'
+                    : 'Você ainda não está na equipe deste paciente. Entre na equipe para cadastrar e mudar os cuidados e os turnos.'}
+                </Texto>
+                <View style={{ flexDirection: 'row' }}>
+                  <Botao titulo="Entrar na equipe deste paciente" icone="mais" ocupado={entrando} onPress={() => void entrarNaEquipe()} />
+                </View>
+              </Cartao>
+            ) : null}
             {podeEditar ? (
               <Cartao
                 titulo="Plano de cuidados"
@@ -266,7 +301,14 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
               titulo="Turnos"
               gap={esp[3]}
               acao={podeEditarTurnos ? <Botao titulo="Novo turno" icone="mais" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno' })} /> : null}>
-              {plano.turnos.length === 0 ? <Texto suave>Nenhum turno cadastrado.</Texto> : null}
+              {emAndamento && !plano.turnos.some((x) => x.ativo) ? (
+                <Faixa
+                  tom="atencao"
+                  texto={`${plano.turnos.length === 0 ? 'Nenhum turno cadastrado.' : 'Nenhum turno ligado.'} Sem turno, os cuidadores não conseguem abrir o plantão nem registrar os cuidados no app.`}
+                />
+              ) : plano.turnos.length === 0 ? (
+                <Texto suave>Nenhum turno cadastrado.</Texto>
+              ) : null}
               {plano.turnos.map((tr) => (
                 <View key={tr.registroId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
                   <Icone nome="relogio" cor={c.textoSuave} />
@@ -296,7 +338,7 @@ export function AbaPlano({ p }: { p: PacienteDetalhado }) {
                 </Texto>
               )}
               {gestaoFamilia && podeEditarTurnos ? <Faixa tom="info" texto="Você ajusta os turnos. Os cuidados ficam com a família." /> : null}
-              {!podeEditarTurnos ? (
+              {!podeEditarTurnos && !podeEntrar ? (
                 <Faixa
                   tom="info"
                   texto={

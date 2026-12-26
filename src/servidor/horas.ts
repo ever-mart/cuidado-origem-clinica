@@ -146,6 +146,10 @@ export const NOME_DA_SITUACAO: Record<SituacaoDoPlantao, string> = {
   aberto: 'Fim não informado (em aberto)',
 };
 
+/** A situação por extenso; a clínica pode ter informado o fim no lugar do cuidador (25/12/2026). */
+export const situacaoTexto = (p: PlantaoCalculado) =>
+  p.situacao === 'encerrado_responsavel' && p.saida ? 'Encerrado pela clínica' : NOME_DA_SITUACAO[p.situacao];
+
 /** CSV (separador ";", como o Excel em português abre) com um plantão por linha. */
 export function csvDosPlantoes(lista: PlantaoCalculado[]): string {
   const cab = ['Cuidador', 'Vínculo', 'Paciente', 'Dia', 'Turno', 'Previsto início', 'Previsto fim', 'Entrada', 'Saída', 'Situação',
@@ -162,7 +166,7 @@ export function csvDosPlantoes(lista: PlantaoCalculado[]): string {
       hora(p.previstoFim),
       `${new Date(p.entrada).toLocaleDateString('pt-BR')} ${hora(p.entrada)}`,
       p.saida ? `${new Date(p.saida).toLocaleDateString('pt-BR')} ${hora(p.saida)}` : '',
-      NOME_DA_SITUACAO[p.situacao],
+      situacaoTexto(p),
       horasDecimais(p.previstos),
       horasDecimais(p.total - p.extras),
       horasDecimais(p.extras),

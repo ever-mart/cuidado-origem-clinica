@@ -2,11 +2,27 @@
  * campo.tsx — campo de texto com rótulo, máscara (CPF, CNPJ, data, hora) e erro.
  */
 import { useState } from 'react';
-import { Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
 import { useCores } from '@/tema/tema';
-import { esp, fonte, raio, tamanho } from '@/tema/tokens';
+import { esp, fonte, raio, tamanho, type Cores } from '@/tema/tokens';
+
+/**
+ * O destaque da caixa onde se digita, igual em todo o painel (Campo, seleção
+ * digitável e caixa de escrever dos chats): fundo colorido e borda forte; com o
+ * cursor dentro, borda na cor de destaque e um halo em volta. Campo só de
+ * leitura fica cinza e com a borda clara, para não parecer que dá para digitar.
+ */
+export function caixaDeDigitacao(c: Cores, e: { foco?: boolean; erro?: boolean; soLeitura?: boolean }): ViewStyle {
+  return {
+    borderWidth: 1,
+    borderColor: e.erro ? c.perigo : e.foco ? c.destaque : e.soLeitura ? c.borda : c.campoBorda,
+    borderRadius: raio.m,
+    backgroundColor: e.soLeitura ? c.superficie2 : e.foco ? c.superficie : c.campoFundo,
+    boxShadow: e.foco ? `0 0 0 3px ${e.erro ? c.perigoSuave : c.destaqueSuave}` : undefined,
+  };
+}
 
 export type Mascara = 'cpf' | 'cnpj' | 'data' | 'numero' | 'hora';
 
@@ -78,10 +94,7 @@ export function Campo({
           flexDirection: 'row',
           alignItems: 'center',
           gap: esp[2],
-          borderWidth: 1,
-          borderColor: erro ? c.perigo : foco ? c.destaque : c.borda,
-          borderRadius: raio.m,
-          backgroundColor: resto.editable === false ? c.superficie2 : c.superficie,
+          ...caixaDeDigitacao(c, { foco, erro: !!erro, soLeitura: resto.editable === false }),
           paddingHorizontal: esp[3],
           minWidth: 0,
         }}>

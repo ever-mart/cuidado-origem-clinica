@@ -34,6 +34,7 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Texto, Titulo } from '@/componentes/ui/texto';
+import { useContratosAoVivo } from '@/servidor/ao-vivo';
 import type { MinhaClinica } from '@/servidor/clinica';
 import { fraseDoEnvio, trocarFamiliarIndicado } from '@/servidor/contas';
 import { numeroDoContrato } from '@/servidor/contratos';
@@ -442,6 +443,12 @@ function AbaFamilia({
   );
 }
 
+/** Atualiza a página quando o contrato ou um convite da família muda (o familiar aceitou no app, por exemplo). */
+function OuvirContratos({ aoMudar }: { aoMudar: () => void }) {
+  useContratosAoVivo(aoMudar);
+  return null;
+}
+
 function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const { contrato, aba: abaPedida } = useLocalSearchParams<{ contrato: string; aba?: string }>();
   const [p, setP] = useState<PacienteDetalhado | null>(null);
@@ -514,6 +521,13 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const abaAtual: Aba = escolhida && abas.some((x) => x.valor === escolhida) ? escolhida : abas[0].valor;
   return (
     <Pagina>
+      <OuvirContratos
+        aoMudar={() => {
+          // O contrato que começa ganha abas novas: a pessoa continua na aba em que está.
+          setAba(abaAtual);
+          void carregar();
+        }}
+      />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
         <Botao titulo="Pacientes" variante="discreto" pequeno onPress={() => router.navigate('/pacientes')} />
         <Texto suave>›</Texto>
@@ -546,9 +560,9 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       ) : abaAtual === 'relatorios' ? (
         <AbaRelatorios p={p} encerrado={encerrado} />
       ) : abaAtual === 'plano' ? (
-        <AbaPlano p={p} />
+        <AbaPlano p={p} tecnico={clinica.tecnico} aoMudar={carregar} />
       ) : abaAtual === 'equipe' ? (
-        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} />
+        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} aoMudar={carregar} />
       ) : abaAtual === 'escala' ? (
         <PainelDeEscalas org={clinica.id} contrato={p.contrato} />
       ) : abaAtual === 'chat' ? (

@@ -22,6 +22,7 @@ import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
+import { useContratosAoVivo } from '@/servidor/ao-vivo';
 import type { MinhaClinica } from '@/servidor/clinica';
 import { estoqueBaixoDeVarios } from '@/servidor/estoque-paciente';
 import {
@@ -125,6 +126,8 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
       void carregar();
     }, [carregar])
   );
+  // O familiar aceitou ou recusou o convite no app: atualiza sozinho.
+  useContratosAoVivo(() => void carregar());
 
   const todos = lista ?? [];
   const termo = busca.trim().toLowerCase();

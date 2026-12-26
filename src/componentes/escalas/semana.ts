@@ -1,5 +1,5 @@
 /**
- * semana.ts — as contas da tela Escalas para uma semana (segunda a domingo):
+ * semana.ts — as contas da tela Escalas para uma semana (domingo a sábado):
  * quem está em cada vaga de cada turno, horas de cada cuidador, conflitos de
  * horário (a mesma pessoa em dois turnos ao mesmo tempo), vagas sem ninguém
  * e trocas. Usa as regras de turno do app (regras/plantao/janela).
@@ -10,14 +10,14 @@ import { horaParaMinutos } from '@/regras/turnos/horario';
 import type { DadosDaEscala, Vaga } from '@/servidor/escalas';
 import type { TurnoDoPlano } from '@/servidor/paciente-clinico';
 
-/** A segunda-feira da semana de `data`, deslocada `semanas` para a frente ou para trás. */
-export function segundaDaSemana(data: Date, semanas: number): string {
+/** O domingo que começa a semana de `data`, deslocada `semanas` para a frente ou para trás. */
+export function domingoDaSemana(data: Date, semanas: number): string {
   const hoje = chaveDoDia(data);
-  const recuo = (data.getDay() + 6) % 7; // segunda = 0 ... domingo = 6
+  const recuo = data.getDay(); // domingo = 0 ... sábado = 6
   return somarDias(hoje, -recuo + semanas * 7);
 }
 
-export const diasDaSemana = (segunda: string) => Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
+export const diasDaSemana = (domingo: string) => Array.from({ length: 7 }, (_, i) => somarDias(domingo, i));
 
 const dois = (n: number) => String(n).padStart(2, '0');
 

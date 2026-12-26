@@ -5,7 +5,8 @@
  * - Mais de uma clínica: escolher qual usar.
  * - Clínica escolhida: números do dia (cada cartão abre o detalhe; convites e
  *   documentos só quando há algum), o que precisa de atenção (só quando há
- *   item), "De plantão agora" e "Plantões não iniciados". A validação da
+ *   item), "Plantões não encerrados" (25/12/2026, só quando há algum), "Plantões
+ *   não iniciados" e "De plantão agora". A validação da
  *   clínica foi para a tela Clínica (18/12/2026).
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
  *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
@@ -24,6 +25,7 @@ import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
 import { CartaoEficienciaDaClinica } from '@/componentes/eficiencia/cartao-da-clinica';
 import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
 import { CartaoDePlantaoAgora, CartaoPlantoesNaoIniciados, usePlantoesAgora } from '@/componentes/inicio/plantoes-agora';
+import { CartaoPlantoesNaoEncerrados, usePlantoesNaoEncerrados } from '@/componentes/inicio/plantoes-nao-encerrados';
 import { TOM_DA_SITUACAO } from '@/componentes/clinica/validacao';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -35,6 +37,7 @@ import type { NomeDoIcone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Pendencia } from '@/componentes/ui/pendencia';
 import { Texto, Titulo } from '@/componentes/ui/texto';
+import { useContratosAoVivo } from '@/servidor/ao-vivo';
 import {
   dadosDaClinica,
   dataCurta,
@@ -46,7 +49,7 @@ import {
   type DadosDaClinica,
   type MinhaClinica,
 } from '@/servidor/clinica';
-import { listarPacientes, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
+import { contratosSemTurno, listarPacientes, nomeDoPaciente, type Paciente } from '@/servidor/pacientes';
 import { useSessao } from '@/sessao/sessao';
 import { useCores } from '@/tema/tema';
 import { esp, type Tom } from '@/tema/tokens';
@@ -66,8 +69,16 @@ const diasAte = (iso: string) => Math.ceil((new Date(`${iso.slice(0, 10)}T23:59:
 type ItemPendente = { tom: Tom; icone: NomeDoIcone; titulo: string; detalhe: string; acao?: { titulo: string; ir: () => void } };
 
 /** O que precisa de atenção, do mais grave para o menos grave. */
-function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[], pacientes: Paciente[]): ItemPendente[] {
+function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, convites: ConviteDaClinica[], pacientes: Paciente[], semTurno: string[]): ItemPendente[] {
   const itens: ItemPendente[] = [];
+  for (const p of pacientes.filter((x) => semTurno.includes(x.contrato)))
+    itens.push({
+      tom: 'perigo',
+      icone: 'relogio',
+      titulo: `${nomeDoPaciente(p)}: paciente com cuidador e sem turnos`,
+      detalhe: 'Sem turno, o cuidador não consegue abrir o plantão nem registrar os cuidados. Cadastre os turnos no Plano de cuidados.',
+      acao: { titulo: 'Abrir', ir: () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato, aba: 'plano' } }) },
+    });
   const irPaciente = (p: Paciente) => () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato } });
   for (const p of pacientes) {
     if (p.estado === 'aguardando_familiar' && p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao))
@@ -123,51 +134,60 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const [dados, setDados] = useState<DadosDaClinica | null>(null);
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
+  const [semTurno, setSemTurno] = useState<string[]>([]);
   const [membrosAtivos, setMembrosAtivos] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   // O profissional (que não é técnico nem administrativo) só precisa da lista de pacientes.
-  useFocusEffect(
-    useCallback(() => {
-      if (responsavel || !profissional) return;
-      let vivo = true;
-      listarPacientes(clinica.id).then(
-        (ps) => vivo && (setPacientes(ps), setPacientesCarregados(true)),
-        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
-      );
-      return () => {
-        vivo = false;
-      };
-    }, [clinica.id, responsavel, profissional])
-  );
+  const buscarDoProfissional = useCallback(() => {
+    if (responsavel || !profissional) return;
+    let vivo = true;
+    listarPacientes(clinica.id).then(
+      (ps) => vivo && (setPacientes(ps), setPacientesCarregados(true)),
+      (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [clinica.id, responsavel, profissional]);
+  useFocusEffect(buscarDoProfissional);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!responsavel) return;
-      let vivo = true;
-      Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id)]).then(
-        ([d, e, ps]) => {
-          setPacientes(ps);
-          setPacientesCarregados(true);
-          if (!vivo) return;
-          setDados(d);
-          setConvites(e.convites);
-          setMembrosAtivos(e.membros.filter((m) => !m.desligadoEm).length);
-          setErro(null);
-        },
-        (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
-      );
-      return () => {
-        vivo = false;
-      };
-    }, [clinica.id, responsavel])
-  );
+  const buscarDoResponsavel = useCallback(() => {
+    if (!responsavel) return;
+    let vivo = true;
+    Promise.all([dadosDaClinica(clinica.id), equipeDaClinica(clinica.id), listarPacientes(clinica.id), contratosSemTurno(clinica.id)]).then(
+      ([d, e, ps, st]) => {
+        setPacientes(ps);
+        setPacientesCarregados(true);
+        if (!vivo) return;
+        setDados(d);
+        setSemTurno(st);
+        setConvites(e.convites);
+        setMembrosAtivos(e.membros.filter((m) => !m.desligadoEm).length);
+        setErro(null);
+      },
+      (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [clinica.id, responsavel]);
+  useFocusEffect(buscarDoResponsavel);
+
+  // Um contrato ou convite da família mudou (o familiar aceitou no app, por exemplo): atualiza sozinho.
+  useContratosAoVivo(() => {
+    buscarDoProfissional();
+    buscarDoResponsavel();
+  });
 
   const primeiroNome = nome?.split(' ')[0];
-  const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes) : [];
+  const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes, semTurno) : [];
   const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
   const plantoes = usePlantoesAgora(clinica.id, responsavel ? contratosAtivos : []);
+  // Turno terminou e o cuidador não encerrou (25/12/2026): o técnico ou o profissional encerra por ele.
+  const naoEncerrados = usePlantoesNaoEncerrados(clinica.id, responsavel || profissional, plantoes?.versao ?? 0);
+  const cartaoNaoEncerrados = <CartaoPlantoesNaoEncerrados lista={naoEncerrados.lista} agora={naoEncerrados.agora} aoEncerrar={naoEncerrados.recarregar} />;
 
   return (
     <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()} larga={responsavel}>
@@ -181,6 +201,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
         profissional ? (
           <>
             <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio />
+            {cartaoNaoEncerrados}
             {pacientesCarregados ? <PainelDoProfissional pacientes={pacientes} eu={eu} /> : <Esqueleto linhas={8} />}
           </>
         ) : (
@@ -244,8 +265,9 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               ))}
             </Cartao>
           ) : null}
+          {cartaoNaoEncerrados}
           {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
-          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
+          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} fora={naoEncerrados.lista.map((p) => p.chave)} /> : null}
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}
