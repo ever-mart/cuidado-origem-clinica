@@ -96,7 +96,7 @@ function Pessoa({ p, aoAbrir }: { p: PessoaDoContrato; aoAbrir: () => void }) {
           <LinkTelefone telefone={p.telefone} />
         </View>
       ) : null}
-      {p.indicado ? <Etiqueta texto="Indicado" tom="info" icone={null} /> : null}
+      {p.indicado ? <Etiqueta texto="Responsável" tom="info" icone={null} /> : null}
     </View>
   );
 }
@@ -156,7 +156,7 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
           <>
             <Cartao titulo="Contrato" acao={<Etiqueta texto={situacaoDoContrato(c)} tom={tomDoContrato(c)} />}>
               {c.estado === 'aguardando_familiar' ? (
-                <Texto>O contrato começa quando {c.responsavel?.nome ?? 'o familiar indicado'} aceitar o convite no app.</Texto>
+                <Texto>O contrato começa quando {c.responsavel?.nome ?? 'o familiar responsável'} aceitar o convite no app.</Texto>
               ) : c.estado === 'aguardando_titular' ? (
                 <Texto>Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.</Texto>
               ) : c.estado === 'em_aviso' ? (
@@ -218,7 +218,7 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
               <>
                 <Texto peso="forte">{c.responsavel.nome}</Texto>
                 <Texto suave pequeno>
-                  Familiar indicado · {NOMES_SITUACAO_FAMILIAR[c.responsavel.situacao].toLowerCase()}
+                  Familiar responsável · {NOMES_SITUACAO_FAMILIAR[c.responsavel.situacao].toLowerCase()}
                 </Texto>
                 {c.responsavel.telefone ? (
                   <LinkTelefone telefone={c.responsavel.telefone} />
@@ -229,7 +229,7 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
                 )}
               </>
             ) : (
-              <Texto suave>{c.estado === 'aguardando_titular' ? 'O titular vira o familiar indicado se aprovar o pedido.' : '—'}</Texto>
+              <Texto suave>{c.estado === 'aguardando_titular' ? 'O titular vira o familiar responsável se aprovar o pedido.' : '—'}</Texto>
             )}
           </Cartao>
         }

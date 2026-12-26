@@ -24,7 +24,7 @@ citados como "existentes" são os de lá.
   (`vinculos`), marcado com a clínica de onde veio. Assim o app, o chat, os eventos e quase todas as
   regras de acesso continuam funcionando sem mudança.
 - **Durante o contrato, a pessoa cuidada não tem titular individual.** A situação do plano vem do
-  contrato (Plano Clínica). Na rescisão, o familiar indicado vira o titular.
+  contrato (Plano Clínica). Na rescisão, o familiar responsável vira o titular.
 - **O painel é só online.** Nenhum dado de saúde fica guardado no navegador.
 
 ```mermaid
@@ -200,7 +200,7 @@ create unique index um_contrato_vivo
   on public.contratos (pessoa_cuidada_id) where estado in ('aguardando_familiar', 'ativo', 'em_aviso');
 ```
 
-- O contrato **só fica ativo quando o familiar indicado aceita** o convite (decisão da visão: o
+- O contrato **só fica ativo quando o familiar responsável aceita** o convite (decisão da visão: o
   familiar responsável na rescisão é definido e aceito na contratação).
 - `fim_em` + `organizacao_id` guardam o período de cada clínica, usado para a cópia só de leitura
   da clínica que saiu (seção 6).
@@ -231,7 +231,7 @@ alter table public.vinculos add column organizacao_id uuid references public.org
 | Plano de cuidados (cuidados, medicamentos, turnos) | — | — | ✓ | — | — | — |
 | Registrar cuidados, plantões, ocorrências | — | — | ✓ | ✓ | — | — |
 | Ver registros do paciente | ✓ (todos da clínica) | — | ✓ | ✓ | ✓ | — |
-| Pedir rescisão pela família / confirmar sucessão | — | — | — | — | familiar indicado | — |
+| Pedir rescisão pela família / confirmar sucessão | — | — | — | — | familiar responsável | — |
 
 - As colunas "Profissional" e "Cuidador" são o vínculo do paciente (`vinculos`), com as regras que já
   existem para Responsável/Corresponsável e Cuidador.
@@ -303,7 +303,7 @@ titular. O app mostra o aviso e o atalho para a página de assinaturas da Play (
 ```mermaid
 stateDiagram-v2
   [*] --> aguardando_familiar: administrativo cria o contrato
-  aguardando_familiar --> ativo: familiar indicado aceita o convite
+  aguardando_familiar --> ativo: familiar responsável aceita o convite
   aguardando_familiar --> encerrado: cancelado antes de começar
   ativo --> em_aviso: clínica ou família pede rescisão
   em_aviso --> encerrado: chega encerra_em (tarefa diária)
@@ -312,7 +312,7 @@ stateDiagram-v2
 
 ### 6.1 Início (`ativo`)
 
-Numa única transação, quando o familiar indicado aceita:
+Numa única transação, quando o familiar responsável aceita:
 
 1. `contratos.estado = 'ativo'`, `inicio_em = now()`.
 2. Se a pessoa tinha titular (família que já usava o app), ele perde o título e fica como familiar.
@@ -320,10 +320,10 @@ Numa única transação, quando o familiar indicado aceita:
 
 ### 6.2 Pedido de rescisão (`em_aviso`)
 
-- Função `pedir_rescisao(p_contrato)`: administrativo da clínica ou familiar indicado.
+- Função `pedir_rescisao(p_contrato)`: administrativo da clínica ou familiar responsável.
 - `encerra_em = now() + aviso_previo_dias`. Avisos (push pela função `notificar`, que já existe)
   para todos os familiares, com a contagem regressiva no app.
-- Função `confirmar_sucessao(p_contrato, p_caminho, p_nova_org)`: o familiar indicado confirma que
+- Função `confirmar_sucessao(p_contrato, p_caminho, p_nova_org)`: o familiar responsável confirma que
   assume e escolhe o caminho. Se não puder, outro familiar do grupo confirma e passa a ser o indicado.
 - Lembretes de 7 dias e 1 dia antes, se ninguém confirmou.
 
@@ -334,12 +334,12 @@ Rodando junto com as tarefas diárias que já existem (retenção, eliminação)
 
 1. Remove os vínculos com `organizacao_id` = clínica do contrato. A equipe da clínica perde o acesso.
 2. Conforme o caminho:
-   - **Nova clínica:** cria o contrato novo (`ativo`), já com o mesmo familiar indicado.
+   - **Nova clínica:** cria o contrato novo (`ativo`), já com o mesmo familiar responsável.
    - **Plano próprio:** o sucessor vira titular (`papel = 'responsavel'`, `titular = true`) e
      ganha 30 dias de cortesia do plano pago em `assinaturas` (`origem = 'cortesia'`), **só se ele
      não tiver assinatura ativa**.
    - **Gratuito:** o sucessor vira titular, sem cortesia.
-   - **Ninguém confirmou:** o familiar indicado vira titular no Gratuito e a pessoa fica
+   - **Ninguém confirmou:** o familiar responsável vira titular no Gratuito e a pessoa fica
      **congelada** (coluna nova `pessoas_cuidadas.congelada_em`): só leitura, sem novos registros,
      até ele abrir o app e confirmar. Isso reativa a pessoa.
 3. `contratos.estado = 'encerrado'`, `fim_em = now()`. Auditoria: `contrato_encerrado`.
@@ -512,7 +512,7 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
   não derruba o celular nem a web do app, pede o código do e-mail em navegador novo e não começa plantão; a
   versão mínima do app não vale para ele. Testes: `docs/testes-etapa-3.md`.
 - **Etapa 4** (07/12/2026), branches `ajuste/clinicas` (banco e app 1.6.0) e `ajuste/painel`: migração
-  `20261226120000_clinicas_pacientes_e_contratos.sql` (paciente novo sem titular com familiar indicado; pedido ao titular
+  `20261226120000_clinicas_pacientes_e_contratos.sql` (paciente novo sem titular com familiar responsável; pedido ao titular
   para quem já usa o app; Plano Clínica; decisão D9; o administrativo convida a família); painel com Pacientes, Novo
   paciente, Contrato e Família; app com o selo, o pedido de contrato e o convite da clínica. Testes: `docs/testes-etapa-4.md`.
 - **Etapa 5** (08/12/2026), branches `ajuste/clinicas-etapa-5` (banco) e `ajuste/etapa-5` (painel): migração
@@ -524,7 +524,7 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
   Testes: `docs/testes-etapa-5.md`.
 - **Etapa 6** (09/12/2026), branches `ajuste/clinicas-etapa-6` (banco e app 1.7.0) e `ajuste/etapa-6` (painel): migração
   `20270103120000_clinicas_rescisao.sql` (pedir e desistir da rescisão — só quem pediu desiste; escolha do caminho pelo
-  familiar indicado ou por quem assumir a indicação; tarefa diária com lembretes de 7 e 1 dia e o fim do contrato;
+  familiar responsável ou por quem assumir a indicação; tarefa diária com lembretes de 7 e 1 dia e o fim do contrato;
   plano próprio com 30 dias de cortesia; "outra clínica" = o indicado vira titular e a nova clínica manda o pedido pela
   etapa 4; sem escolha, pessoa congelada até o titular confirmar; leitura do período pela clínica que saiu, pelas funções
   do painel; D1 na retenção). App: faixa do aviso prévio, tela "Contrato com a clínica" e o push "contrato".
@@ -557,7 +557,7 @@ Andamento (05/12/2026), tudo na branch `ajuste/clinicas`, pronto para teste no d
 | D1 | Registros feitos durante um contrato ficam fora da retenção por plano, com regra própria de guarda (seção 6.5). | 05/12/2026 |
 | D3 | O técnico vê os registros de todos os pacientes da clínica; o administrativo vê só cadastro, equipe e contrato (seção 4). | 05/12/2026 |
 | D2 | Regras puras do app usadas pelo painel por submódulo git do Cuidado em Dia, fixado numa tag (só `src/regras/` e `src/tipos/`). Pacote privado no futuro. | 05/12/2026 |
-| D4 | Familiar indicado sem conta: convite por CPF; ele cria a conta no primeiro acesso e aceita. | 05/12/2026 |
+| D4 | Familiar responsável sem conta: convite por CPF; ele cria a conta no primeiro acesso e aceita. | 05/12/2026 |
 | D6 | Piloto sem gateway; o Console conta os pacientes ativos desde o início para faturar manualmente depois. | 05/12/2026 |
 | D7 | Painel em `nexxiva.com.br/aplicativos/web/clinica` no piloto; domínio próprio depois. | 05/12/2026 |
 | D5 | CPF da pessoa cuidada obrigatório em cadastros novos, com código pesquisável (`cpf_hmac`); pessoa que já existe só entra em contrato com aprovação do titular no app (seção 13). | 05/12/2026 |
@@ -661,11 +661,11 @@ especialistas** (fisioterapeuta, fonoaudiólogo, enfermeiro etc.). Migração
 | Ponto | Gestão pela clínica (`gestao = 'clinica'`) | Gestão pela família (`gestao = 'familia'`) |
 |---|---|---|
 | Quem escolhe | o administrativo, antes de o contrato começar (`clinica_definir_gestao`) | igual |
-| Família quando começa | todos os Responsáveis viram Familiares (D9) | ninguém muda; sem titular, o familiar indicado vira o titular |
+| Família quando começa | todos os Responsáveis viram Familiares (D9) | ninguém muda; sem titular, o familiar responsável vira o titular |
 | Profissional da clínica | Corresponsável (monta o plano) | Cuidador (registra) e ajusta os **turnos** (política própria em `eventos`) |
 | Plano de cuidados | a clínica | a família, pelo app |
 | Quem muda a equipe da clínica | só a clínica (técnico/administrativo) | igual: a família não tira nem troca o papel de quem veio da clínica |
-| Rescisão pela família | familiar indicado | familiar indicado ou titular |
+| Rescisão pela família | familiar responsável | familiar responsável ou titular |
 | Fim do contrato | sucessor, caminho, cortesia ou congelamento | só a equipe da clínica sai |
 | Plano | Plano Clínica | Plano Clínica por enquanto; plano mais barato a definir (D12) |
 
@@ -684,10 +684,10 @@ Pedido do Everson: um menu **Contratos** no Clínicas, só do administrativo, qu
 - `clinica_contratos(org, encerrados)`: a lista (vigentes = aguardando, ativo e em aviso prévio).
 - `clinica_contrato(contrato)`: um contrato com as **pessoas do contrato**: a família do paciente no app e os convites da
   família em aberto. São as mesmas pessoas da aba Família do paciente, então quem é adicionado lá aparece aqui.
-- `clinica_criar_contrato(...)`: paciente, gestão, familiar indicado, até 10 outros familiares e aviso prévio, tudo numa
+- `clinica_criar_contrato(...)`: paciente, gestão, familiar responsável, até 10 outros familiares e aviso prévio, tudo numa
   transação. Se a pessoa já usa o app, vira pedido ao titular, sem familiares.
 - `clinica_contrato_aceita_familiar(contrato)`: confere se o administrativo pode adicionar familiar ao contrato.
-- Telefone do responsável: só aparece o de quem já aceitou ser o familiar indicado ou o de quem teve a conta criada pela
+- Telefone do responsável: só aparece o de quem já aceitou ser o familiar responsável ou o de quem teve a conta criada pela
   própria clínica (auditoria `clinica_conta_criada`).
 - Todas conferem que quem chama é o administrativo da clínica.
 
@@ -702,7 +702,7 @@ Pedido do Everson: um menu **Contratos** no Clínicas, só do administrativo, qu
 
 - `/contratos` e `/contratos/[id]`; gaveta "Novo contrato" (`componentes/contratos/novo-contrato.tsx`).
 - A senha inicial aparece **uma vez**, na tela, com "Copiar os dados de acesso". Não vai por e-mail.
-- O familiar indicado continua precisando aceitar o convite no app: o contrato começa no aceite, como antes.
+- O familiar responsável continua precisando aceitar o convite no app: o contrato começa no aceite, como antes.
 - O aviso prévio é combinado no contrato e aparece na página do contrato; a aba Contrato do paciente mostra o número do
   contrato no lugar do aviso prévio, com o botão "Abrir o contrato".
 

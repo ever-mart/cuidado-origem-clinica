@@ -1,4 +1,4 @@
-# Etapa 4 — pacientes, familiar indicado, contrato e Plano Clínica — testes
+# Etapa 4 — pacientes, familiar responsável, contrato e Plano Clínica — testes
 
 Tudo no **desenvolvimento** (`gcgqozvtnazefrzmwpvo`). Contas de teste (senha `Teste@2026`):
 Ricardo `922.347.719-00` (técnico), Camila `365.792.048-00` (administrativa), Jorge `545.463.888-96` (família).
@@ -26,13 +26,13 @@ CPFs de pessoas cuidadas de teste (válidos, não são de ninguém): `123.123.12
 
 ### A. Pessoa nova (o contrato começa quando o familiar aceita)
 1. Painel (Camila) → **Pacientes** → **Novo paciente** → CPF `123.123.123-87` → **Continuar** → abre o cadastro.
-2. Nome "Dona Teste Clínica", nascimento `03/04/1946`, familiar indicado Jorge (`545.463.888-96`, "Jorge"),
+2. Nome "Dona Teste Clínica", nascimento `03/04/1946`, familiar responsável Jorge (`545.463.888-96`, "Jorge"),
    aviso prévio `30` → **Cadastrar e enviar o convite** → aviso "Paciente cadastrado…". Na lista: *Aguardando o familiar*,
    "Jorge **** · convite enviado". Aviso prévio `5` → mensagem "De 7 a 365 dias".
 3. Abrir o paciente → aba **Contrato**: "O contrato começa quando Jorge **** aceitar…"; **Reenviar o convite** →
-   "Convite renovado". Aba **Família**: ninguém ainda; convite em aberto "Familiar indicado".
-4. **Início**: "Dona Teste Clínica: aguardando o familiar indicado".
-5. **App (Jorge)**, tela Hoje: "Clínica Teste convidou você para ser o familiar indicado de Dona Teste Clínica", com a
+   "Convite renovado". Aba **Família**: ninguém ainda; convite em aberto "Familiar responsável".
+4. **Início**: "Dona Teste Clínica: aguardando o familiar responsável".
+5. **App (Jorge)**, tela Hoje: "Clínica Teste convidou você para ser o familiar responsável de Dona Teste Clínica", com a
    explicação → **Aceitar**. Ao abrir a pessoa: faixa **"Plano Clínica — Fornecido por Clínica Teste…"**. Jorge é
    Familiar (não edita cuidados).
 6. **Painel**: o paciente fica **Ativo**, com a etiqueta "Plano Clínica"; aba Família mostra Jorge como **Indicado**.
@@ -45,7 +45,7 @@ CPFs de pessoas cuidadas de teste (válidos, não são de ninguém): `123.123.12
 3. **App (Jorge)**, tela Hoje: cartão **Pedido de contrato** — "Clínica Teste quer começar um contrato…", o que muda
    (inclusive "quem é Responsável na família passa a só acompanhar") → **Aprovar**.
 4. Jorge deixa de ser Responsável de "Seu Teste Pedido": vira Familiar (não edita cuidados) e vê o selo Plano Clínica.
-5. **Painel**: o paciente mostra o nome "Seu Teste Pedido", **Ativo**, Jorge como familiar indicado.
+5. **Painel**: o paciente mostra o nome "Seu Teste Pedido", **Ativo**, Jorge como familiar responsável.
 
 ### C. Recusar, cancelar e outros casos
 1. Repetir B com outra pessoa e **Recusar** no app → o pedido some da lista da clínica; nada muda para a família.

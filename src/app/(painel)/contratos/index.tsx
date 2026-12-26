@@ -1,14 +1,14 @@
 /**
  * contratos/index.tsx — menu Contratos (só o administrativo). Mostra primeiro os
- * contratos vigentes: número, paciente, responsável (o familiar indicado),
+ * contratos vigentes: número, paciente, responsável (o familiar responsável),
  * telefone do responsável e situação. "Encerrados" mostra os que acabaram.
  *
  * É aqui que entra paciente novo: "Novo contrato" cadastra o paciente, o
- * familiar indicado e os outros familiares (com as contas e a senha inicial)
+ * familiar responsável e os outros familiares (com as contas e a senha inicial)
  * e o aviso prévio, de uma vez.
  */
 import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
@@ -77,6 +77,9 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
   const [busca, setBusca] = useState('');
   const [novo, setNovo] = useState(false);
   const peloCpf = useBuscaPorCpf(clinica.id, busca, true);
+  // O assistente de passo a passo abre o "Novo contrato" direto (?novo=1, 26/12/2026).
+  const { novo: abrirNovo } = useLocalSearchParams<{ novo?: string }>();
+  const pedidoDoAssistente = abrirNovo === '1' && clinica.administrativo && clinica.situacao === 'ativa' && clinica.cobranca !== 'somente_leitura';
 
   const carregar = useCallback(async () => {
     try {
@@ -187,8 +190,11 @@ function Contratos({ clinica }: { clinica: MinhaClinica }) {
       <NovoContrato
         clinica={clinica.id}
         nomeDaClinica={clinica.nome}
-        aberta={novo}
-        aoFechar={() => setNovo(false)}
+        aberta={novo || pedidoDoAssistente}
+        aoFechar={() => {
+          setNovo(false);
+          if (pedidoDoAssistente) router.setParams({ novo: undefined });
+        }}
         aoCriar={(r) => {
           avisar(r.tipo === 'pedido' ? 'Pedido enviado ao titular. Ele aprova no app.' : r.emails.every((e) => e === 'enviado') ? 'Contrato criado e convites enviados por e-mail.' : 'Contrato criado, mas nem todos os e-mails saíram.');
           if (filtro === 'vigentes') void carregar();

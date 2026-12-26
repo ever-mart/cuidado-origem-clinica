@@ -1,6 +1,7 @@
 /**
  * moldura.tsx — Moldura do painel: MenuLateral (recolhe no computador, vira
- * gaveta no celular) + BarraSuperior (nome da clínica, tema, pessoa) + a tela.
+ * gaveta no celular) + BarraSuperior (nome da clínica, tema, assistente de
+ * passo a passo, pessoa) + a tela.
  */
 import { router, usePathname, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -137,10 +138,13 @@ export function Moldura(props: {
   clinica?: ClinicaNoTopo | null;
   pessoa: { nome: string; detalhe: string };
   aoSair: () => void;
+  /** Abre o assistente de passo a passo (ícone da barra de cima). Sem clínica, o ícone não aparece. */
+  aoAbrirAssistente?: () => void;
   children: ReactNode;
 }) {
   const { cores: c, escuro, escolher } = useTema();
   const { width } = useWindowDimensions();
+  const noPerfil = usePathname().startsWith('/perfil');
   const celular = width < quebra.celular;
   const [recolhido, setRecolhido] = useState(false);
   const [gavetaAberta, setGavetaAberta] = useState(false);
@@ -173,8 +177,24 @@ export function Moldura(props: {
             ) : null}
           </View>
           <BotaoIcone icone={escuro ? 'sol' : 'lua'} rotulo={escuro ? 'Usar o tema claro' : 'Usar o tema escuro'} onPress={() => escolher(escuro ? 'claro' : 'escuro')} />
-          <BotaoIcone icone="configuracoes" rotulo="Configurações" onPress={() => router.navigate('/configuracoes')} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], marginLeft: esp[2] }}>
+          {/* Assistente de passo a passo no lugar de Configurações (26/12/2026; Configurações continua no menu). */}
+          {props.aoAbrirAssistente ? <BotaoIcone icone="assistente" rotulo="Abrir o assistente de passo a passo" onPress={props.aoAbrirAssistente} /> : null}
+          {/* Clicar no próprio nome abre o Perfil (26/12/2026). */}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`${props.pessoa.nome}, abrir o meu perfil`}
+            aria-current={noPerfil ? 'page' : undefined}
+            onPress={() => router.navigate('/perfil' as Href)}
+            style={(s: Estado) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: esp[2],
+              marginLeft: esp[1],
+              paddingVertical: esp[1],
+              paddingHorizontal: esp[2],
+              borderRadius: raio.m,
+              backgroundColor: noPerfil || s.hovered ? c.superficie2 : 'transparent',
+            })}>
             <Avatar nome={props.pessoa.nome} />
             {!celular ? (
               <View>
@@ -186,7 +206,7 @@ export function Moldura(props: {
                 </Texto>
               </View>
             ) : null}
-          </View>
+          </Pressable>
           <BotaoIcone icone="sair" rotulo="Sair" onPress={props.aoSair} />
         </View>
         <View style={{ flex: 1 }}>{props.children}</View>

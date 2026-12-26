@@ -250,7 +250,7 @@ export function nomeDoPaciente(p: Paciente): string {
 /** O pedido ao titular foi recusado (o contrato nem começou). */
 export const pedidoRecusado = (p: Paciente) => p.estado === 'encerrado' && p.motivoFim === 'recusado';
 
-/** O convite não foi aceito: pedido recusado pelo titular, ou familiar indicado que recusou / deixou vencer. */
+/** O convite não foi aceito: pedido recusado pelo titular, ou familiar responsável que recusou / deixou vencer. */
 export const conviteNaoAceito = (p: Paciente) =>
   pedidoRecusado(p) || (p.estado === 'aguardando_familiar' && !!p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao));
 

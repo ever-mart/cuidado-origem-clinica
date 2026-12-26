@@ -393,19 +393,19 @@ const telas = {
 /* ============ ETAPA 4: FAMÍLIA, CONTRATO, NOVO PACIENTE ============ */
 function abaFamilia(p) {
   const aguardando = p.estado === 'aguardando_familiar';
-  const familia = aguardando ? [] : [['Fernanda Souza', 'Familiar indicada · responsável na rescisão', 'info'], ['Carlos Souza', 'Familiar · filho', 'neutra']];
+  const familia = aguardando ? [] : [['Fernanda Souza', 'Familiar responsável · responsável na rescisão', 'info'], ['Carlos Souza', 'Familiar · filho', 'neutra']];
   return `
     <div class="duas-colunas">
       <section class="cartao"><header><h2>Familiares</h2><button class="botao secundario pequeno" data-acao="convidar-familiar">${icone('mais')}Convidar familiar</button></header>
         ${familia.length ? familia.map(([n, f, t]) => `<div class="linha-simples">${avatar({ id: 'f' + n.length, nome: n })}<div style="flex:1"><b>${n}</b><br/><span class="suave">${f}</span></div>${t === 'info' ? etiqueta(['info', 'Indicada']) : ''}</div>`).join('')
-          : `<p class="suave">Ninguém da família entrou ainda. O contrato começa quando o familiar indicado aceitar o convite.</p>`}
-        ${aguardando ? `<div class="pendencia"><span class="icone info">${icone('convite')}</span><div class="texto"><b>Convite para Fernanda ****</b><span class="suave">Familiar indicado · enviado hoje · vale até 06/01/2027</span></div><button class="botao discreto pequeno">Reenviar</button></div>` : ''}
+          : `<p class="suave">Ninguém da família entrou ainda. O contrato começa quando o familiar responsável aceitar o convite.</p>`}
+        ${aguardando ? `<div class="pendencia"><span class="icone info">${icone('convite')}</span><div class="texto"><b>Convite para Fernanda ****</b><span class="suave">Familiar responsável · enviado hoje · vale até 06/01/2027</span></div><button class="botao discreto pequeno">Reenviar</button></div>` : ''}
       </section>
       <section class="cartao"><header><h2>Como a família participa</h2></header>
         <ul class="lista-verificacao">
           <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>Acompanha tudo pelo app Cuidado em Dia</li>
           <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>Convites por CPF; quem não tem conta cria no primeiro acesso</li>
-          <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>O familiar indicado assume o paciente se o contrato acabar</li>
+          <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>O familiar responsável assume o paciente se o contrato acabar</li>
           <li><span style="color:var(--cor-texto-suave)">${icone('relogio')}</span>Na clínica, só o administrativo vê esta aba</li>
         </ul>
       </section>
@@ -414,13 +414,13 @@ function abaFamilia(p) {
 
 function abaContrato(p) {
   const estados = {
-    aguardando_familiar: ['info', 'Aguardando o familiar indicado', 'O contrato começa quando Fernanda **** aceitar o convite no app. Até lá, a família continua no plano dela.'],
+    aguardando_familiar: ['info', 'Aguardando o familiar responsável', 'O contrato começa quando Fernanda **** aceitar o convite no app. Até lá, a família continua no plano dela.'],
     aguardando_titular: ['info', 'Aguardando o titular', 'Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.'],
   };
   const [tom, titulo, texto] = estados[p.estado] ?? ['sucesso', 'Ativo', 'Desde 15/11/2026. A família está no Plano Clínica, fornecido pela Clínica Vida Plena.'];
   const passos = [
     ['Cadastro e contrato criados', 'Ana Ribeiro (administrativa) · 12/11/2026', true],
-    [p.estado === 'aguardando_titular' ? 'Titular aprova o pedido' : 'Familiar indicado aceita', p.estado ? 'aguardando' : 'Fernanda Souza · 15/11/2026', !p.estado],
+    [p.estado === 'aguardando_titular' ? 'Titular aprova o pedido' : 'Familiar responsável aceita', p.estado ? 'aguardando' : 'Fernanda Souza · 15/11/2026', !p.estado],
     ['Contrato ativo · Plano Clínica', p.estado ? '—' : '15/11/2026', !p.estado],
     ['Equipe do paciente montada pelo técnico', 'etapa 5', false],
   ];
@@ -428,7 +428,7 @@ function abaContrato(p) {
     <div class="duas-colunas">
       <div class="coluna">
         <section class="cartao"><header><h2>Contrato</h2>${etiqueta([tom, titulo])}</header><p style="margin:0 0 12px">${texto}</p>
-          <dl class="dados"><dt>Aviso prévio</dt><dt>Familiar indicado</dt><dd>30 dias</dd><dd>Fernanda ****</dd><dt>Início</dt><dt>Plano da família</dt><dd>${p.estado ? '—' : '15/11/2026'}</dd><dd>${p.estado ? 'o atual' : 'Plano Clínica'}</dd></dl>
+          <dl class="dados"><dt>Aviso prévio</dt><dt>Familiar responsável</dt><dd>30 dias</dd><dd>Fernanda ****</dd><dt>Início</dt><dt>Plano da família</dt><dd>${p.estado ? '—' : '15/11/2026'}</dd><dd>${p.estado ? 'o atual' : 'Plano Clínica'}</dd></dl>
         </section>
         <section class="cartao"><header><h2>Andamento</h2></header>
           ${passos.map(([t, s, ok], k) => `<div class="agenda-item" style="grid-template-columns:16px 1fr"><span class="marcador ${ok ? 'feito' : k === 1 && p.estado ? 'proximo' : ''}"></span><div><b>${t}</b><br/><span class="suave">${s}</span></div></div>`).join('')}
@@ -472,7 +472,7 @@ function passoNovo() {
       ${campo('Nome completo', 'Ex.: Raimundo Nonato')}
       ${campo('Data de nascimento', 'dd/mm/aaaa')}
       <p class="suave" style="font-size:12px;margin:0">Alergias, dependência, endereço e o resto do cadastro ficam para depois, na página do paciente.</p>
-      <h3>Familiar indicado</h3>
+      <h3>Familiar responsável</h3>
       <p class="suave" style="margin:0">Quem assume o paciente se o contrato acabar. O contrato só começa quando essa pessoa aceitar o convite no app.</p>
       ${campo('CPF do familiar', '000.000.000-00')}
       ${campo('Nome do familiar', 'usado se ainda não tiver conta')}
@@ -480,7 +480,7 @@ function passoNovo() {
       ${campo('Aviso prévio (dias)', 'mínimo 7', '30')}
     </div>
     <footer><button class="botao secundario" data-fechar>Cancelar</button><button class="botao primario" id="novoSalvar">${icone('convite')}Cadastrar e enviar o convite</button></footer>`;
-  document.getElementById('novoSalvar').onclick = () => { fecharGaveta(); avisar('Paciente cadastrado. O convite foi enviado ao familiar indicado.'); };
+  document.getElementById('novoSalvar').onclick = () => { fecharGaveta(); avisar('Paciente cadastrado. O convite foi enviado ao familiar responsável.'); };
 }
 
 function passoExistente() {
@@ -491,7 +491,7 @@ function passoExistente() {
       <p style="margin:0">Se o titular aprovar:</p>
       <ul class="lista-verificacao">
         <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o contrato começa e a família passa ao Plano Clínica;</li>
-        <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o titular vira o familiar indicado (pode indicar outra pessoa da família);</li>
+        <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o titular vira o familiar responsável (pode indicar outra pessoa da família);</li>
         <li><span style="color:var(--cor-sucesso)">${icone('ok')}</span>o histórico da pessoa continua com a família.</li>
       </ul>
       ${campo('Aviso prévio (dias)', 'mínimo 7', '30')}
@@ -508,11 +508,11 @@ function telasDoApp() {
   return `
     <div><h1>Telas do app Cuidado em Dia</h1><p class="suave" style="margin:4px 0 0">Esboço do que a família vê na etapa 4 (o app mantém o visual dele).</p></div>
     <div class="celulares">
-      ${celular('Convite', `<b class="app-titulo">Clínica Vida Plena</b><p>convidou você para ser o <b>familiar indicado</b> de <b>Raimundo Nonato</b>.</p>
+      ${celular('Convite', `<b class="app-titulo">Clínica Vida Plena</b><p>convidou você para ser o <b>familiar responsável</b> de <b>Raimundo Nonato</b>.</p>
         <div class="app-caixa"><b>O que isso quer dizer</b><p>Você acompanha tudo pelo app. Se o contrato com a clínica acabar, você assume o cuidado no app.</p><p>Enquanto o contrato durar, a família usa o <b>Plano Clínica</b>, sem custo no app.</p></div>
         <button class="app-botao">Aceitar</button><button class="app-botao secundario">Recusar</button>`)}
       ${celular('Pedido de contrato', `<b class="app-titulo">Clínica Vida Plena</b><p>quer começar um contrato de atendimento para <b>Benedita Alves</b>.</p>
-        <div class="app-caixa"><b>Se você aprovar</b><p>• A clínica passa a cuidar da agenda e da equipe.<br/>• Você continua vendo tudo e vira o familiar indicado.<br/>• Quem é Responsável na família passa a só acompanhar (Familiar): os cuidados ficam com a clínica.<br/>• Aviso prévio: 30 dias.</p></div>
+        <div class="app-caixa"><b>Se você aprovar</b><p>• A clínica passa a cuidar da agenda e da equipe.<br/>• Você continua vendo tudo e vira o familiar responsável.<br/>• Quem é Responsável na família passa a só acompanhar (Familiar): os cuidados ficam com a clínica.<br/>• Aviso prévio: 30 dias.</p></div>
         <div class="app-caixa atencao"><b>Você assina pela Google Play</b><p>A assinatura continua valendo para as outras pessoas. Se quiser cancelar, use a página de assinaturas da Play.</p></div>
         <button class="app-botao">Aprovar</button><button class="app-botao secundario">Recusar</button>`)}
       ${celular('Minha assinatura', `<div class="app-selo">${icone('predio')}<div><b>Plano Clínica</b><br/><span>fornecido por Clínica Vida Plena</span></div></div>
@@ -561,7 +561,7 @@ function abaResumo(p) {
           </div>
         </section>
         <section class="cartao"><header><h2>Equipe de hoje</h2></header>
-          ${[['Camila Rocha', 'Cuidadora · plantão 07:00–19:00'], [p.resp, 'Responsável da clínica'], ['Fernanda Souza', 'Familiar indicada']].map(([n, f], k) => `<div class="linha-simples"><span class="avatar" style="background:${CORES_AVATAR[k + 1]}">${iniciais(n)}</span><div><b>${n}</b><br/><span class="suave">${f}</span></div></div>`).join('')}
+          ${[['Camila Rocha', 'Cuidadora · plantão 07:00–19:00'], [p.resp, 'Responsável da clínica'], ['Fernanda Souza', 'Familiar responsável']].map(([n, f], k) => `<div class="linha-simples"><span class="avatar" style="background:${CORES_AVATAR[k + 1]}">${iniciais(n)}</span><div><b>${n}</b><br/><span class="suave">${f}</span></div></div>`).join('')}
         </section>
       </div>
     </div>`;
@@ -644,7 +644,7 @@ function abaEquipe(p) {
             <li><span style="color:var(--cor-texto-suave)">${icone('relogio')}</span>Tirar da equipe não apaga nada do que a pessoa registrou</li>
           </ul>
         </section>
-        <section class="cartao"><header><h2>Família</h2></header><p class="suave" style="margin:0">Fernanda Souza (familiar indicada) e Carlos Souza acompanham pelo app, sem mexer nos cuidados.</p></section>
+        <section class="cartao"><header><h2>Família</h2></header><p class="suave" style="margin:0">Fernanda Souza (familiar responsável) e Carlos Souza acompanham pelo app, sem mexer nos cuidados.</p></section>
       </div>
     </div>`;
 }

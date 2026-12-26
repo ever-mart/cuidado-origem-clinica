@@ -4,7 +4,7 @@
  * "Novo paciente" saiu da tela de Pacientes).
  *
  *  1. CPF da pessoa cuidada → o painel pergunta se ela já usa o Cuidado em Dia;
- *  2a. pessoa nova: dados do paciente, quem faz a gestão, o familiar indicado,
+ *  2a. pessoa nova: dados do paciente, quem faz a gestão, o familiar responsável,
  *      outros familiares (opcional) e o aviso prévio → cria tudo de uma vez.
  *      Familiares sem conta ganham a conta com a senha inicial;
  *  2b. pessoa que já usa o app: pedido ao titular (gestão e aviso prévio). A
@@ -55,7 +55,7 @@ const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
 const SE_APROVAR: Record<Gestao, string[]> = {
   clinica: [
     'o contrato começa e a família passa ao Plano Clínica;',
-    'o titular vira o familiar indicado;',
+    'o titular vira o familiar responsável;',
     'quem é Responsável na família passa a só acompanhar: os cuidados ficam com a clínica;',
     'o histórico da pessoa continua com a família.',
   ],
@@ -255,7 +255,7 @@ export function NovoContrato({
           <EscolhaDaGestao valor={gestao} aoEscolher={setGestao} />
           <FormularioDoFamiliar
             clinica={clinica}
-            titulo="Familiar indicado (responsável)"
+            titulo="Familiar responsável"
             explicacao={
               gestao === 'familia'
                 ? 'Vira o Responsável titular e faz a gestão dos cuidados no app. O contrato começa quando essa pessoa aceitar o convite no app.'
@@ -290,7 +290,7 @@ export function NovoContrato({
           />
           {!prontoNovo && faltas.some((f) => f !== null) ? (
             <Texto suave pequeno>
-              Falta: {todos.map((f, i) => (faltas[i] ? `${i === 0 ? 'familiar indicado' : `outro familiar ${i}`} (${faltas[i]})` : null)).filter(Boolean).join('; ')}.
+              Falta: {todos.map((f, i) => (faltas[i] ? `${i === 0 ? 'familiar responsável' : `outro familiar ${i}`} (${faltas[i]})` : null)).filter(Boolean).join('; ')}.
             </Texto>
           ) : null}
         </>
@@ -335,7 +335,7 @@ export function NovoContrato({
                         ? 'O convite foi enviado por e-mail'
                         : `Os ${criado.emails.length} convites foram enviados por e-mail`
                       : `O convite já aparece no app, mas ${emailsQueFaltaram} de ${criado.emails.length} e-mails não ${emailsQueFaltaram === 1 ? 'saiu' : 'saíram'}${criado.emails.includes('limite') ? ' (limite de envios atingido)' : ''}: veja abaixo quem avisar`
-                  }. O contrato começa quando o familiar indicado aceitar no app.`
+                  }. O contrato começa quando o familiar responsável aceitar no app.`
             }
           />
           {comContaSemEmail.length > 0 ? (
