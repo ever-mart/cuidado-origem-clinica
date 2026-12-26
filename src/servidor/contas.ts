@@ -87,6 +87,12 @@ function mensagem(f: Falha): string {
       return 'Digite o nome completo.';
     case 'senha_curta':
       return 'A senha precisa ter pelo menos 6 letras ou números.';
+    case 'senha_atual':
+      return 'A senha atual não confere.';
+    case 'senha_igual':
+      return 'A nova senha é igual à atual. Escolha outra.';
+    case 'email_igual':
+      return 'Este já é o e-mail da sua conta.';
     case 'sem_senha_inicial':
       return 'Sua senha já foi trocada. Entre de novo com a senha nova.';
     case 'dados':
@@ -414,6 +420,28 @@ export async function importarLoteDaEquipe(clinica: string, pessoas: PessoaDaEqu
 /** Nova senha inicial para um membro com o acesso bloqueado ou sem o 1º acesso (administrativo). */
 export async function novaSenhaInicialDoMembro(clinica: string, usuario: string, senha: string): Promise<void> {
   await chamarContas({ acao: 'senha_inicial_membro_clinica', clinica, usuario, senha });
+}
+
+/**
+ * Perfil: troca o e-mail da conta, confirmando a senha (a mesma ação do app).
+ * O login continua pelo CPF; o e-mail novo passa a receber os códigos.
+ */
+export async function trocarEmail(email: string, senhaAtual: string): Promise<string> {
+  const r = await chamarContas({ acao: 'trocar_email', email, senha: senhaAtual });
+  // O login guardado ainda tem o e-mail antigo: renova.
+  await servidor().auth.refreshSession().catch(() => undefined);
+  return typeof r.email === 'string' ? r.email : email.trim().toLowerCase();
+}
+
+/**
+ * Perfil: troca a senha, confirmando a atual (vale também no app). Se a senha
+ * mudou mas o painel não continuou aberto, lança SenhaTrocadaSemEntrar.
+ */
+export async function trocarSenha(senhaAtual: string, senha: string): Promise<void> {
+  const r = await chamarContas({ acao: 'trocar_senha', senha_atual: senhaAtual, senha, aparelho: dadosDoAparelho() });
+  if (!r.sessao) throw new SenhaTrocadaSemEntrar();
+  const { error } = await servidor().auth.setSession(r.sessao);
+  if (error) throw new SenhaTrocadaSemEntrar();
 }
 
 /** 1º acesso com a senha inicial: a pessoa escolhe a dela (mesma ação do app). */

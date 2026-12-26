@@ -141,6 +141,7 @@ export function Moldura(props: {
 }) {
   const { cores: c, escuro, escolher } = useTema();
   const { width } = useWindowDimensions();
+  const noPerfil = usePathname().startsWith('/perfil');
   const celular = width < quebra.celular;
   const [recolhido, setRecolhido] = useState(false);
   const [gavetaAberta, setGavetaAberta] = useState(false);
@@ -174,7 +175,22 @@ export function Moldura(props: {
           </View>
           <BotaoIcone icone={escuro ? 'sol' : 'lua'} rotulo={escuro ? 'Usar o tema claro' : 'Usar o tema escuro'} onPress={() => escolher(escuro ? 'claro' : 'escuro')} />
           <BotaoIcone icone="configuracoes" rotulo="Configurações" onPress={() => router.navigate('/configuracoes')} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2], marginLeft: esp[2] }}>
+          {/* Clicar no próprio nome abre o Perfil (26/12/2026). */}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`${props.pessoa.nome}, abrir o meu perfil`}
+            aria-current={noPerfil ? 'page' : undefined}
+            onPress={() => router.navigate('/perfil' as Href)}
+            style={(s: Estado) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: esp[2],
+              marginLeft: esp[1],
+              paddingVertical: esp[1],
+              paddingHorizontal: esp[2],
+              borderRadius: raio.m,
+              backgroundColor: noPerfil || s.hovered ? c.superficie2 : 'transparent',
+            })}>
             <Avatar nome={props.pessoa.nome} />
             {!celular ? (
               <View>
@@ -186,7 +202,7 @@ export function Moldura(props: {
                 </Texto>
               </View>
             ) : null}
-          </View>
+          </Pressable>
           <BotaoIcone icone="sair" rotulo="Sair" onPress={props.aoSair} />
         </View>
         <View style={{ flex: 1 }}>{props.children}</View>
