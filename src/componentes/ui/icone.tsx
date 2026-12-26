@@ -18,6 +18,7 @@ import {
   FileText,
   HeartPulse,
   Inbox,
+  ListChecks,
   LogOut,
   Mail,
   Menu,
@@ -81,6 +82,7 @@ const ICONES = {
   estrela: Star,
   lixeira: Trash2,
   dinheiro: Wallet,
+  assistente: ListChecks,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;

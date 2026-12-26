@@ -1,6 +1,7 @@
 /**
  * moldura.tsx — Moldura do painel: MenuLateral (recolhe no computador, vira
- * gaveta no celular) + BarraSuperior (nome da clínica, tema, pessoa) + a tela.
+ * gaveta no celular) + BarraSuperior (nome da clínica, tema, assistente de
+ * passo a passo, pessoa) + a tela.
  */
 import { router, usePathname, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -137,6 +138,8 @@ export function Moldura(props: {
   clinica?: ClinicaNoTopo | null;
   pessoa: { nome: string; detalhe: string };
   aoSair: () => void;
+  /** Abre o assistente de passo a passo (ícone da barra de cima). Sem clínica, o ícone não aparece. */
+  aoAbrirAssistente?: () => void;
   children: ReactNode;
 }) {
   const { cores: c, escuro, escolher } = useTema();
@@ -174,7 +177,8 @@ export function Moldura(props: {
             ) : null}
           </View>
           <BotaoIcone icone={escuro ? 'sol' : 'lua'} rotulo={escuro ? 'Usar o tema claro' : 'Usar o tema escuro'} onPress={() => escolher(escuro ? 'claro' : 'escuro')} />
-          <BotaoIcone icone="configuracoes" rotulo="Configurações" onPress={() => router.navigate('/configuracoes')} />
+          {/* Assistente de passo a passo no lugar de Configurações (26/12/2026; Configurações continua no menu). */}
+          {props.aoAbrirAssistente ? <BotaoIcone icone="assistente" rotulo="Abrir o assistente de passo a passo" onPress={props.aoAbrirAssistente} /> : null}
           {/* Clicar no próprio nome abre o Perfil (26/12/2026). */}
           <Pressable
             accessibilityRole="link"
