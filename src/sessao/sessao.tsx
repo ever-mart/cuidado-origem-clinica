@@ -31,6 +31,8 @@ type Estado = {
   aviso: string | null;
   erro: string | null;
   escolherClinica: (id: string | null) => void;
+  /** O nome mudou no Perfil: atualiza o topo da tela na hora. */
+  mudarNome: (nome: string) => void;
   recarregarClinicas: () => Promise<void>;
   sair: (aviso?: string) => Promise<void>;
 };
@@ -159,6 +161,13 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
     };
   }, [usuarioId, sair]);
 
+  const mudarNome = useCallback(
+    (novo: string) => {
+      if (usuarioId) setPerfil({ dono: usuarioId, nome: novo });
+    },
+    [usuarioId]
+  );
+
   const escolherClinica = useCallback((id: string | null) => {
     gravarEscolha(id);
     setEscolhida(id);
@@ -171,8 +180,8 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   }, [clinicas, escolhida]);
 
   const valor = useMemo<Estado>(
-    () => ({ sessao, nome, clinicas, clinica, aviso, erro, escolherClinica, recarregarClinicas, sair }),
-    [sessao, nome, clinicas, clinica, aviso, erro, escolherClinica, recarregarClinicas, sair]
+    () => ({ sessao, nome, clinicas, clinica, aviso, erro, escolherClinica, mudarNome, recarregarClinicas, sair }),
+    [sessao, nome, clinicas, clinica, aviso, erro, escolherClinica, mudarNome, recarregarClinicas, sair]
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
