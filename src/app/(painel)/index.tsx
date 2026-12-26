@@ -14,6 +14,10 @@
  *   ao lado de Pacientes ativos e Membros da equipe (o número "De plantão
  *   agora" saiu do topo em 19/12/2026); embaixo, na largura toda,
  *   "Plantões não iniciados" e depois "De plantão agora", as duas em lista. Tudo quebra de linha em vez de rolar para o lado.
+ * - Pacientes em preparação (assistente, fase 1, 26/12/2026): técnico e
+ *   administrativo veem onde cada paciente parou, do contrato à escala, e o que
+ *   é com cada um (componentes/trilha). O aceite da família saiu de "Precisa de
+ *   atenção" e ficou neste cartão.
  * - Profissional Responsável: os indicadores de todos os pacientes dele
  *   (componentes/inicio/painel-do-profissional.tsx, aprovado em 09/12/2026).
  */
@@ -27,6 +31,8 @@ import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissiona
 import { CartaoDePlantaoAgora, CartaoPlantoesNaoIniciados, usePlantoesAgora } from '@/componentes/inicio/plantoes-agora';
 import { CartaoPlantoesNaoEncerrados, usePlantoesNaoEncerrados } from '@/componentes/inicio/plantoes-nao-encerrados';
 import { TOM_DA_SITUACAO } from '@/componentes/clinica/validacao';
+import { CartaoPacientesEmPreparacao } from '@/componentes/trilha/pacientes-em-preparacao';
+import { useTrilha } from '@/componentes/trilha/use-trilha';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -81,16 +87,11 @@ function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, c
     });
   const irPaciente = (p: Paciente) => () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato } });
   for (const p of pacientes) {
-    if (p.estado === 'aguardando_familiar' && p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao))
-      itens.push({ tom: 'atencao', icone: 'paciente', titulo: `${nomeDoPaciente(p)}: o familiar indicado não aceitou`, detalhe: `${p.familiar.nome} · ${p.familiar.situacao === 'recusado' ? 'recusou o convite' : 'o convite venceu'}. Convide de novo ou indique outra pessoa.`, acao: clinica.administrativo ? { titulo: 'Abrir', ir: irPaciente(p) } : undefined });
-    else if (p.estado === 'aguardando_familiar')
-      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: aguardando o familiar indicado`, detalhe: `O contrato começa quando ${p.familiar?.nome ?? 'o familiar'} aceitar o convite no app.`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
-    else if (p.estado === 'em_aviso' && p.rescisao?.lado === 'familia')
+    // Aceite da família (aguardando o familiar ou o titular) agora fica no cartão "Pacientes em preparação" (26/12/2026).
+    if (p.estado === 'em_aviso' && p.rescisao?.lado === 'familia')
       itens.push({ tom: 'atencao', icone: 'alerta', titulo: `${nomeDoPaciente(p)}: a família pediu a rescisão`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias). A equipe continua cuidando até lá.`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
     else if (p.estado === 'em_aviso')
       itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: em aviso prévio`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias).${p.rescisao?.caminho ? '' : ' O familiar indicado ainda não escolheu como continuar.'}`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
-    else if (p.estado === 'aguardando_titular')
-      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: aguardando o titular`, detalhe: 'O pedido de contrato está no app do titular da família.', acao: { titulo: 'Abrir', ir: irPaciente(p) } });
   }
   const irClinica = { titulo: 'Abrir', ir: () => router.navigate('/clinica') };
   if (dados) {
@@ -180,6 +181,8 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
     buscarDoResponsavel();
   });
 
+  // Assistente (fase 1, 26/12/2026): onde cada paciente parou, do contrato à escala.
+  const trilhas = useTrilha(clinica, pacientes);
   const primeiroNome = nome?.split(' ')[0];
   const pendencias = responsavel ? montarPendencias(clinica, dados, convites, pacientes, semTurno) : [];
   const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
@@ -245,6 +248,8 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
             ) : null}
           </View>
           {/* Largura toda: atenção, plantões não iniciados e, embaixo, de plantão agora (19/12/2026). */}
+          {/* Pacientes em preparação (assistente, fase 1, 26/12/2026): só quando há algum. */}
+          <CartaoPacientesEmPreparacao pacientes={pacientes} trilhas={trilhas} />
           {/* "Precisa de atenção" só aparece quando tem algum item (18/12/2026). */}
           {!dados ? (
             <Cartao titulo="Precisa de atenção">

@@ -6,9 +6,13 @@
  * o administrativo não vê registros), Equipe (o técnico monta), Família (só o
  * administrativo vê a família e convida) e Contrato (situação, andamento e ações
  * do administrativo).
+ *
+ * Acima das abas, a trilha "Preparação do paciente" (assistente, fase 1,
+ * 26/12/2026) mostra as etapas do cadastro à escala; ela substituiu o cartão
+ * "Andamento" da aba Contrato e some quando o paciente sai da preparação.
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
@@ -24,6 +28,8 @@ import { AbaRegistros } from '@/componentes/paciente/aba-registros';
 import { AbaRelatorios } from '@/componentes/paciente/aba-relatorios';
 import { AcoesDaRescisao, AndamentoDaRescisao, diasAteOFim } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { TrilhaDoPaciente } from '@/componentes/trilha/trilha-do-paciente';
+import { useTrilha } from '@/componentes/trilha/use-trilha';
 import { Abas } from '@/componentes/ui/abas';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -47,7 +53,6 @@ import {
   nomeDoPaciente,
   NOMES_CAMINHO,
   NOMES_GESTAO,
-  NOMES_SITUACAO_FAMILIAR,
   pedidoRecusado,
   reenviarConviteDoFamiliar,
   rotuloDoEstado,
@@ -159,7 +164,6 @@ function ConvitePorCpf({
 }
 
 function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clinica: string; adm: boolean; aoMudar: () => Promise<void> }) {
-  const c = useCores();
   const avisar = useAvisos();
   const [trocando, setTrocando] = useState(false);
   const [cancelando, setCancelando] = useState(false);
@@ -184,17 +188,6 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
             : encerradoPorRescisao(p)
               ? `Contrato encerrado em ${data(p.fimEm)}. A clínica vê só os registros do período do contrato (${data(p.inicioEm)} a ${data(p.fimEm)}), sem registrar nem mudar nada.`
               : 'Contrato encerrado.';
-
-  const passos: [string, string, 'feito' | 'agora' | 'depois'][] = [
-    ['Cadastro e contrato criados', data(p.criadoEm), 'feito'],
-    [
-      p.estado === 'aguardando_titular' || recusado ? 'Titular aprova o pedido no app' : 'Familiar indicado aceita o convite',
-      recusado ? `recusou em ${data(p.fimEm)}` : aguardando ? (p.familiar ? NOMES_SITUACAO_FAMILIAR[p.familiar.situacao] : 'aguardando') : (p.familiar?.nome ?? '—'),
-      aguardando || recusado ? 'agora' : 'feito',
-    ],
-    ['Contrato ativo · Plano Clínica', p.inicioEm ? data(p.inicioEm) : '—', p.inicioEm ? 'feito' : 'depois'],
-    ['Equipe do paciente montada pelo técnico', 'aba Equipe', p.inicioEm ? 'feito' : 'depois'],
-  ];
 
   return (
     <DuasColunas
@@ -239,31 +232,6 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
           ) : null}
           {!pedidoRecusado(p) ? <GestaoDoContrato p={p} podeMudar={adm && aguardando} aoMudar={aoMudar} /> : null}
           {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? <AndamentoDaRescisao p={p} /> : null}
-          {p.rescisao && (p.estado === 'em_aviso' || p.estado === 'encerrado') ? null : (
-          <Cartao titulo="Andamento" gap={esp[2]}>
-            {passos.map(([t, s, estado]) => (
-              <View key={t} style={{ flexDirection: 'row', gap: esp[3], paddingVertical: esp[1] }}>
-                <View
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: 6,
-                    marginTop: 5,
-                    borderWidth: 2,
-                    borderColor: estado === 'feito' ? c.sucesso : estado === 'agora' ? c.destaque : c.borda,
-                    backgroundColor: estado === 'feito' ? c.sucesso : c.superficie,
-                  }}
-                />
-                <View style={{ flex: 1 }}>
-                  <Texto peso="forte">{t}</Texto>
-                  <Texto suave pequeno>
-                    {s}
-                  </Texto>
-                </View>
-              </View>
-            ))}
-          </Cartao>
-          )}
         </>
       }
       lateral={
@@ -482,6 +450,10 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
     }, [carregar])
   );
 
+  // Assistente (fase 1, 26/12/2026): a trilha de preparação deste paciente.
+  const soEste = useMemo(() => (p ? [p] : []), [p]);
+  const trilha = useTrilha(clinica, soEste).get(p?.contrato ?? '');
+
   if (!p) {
     return <Pagina>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Pagina>;
   }
@@ -554,6 +526,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           texto={`Contrato encerrado em ${data(p.fimEm)}. Você vê só os registros do período do contrato (${data(p.inicioEm)} a ${data(p.fimEm)}), sem poder registrar nem mudar nada.`}
         />
       ) : null}
+      {!encerrado && trilha?.emPreparacao ? <TrilhaDoPaciente etapas={trilha.etapas} aoAbrir={setAba} /> : null}
       <Abas<Aba> abas={abas} valor={abaAtual} aoEscolher={setAba} />
       {abaAtual === 'registros' ? (
         <AbaRegistros contrato={p.contrato} encerrado={encerrado} />
