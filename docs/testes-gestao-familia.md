@@ -35,7 +35,7 @@ Tudo no **desenvolvimento**.
 ### Paciente novo (painel → app)
 
 3. Pacientes → Novo paciente → CPF novo → "Quem faz a gestão dos cuidados": **Gestão pela família**. O texto do
-   familiar indicado muda ("vira o Responsável titular").
+   familiar responsável muda ("vira o Responsável titular").
 4. Aba Contrato: cartão "Gestão dos cuidados" com a escolha (dá para trocar enquanto aguarda o familiar).
 5. O familiar aceita no app: o convite já explica que ele vira o titular. Depois de aceitar, ele é **Responsável
    titular** e consegue mudar cuidados e turnos. No painel, a aba Contrato não deixa mais trocar o tipo.
@@ -59,7 +59,7 @@ Tudo no **desenvolvimento**.
 ### Rescisão
 
 12. No app, o titular abre Pessoas → Contrato com a clínica: texto da gestão pela família; **Pedir rescisão** funciona
-    (o titular também pede, não só o familiar indicado). Não aparece "Como você quer continuar?".
+    (o titular também pede, não só o familiar responsável). Não aparece "Como você quer continuar?".
 13. No painel, a aba Contrato mostra "A família continua como está" no andamento.
 14. No fim do aviso (ou forçando `encerra_em` no SQL e rodando `select public.rescisoes_do_dia();`): só a equipe da
     clínica sai; a família continua com o titular e nada fica "somente leitura".

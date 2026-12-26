@@ -73,7 +73,7 @@ function PassoDoContrato({ clinica, aoFechar }: { clinica: MinhaClinica; aoFecha
       ? 'A clínica precisa estar ativa pela Nexxiva para criar contratos.'
       : clinica.cobranca === 'somente_leitura'
         ? 'Novos contratos estão bloqueados enquanto o pagamento está em atraso.'
-        : 'Comece por aqui: dados do paciente, familiar indicado e aviso prévio. Depois eu mostro as próximas etapas.';
+        : 'Comece por aqui: dados do paciente, familiar responsável e aviso prévio. Depois eu mostro as próximas etapas.';
   return (
     <Pendencia
       primeira

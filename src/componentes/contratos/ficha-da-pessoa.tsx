@@ -155,7 +155,7 @@ export function FichaDaPessoaDoContrato({
     <Gaveta
       aberta
       titulo={acesso?.nome ?? pessoa.nome}
-      subtitulo={pessoa.indicado ? 'Familiar indicado do contrato' : 'Pessoa do contrato'}
+      subtitulo={pessoa.indicado ? 'Familiar responsável do contrato' : 'Pessoa do contrato'}
       aoFechar={aoFechar}
       rodape={
         editavel ? (

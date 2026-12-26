@@ -4,7 +4,7 @@
  * Pedido do Everson (15/12/2026): o administrativo clica num convite em aberto,
  * vê o CPF e o nome, corrige o CPF se precisar e reenvia. Reenviar APAGA o
  * convite anterior e manda um novo, com prazo de 30 dias (migração
- * 20270122120000 do Cuidado em Dia). Se era o convite do familiar indicado, o
+ * 20270122120000 do Cuidado em Dia). Se era o convite do familiar responsável, o
  * novo continua sendo o do indicado.
  *
  * Convites feitos antes dessa migração não têm o CPF guardado: o painel pede
@@ -62,7 +62,7 @@ export function ConviteDaFamiliaEmAberto({
         <View style={{ flex: 1 }}>
           <Texto peso="forte">{v.rotulo}</Texto>
           <Texto suave pequeno>
-            {v.indicado ? 'Familiar indicado' : 'Familiar'} · vale até {data(v.expiraEm)}
+            {v.indicado ? 'Familiar responsável' : 'Familiar'} · vale até {data(v.expiraEm)}
           </Texto>
         </View>
         <Texto suave pequeno>
@@ -120,7 +120,7 @@ export function EditorDoConvite({
   return (
     <View style={{ gap: esp[3] }}>
       <Texto suave pequeno>
-        {dados.indicado ? 'Convite do familiar indicado' : 'Convite de familiar (só acompanha)'} · enviado em {data(dados.criadoEm)} · vale até{' '}
+        {dados.indicado ? 'Convite do familiar responsável' : 'Convite de familiar (só acompanha)'} · enviado em {data(dados.criadoEm)} · vale até{' '}
         {data(dados.expiraEm)}
       </Texto>
       {dados.cpf ? null : (

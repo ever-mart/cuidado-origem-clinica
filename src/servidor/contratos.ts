@@ -3,14 +3,14 @@
  * do Cuidado em Dia). Só o administrativo vê e cria contratos (o banco confere).
  *
  * - listarContratos: os vigentes (ou só os encerrados), com número, paciente,
- *   responsável (o familiar indicado), telefone do responsável e situação.
+ *   responsável (o familiar responsável), telefone do responsável e situação.
  * - verContrato: um contrato com as pessoas dele (a família do paciente e os
  *   convites em aberto). Quem é convidado pela página do paciente aparece aqui.
  * - criarContrato / adicionarFamiliar: pela função "contas", que cria as
  *   contas dos familiares novos com a senha inicial. A senha vai só para a
  *   função: não volta na resposta e não fica guardada no painel.
  *
- * Telefone: só aparece o de quem já aceitou ser o familiar indicado ou o de
+ * Telefone: só aparece o de quem já aceitou ser o familiar responsável ou o de
  * quem teve a conta criada pela clínica.
  */
 import { lerEndereco } from '@/regras/cadastros/pessoas';
@@ -168,7 +168,7 @@ export type ContratoCriado = {
   tipo: 'novo' | 'pedido';
   contrato: string;
   numero: number | null;
-  /** Para o familiar indicado e cada um dos outros, na ordem enviada. */
+  /** Para o familiar responsável e cada um dos outros, na ordem enviada. */
   contas: ContaDoFamiliarNoContrato[];
   /** O e-mail do convite de cada um, na mesma ordem. */
   emails: EnvioDoConvite[];

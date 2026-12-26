@@ -256,7 +256,7 @@ export function fraseDoEnvio(e: EnvioDoConvite): string {
   }
 }
 
-/** Trocar o familiar indicado (antes de o contrato começar): o convite anterior deixa de valer. */
+/** Trocar o familiar responsável (antes de o contrato começar): o convite anterior deixa de valer. */
 export async function trocarFamiliarIndicado(contrato: string, cpf: string, nome: string): Promise<EnvioDoConvite> {
   const r = await chamarContas({ acao: 'convidar_familiar_clinica', contrato, cpf, nome, ...comEmailDoConvite() });
   return lerEnvioDoConvite(r.email);

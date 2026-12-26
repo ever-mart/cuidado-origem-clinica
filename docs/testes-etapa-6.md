@@ -1,7 +1,7 @@
 # Testes da etapa 6 — rescisão do contrato
 
 Protótipo aprovado em 09/12/2026 (`G:\Meu Drive\Nexxiva\Sugestões\etapa-6-rescisao-prototipo.png`).
-Decisões: "Outra clínica" = o familiar indicado vira titular e a nova clínica manda o pedido de contrato
+Decisões: "Outra clínica" = o familiar responsável vira titular e a nova clínica manda o pedido de contrato
 (fluxo da etapa 4); só quem pediu a rescisão desiste, enquanto o aviso prévio corre.
 
 ## Preparar (uma vez)
@@ -34,14 +34,14 @@ Use um paciente com contrato **ativo**, equipe montada e pelo menos dois familia
 4. Painel → Início do administrativo: "em aviso prévio" com a data.
 5. **Desistir da rescisão** (painel): volta a ativo; a faixa some do app depois de sincronizar.
 
-### B. Pedido pela família (app, familiar indicado)
+### B. Pedido pela família (app, familiar responsável)
 1. Pessoas → Contrato com a clínica → **Pedir rescisão** (A3).
 2. Painel: o Início mostra "a família pediu a rescisão"; na aba Contrato, o administrativo **não** tem "Desistir".
 3. App (indicado): "Desistir da rescisão" aparece e funciona.
 
 ### C. Escolha de como continuar (app)
 1. O indicado escolhe Plano próprio / Gratuito / Outra clínica → Confirmar (A2). Dá para mudar até o fim.
-2. Outro familiar: vê "Aguardando … escolher" e **Assumir como familiar indicado** (só enquanto ninguém escolheu).
+2. Outro familiar: vê "Aguardando … escolher" e **Assumir como familiar responsável** (só enquanto ninguém escolheu).
 3. Painel: o andamento mostra quem escolheu e o caminho.
 
 ### D. Fim do contrato (sem esperar o aviso)

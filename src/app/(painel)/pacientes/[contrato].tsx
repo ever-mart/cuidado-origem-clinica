@@ -176,9 +176,9 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
     : p.estado === 'aguardando_titular'
       ? 'Esta pessoa já usava o Cuidado em Dia. O titular recebeu o pedido de contrato no app e precisa aprovar.'
       : p.estado === 'aguardando_familiar' && familiarComProblema
-        ? 'O contrato ainda não começou: o familiar indicado não aceitou o convite.'
+        ? 'O contrato ainda não começou: o familiar responsável não aceitou o convite.'
         : p.estado === 'aguardando_familiar'
-        ? `O contrato começa quando ${p.familiar?.nome ?? 'o familiar indicado'} aceitar o convite no app.`
+        ? `O contrato começa quando ${p.familiar?.nome ?? 'o familiar responsável'} aceitar o convite no app.`
         : p.estado === 'ativo'
           ? p.gestao === 'familia'
             ? `Desde ${data(p.inicioEm)}. A família está no Plano Clínica, fornecido pela clínica, e continua fazendo a gestão dos cuidados pelo app.`
@@ -198,10 +198,10 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
               <Faixa tom="atencao" texto={`Termina em ${data(p.encerraEm)}: faltam ${diasAteOFim(p.encerraEm)} dias.`} />
             ) : null}
             <Texto>{texto}</Texto>
-            {familiarComProblema ? <Faixa tom="atencao" texto="O familiar indicado não aceitou a tempo. Reenvie o convite ou indique outra pessoa." /> : null}
+            {familiarComProblema ? <Faixa tom="atencao" texto="O familiar responsável não aceitou a tempo. Reenvie o convite ou indique outra pessoa." /> : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
               <Dado rotulo="Contrato" valor={numeroDoContrato(p.numero)} />
-              <Dado rotulo="Familiar indicado" valor={p.familiar?.nome ?? (p.estado === 'aguardando_titular' ? 'o titular, se aprovar' : '—')} />
+              <Dado rotulo="Familiar responsável" valor={p.familiar?.nome ?? (p.estado === 'aguardando_titular' ? 'o titular, se aprovar' : '—')} />
               <Dado rotulo="Início" valor={data(p.inicioEm)} />
               <Dado
                 rotulo={encerradoPorRescisao(p) ? 'Depois do fim' : 'Plano da família'}
@@ -258,19 +258,19 @@ function AbaContrato({ p, clinica, adm, aoMudar }: { p: PacienteDetalhado; clini
                       }
                     />
                   ) : null}
-                  <Botao titulo={familiarComProblema ? 'Convidar o familiar de novo ou outro' : 'Trocar o familiar indicado'} variante="secundario" largo onPress={() => setTrocando(true)} />
+                  <Botao titulo={familiarComProblema ? 'Convidar o familiar de novo ou outro' : 'Trocar o familiar responsável'} variante="secundario" largo onPress={() => setTrocando(true)} />
                 </>
               ) : null}
               {trocando ? (
                 <ConvitePorCpf
                   clinica={clinica}
-                  titulo="Familiar indicado"
+                  titulo="Familiar responsável"
                   botao="Enviar o convite"
                   aoCancelar={() => setTrocando(false)}
                   aoEnviar={async (cpf, nome) => {
                     const email = await trocarFamiliarIndicado(p.contrato, cpf, nome);
                     setTrocando(false);
-                    avisar(`Convite do familiar indicado feito. ${fraseDoEnvio(email)}`, email === 'enviado' || email === 'sem_conta' ? undefined : 'erro');
+                    avisar(`Convite do familiar responsável feito. ${fraseDoEnvio(email)}`, email === 'enviado' || email === 'sem_conta' ? undefined : 'erro');
                     await aoMudar();
                   }}
                 />
@@ -362,7 +362,7 @@ function AbaFamilia({
               }}
             />
           ) : null}
-          {p.familia.length === 0 ? <Texto suave>Ninguém da família entrou ainda. O contrato começa quando o familiar indicado aceitar o convite.</Texto> : null}
+          {p.familia.length === 0 ? <Texto suave>Ninguém da família entrou ainda. O contrato começa quando o familiar responsável aceitar o convite.</Texto> : null}
           {p.familia.map((m) => (
             <View key={m.usuarioId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
               <Avatar nome={m.nome} chave={m.usuarioId} />
@@ -372,7 +372,7 @@ function AbaFamilia({
                   {m.papel === 'familiar' ? 'Familiar · acompanha pelo app' : m.papel}
                 </Texto>
               </View>
-              {m.indicado ? <Etiqueta texto="Indicado" tom="info" icone={null} /> : null}
+              {m.indicado ? <Etiqueta texto="Responsável" tom="info" icone={null} /> : null}
             </View>
           ))}
           {p.convites.length > 0 ? <Titulo nivel={3}>Convites em aberto</Titulo> : null}
@@ -398,7 +398,7 @@ function AbaFamilia({
             'Acompanha tudo pelo app Cuidado em Dia.',
             'Convites por CPF; quem não tem conta ganha a conta com a senha inicial, criada aqui.',
             'Com o contrato, a família só acompanha: os cuidados ficam com a clínica.',
-            'O familiar indicado assume o paciente se o contrato acabar.',
+            'O familiar responsável assume o paciente se o contrato acabar.',
           ].map((t) => (
             <View key={t} style={{ flexDirection: 'row', gap: esp[2] }}>
               <Icone nome="ok" cor={c.sucesso} tamanho={17} />

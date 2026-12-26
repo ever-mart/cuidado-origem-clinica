@@ -1,10 +1,10 @@
 /**
  * contratos/index.tsx — menu Contratos (só o administrativo). Mostra primeiro os
- * contratos vigentes: número, paciente, responsável (o familiar indicado),
+ * contratos vigentes: número, paciente, responsável (o familiar responsável),
  * telefone do responsável e situação. "Encerrados" mostra os que acabaram.
  *
  * É aqui que entra paciente novo: "Novo contrato" cadastra o paciente, o
- * familiar indicado e os outros familiares (com as contas e a senha inicial)
+ * familiar responsável e os outros familiares (com as contas e a senha inicial)
  * e o aviso prévio, de uma vez.
  */
 import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';

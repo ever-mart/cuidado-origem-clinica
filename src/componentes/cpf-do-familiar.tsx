@@ -1,5 +1,5 @@
 /**
- * cpf-do-familiar.tsx — CPF e nome de um familiar (familiar indicado do Novo
+ * cpf-do-familiar.tsx — CPF e nome de um familiar (familiar responsável do Novo
  * paciente, trocar o indicado e Convidar familiar).
  *
  * Ao completar um CPF válido, o painel pergunta se ele já tem conta no

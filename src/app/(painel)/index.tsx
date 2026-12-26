@@ -91,7 +91,7 @@ function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, c
     if (p.estado === 'em_aviso' && p.rescisao?.lado === 'familia')
       itens.push({ tom: 'atencao', icone: 'alerta', titulo: `${nomeDoPaciente(p)}: a família pediu a rescisão`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias). A equipe continua cuidando até lá.`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
     else if (p.estado === 'em_aviso')
-      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: em aviso prévio`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias).${p.rescisao?.caminho ? '' : ' O familiar indicado ainda não escolheu como continuar.'}`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
+      itens.push({ tom: 'info', icone: 'relogio', titulo: `${nomeDoPaciente(p)}: em aviso prévio`, detalhe: `O contrato termina em ${dataCurta(p.encerraEm)} (${diasAte(p.encerraEm ?? '')} dias).${p.rescisao?.caminho ? '' : ' O familiar responsável ainda não escolheu como continuar.'}`, acao: { titulo: 'Abrir', ir: irPaciente(p) } });
   }
   const irClinica = { titulo: 'Abrir', ir: () => router.navigate('/clinica') };
   if (dados) {
