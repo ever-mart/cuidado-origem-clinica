@@ -43,11 +43,11 @@ import { esp, fonte } from '@/tema/tokens';
 const hora = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 /** "07:00" hoje; "ontem, 19:00" para o turno que começou ontem. */
-function horario(d: Date, agora: Date): string {
+export function horario(d: Date, agora: Date): string {
   return d.toDateString() === agora.toDateString() ? hora(d) : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, ${hora(d)}`;
 }
 
-function tempo(min: number): string {
+export function tempo(min: number): string {
   if (min < 60) return min === 1 ? '1 minuto' : `${min} minutos`;
   const h = Math.floor(min / 60);
   const m = min % 60;
@@ -84,7 +84,7 @@ function NomeComWhatsApp({ cuidador }: { cuidador: CuidadorDoPlantao }) {
   );
 }
 
-function LinkDoPaciente({ contrato, paciente }: { contrato: string; paciente: string }) {
+export function LinkDoPaciente({ contrato, paciente }: { contrato: string; paciente: string }) {
   return (
     <Pressable accessibilityRole="link" onPress={() => irParaPaciente(contrato)} style={{ alignSelf: 'flex-start', flexShrink: 1 }}>
       <Texto peso="forte" estilo={{ textDecorationLine: 'underline' }}>
@@ -94,7 +94,7 @@ function LinkDoPaciente({ contrato, paciente }: { contrato: string; paciente: st
   );
 }
 
-export type PlantoesDeAgora = { emAndamento: PlantaoEmAndamento[]; naoIniciados: PlantaoNaoIniciado[]; agora: Date } | null;
+export type PlantoesDeAgora = { emAndamento: PlantaoEmAndamento[]; naoIniciados: PlantaoNaoIniciado[]; agora: Date; versao: number } | null;
 
 /** Dose ou medição não muda os plantões; mesmo assim confere de tempos em tempos (telefone ou escala mudados em outro computador). */
 const CONFERIR_DE_NOVO_MS = 5 * 60_000;
@@ -108,6 +108,8 @@ export function usePlantoesAgora(org: string, contratos: string[]): PlantoesDeAg
   const [dados, setDados] = useState<DadosDosPlantoes | null>(null);
   const [indisponivel, setIndisponivel] = useState(false);
   const [agora, setAgora] = useState(() => new Date());
+  /** Sobe a cada leitura: avisa quem depende dos plantões (não encerrados). */
+  const [versao, setVersao] = useState(0);
 
   const busca = useRef(0);
   const lidoEm = useRef(0);
@@ -118,6 +120,7 @@ export function usePlantoesAgora(org: string, contratos: string[]): PlantoesDeAg
         if (n !== busca.current) return;
         lidoEm.current = Date.now();
         setDados(d);
+        setVersao(n);
         setIndisponivel(false);
         setAgora(new Date());
       },
@@ -141,7 +144,7 @@ export function usePlantoesAgora(org: string, contratos: string[]): PlantoesDeAg
     return () => clearInterval(t);
   }, []);
 
-  const r = useMemo(() => (dados ? { ...calcularPlantoesAgora(dados, agora), agora } : null), [dados, agora]);
+  const r = useMemo(() => (dados ? { ...calcularPlantoesAgora(dados, agora), agora, versao } : null), [dados, agora, versao]);
   if (indisponivel && !dados) return undefined;
   return r;
 }
@@ -157,7 +160,7 @@ type Coluna = { titulo: string; flex: number };
  * Tabela de linhas (mede a própria largura): no espaço largo, colunas lado a
  * lado; no estreito, cada linha vira um bloco empilhado. Nunca rola para o lado.
  */
-function TabelaOuLista<T extends { chave: string }>({
+export function TabelaOuLista<T extends { chave: string }>({
   colunas,
   linhas,
   celulas,
@@ -218,9 +221,13 @@ function LinhaVazia({ texto }: { texto: string }) {
   );
 }
 
-/** "De plantão agora" em lista, na largura toda, abaixo dos não iniciados (19/12/2026). */
-export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
-  const n = r?.emAndamento.length ?? 0;
+/**
+ * "De plantão agora" em lista, na largura toda, abaixo dos não iniciados (19/12/2026).
+ * `fora`: chaves dos plantões que já estão em "Plantões não encerrados".
+ */
+export function CartaoDePlantaoAgora({ r, fora }: { r: PlantoesDeAgora; fora: string[] }) {
+  const linhas = r?.emAndamento.filter((p) => !fora.includes(p.chave)) ?? [];
+  const n = linhas.length;
   return (
     <Cartao titulo="De plantão agora" acao={n > 0 ? <Texto suave>{contagem(n)}</Texto> : null} gap={0}>
       {!r ? (
@@ -235,7 +242,7 @@ export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
             { titulo: 'Início previsto', flex: 0.9 },
             { titulo: 'Iniciado', flex: 1.2 },
           ]}
-          linhas={r.emAndamento}
+          linhas={linhas}
           celulas={(p) => [
             <CuidadorComTelefone key="c" cuidador={p.cuidador} />,
             <LinkDoPaciente key="p" contrato={p.contrato} paciente={p.paciente} />,
@@ -260,7 +267,7 @@ export function CartaoDePlantaoAgora({ r }: { r: PlantoesDeAgora }) {
 }
 
 /** Nome do cuidador em destaque, com o telefone e o WhatsApp. */
-function CuidadorComTelefone({ cuidador }: { cuidador: CuidadorDoPlantao }) {
+export function CuidadorComTelefone({ cuidador }: { cuidador: CuidadorDoPlantao }) {
   return (
     <View style={{ gap: esp[1], minWidth: 0 }}>
       <Texto peso="forte">{cuidador.nome}</Texto>

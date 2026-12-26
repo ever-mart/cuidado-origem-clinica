@@ -35,6 +35,7 @@ import {
   horasDaClinica,
   horasTexto,
   NOME_DA_SITUACAO,
+  situacaoTexto,
   resumoPorCuidador,
   semFim,
   totaisPorPaciente,
@@ -92,6 +93,7 @@ function DetalheDoCuidador({ r, plantoes, aoFechar }: { r: ResumoDoCuidador; pla
                 {p.atrasou ? ` · atraso de ${p.atraso} min` : ''}
                 {p.saidaAntecipada ? ` · saiu ${p.saidaAntecipada} min antes` : ''}
               </Texto>
+              {p.situacao === 'encerrado_responsavel' && p.saida ? <Texto pequeno suave>{situacaoTexto(p)}</Texto> : null}
               {semFim(p) ? <Texto pequeno cor={c.atencao}>{NOME_DA_SITUACAO[p.situacao]}: conta as horas previstas</Texto> : null}
             </View>
           ))}

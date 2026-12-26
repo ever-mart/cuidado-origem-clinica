@@ -5,7 +5,8 @@
  * - Mais de uma clínica: escolher qual usar.
  * - Clínica escolhida: números do dia (cada cartão abre o detalhe; convites e
  *   documentos só quando há algum), o que precisa de atenção (só quando há
- *   item), "De plantão agora" e "Plantões não iniciados". A validação da
+ *   item), "Plantões não encerrados" (25/12/2026, só quando há algum), "Plantões
+ *   não iniciados" e "De plantão agora". A validação da
  *   clínica foi para a tela Clínica (18/12/2026).
  * - Card "Eficiência da clínica" (etapa 4 dos relatórios) para técnico,
  *   administrativo e profissional. Novo Início aprovado em 19/12/2026: a
@@ -24,6 +25,7 @@ import { ConvitesRecebidos } from '@/componentes/convites-recebidos';
 import { CartaoEficienciaDaClinica } from '@/componentes/eficiencia/cartao-da-clinica';
 import { PainelDoProfissional } from '@/componentes/inicio/painel-do-profissional';
 import { CartaoDePlantaoAgora, CartaoPlantoesNaoIniciados, usePlantoesAgora } from '@/componentes/inicio/plantoes-agora';
+import { CartaoPlantoesNaoEncerrados, usePlantoesNaoEncerrados } from '@/componentes/inicio/plantoes-nao-encerrados';
 import { TOM_DA_SITUACAO } from '@/componentes/clinica/validacao';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
@@ -183,6 +185,9 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
   const contratosAtivos = useMemo(() => pacientes.filter((p) => p.estado === 'ativo' || p.estado === 'em_aviso').map((p) => p.contrato), [pacientes]);
   const documentosEmConferencia = dados?.documentos.filter((d) => !d.conferidoEm && !d.recusadoMotivo).length ?? 0;
   const plantoes = usePlantoesAgora(clinica.id, responsavel ? contratosAtivos : []);
+  // Turno terminou e o cuidador não encerrou (25/12/2026): o técnico ou o profissional encerra por ele.
+  const naoEncerrados = usePlantoesNaoEncerrados(clinica.id, responsavel || profissional, plantoes?.versao ?? 0);
+  const cartaoNaoEncerrados = <CartaoPlantoesNaoEncerrados lista={naoEncerrados.lista} agora={naoEncerrados.agora} aoEncerrar={naoEncerrados.recarregar} />;
 
   return (
     <Pagina titulo={`${saudacao()}${primeiroNome ? `, ${primeiroNome}` : ''}`} subtitulo={hojePorExtenso()} larga={responsavel}>
@@ -196,6 +201,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
         profissional ? (
           <>
             <CartaoEficienciaDaClinica org={clinica.id} abreRelatorio />
+            {cartaoNaoEncerrados}
             {pacientesCarregados ? <PainelDoProfissional pacientes={pacientes} eu={eu} /> : <Esqueleto linhas={8} />}
           </>
         ) : (
@@ -259,8 +265,9 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
               ))}
             </Cartao>
           ) : null}
+          {cartaoNaoEncerrados}
           {plantoes !== undefined ? <CartaoPlantoesNaoIniciados r={plantoes} /> : null}
-          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} /> : null}
+          {plantoes !== undefined ? <CartaoDePlantaoAgora r={plantoes} fora={naoEncerrados.lista.map((p) => p.chave)} /> : null}
           {profissional && pacientesCarregados ? (
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}

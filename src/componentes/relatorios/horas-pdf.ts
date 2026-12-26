@@ -7,7 +7,7 @@ import { CSS_DA_MARCA } from '@/marca/relatorios';
 import { dataHora, escaparHtml as e } from '@/regras/chat/pdf';
 import { CSS_DA_CONSULTA } from '@/regras/relatorios/consulta';
 import type { LogoDaClinica } from '@/servidor/marca-clinica';
-import { diaTexto, hora, horasTexto, NOME_DA_SITUACAO, resumoPorCuidador, semFim, type PlantaoCalculado } from '@/servidor/horas';
+import { diaTexto, hora, horasTexto, situacaoTexto, resumoPorCuidador, type PlantaoCalculado } from '@/servidor/horas';
 
 export function htmlDasHoras(clinica: string, periodo: { de: string; ate: string }, lista: PlantaoCalculado[], geradoEm: Date, logo: LogoDaClinica): string {
   const resumo = resumoPorCuidador(lista);
@@ -24,7 +24,7 @@ export function htmlDasHoras(clinica: string, periodo: { de: string; ate: string
 <table><thead><tr><th>Dia</th><th>Paciente</th><th>Turno</th><th>Entrada</th><th>Saída</th><th>Normais</th><th>Extras</th><th>Total</th><th>Obs.</th></tr></thead><tbody>${dele
         .map(
           (p) =>
-            `<tr><td>${diaTexto(p.dia)}</td><td>${e(p.paciente)}</td><td>${hora(p.previstoInicio)}–${hora(p.previstoFim)}</td><td${p.atrasou ? ' class="fora"' : ''}>${hora(p.entrada)}</td><td>${p.saida ? hora(p.saida) : '—'}</td><td class="num">${horasTexto(p.total - p.extras)}</td><td class="num">${p.extras ? horasTexto(p.extras) : '—'}</td><td class="num"><b>${horasTexto(p.total)}</b></td><td class="sus">${[p.atrasou ? `atraso ${p.atraso} min` : '', p.saidaAntecipada ? `saiu ${p.saidaAntecipada} min antes` : '', semFim(p) ? NOME_DA_SITUACAO[p.situacao] : ''].filter(Boolean).join(' · ')}</td></tr>`
+            `<tr><td>${diaTexto(p.dia)}</td><td>${e(p.paciente)}</td><td>${hora(p.previstoInicio)}–${hora(p.previstoFim)}</td><td${p.atrasou ? ' class="fora"' : ''}>${hora(p.entrada)}</td><td>${p.saida ? hora(p.saida) : '—'}</td><td class="num">${horasTexto(p.total - p.extras)}</td><td class="num">${p.extras ? horasTexto(p.extras) : '—'}</td><td class="num"><b>${horasTexto(p.total)}</b></td><td class="sus">${[p.atrasou ? `atraso ${p.atraso} min` : '', p.saidaAntecipada ? `saiu ${p.saidaAntecipada} min antes` : '', p.situacao !== 'encerrado' ? situacaoTexto(p) : ''].filter(Boolean).join(' · ')}</td></tr>`
         )
         .join('')}</tbody></table>`;
     })
