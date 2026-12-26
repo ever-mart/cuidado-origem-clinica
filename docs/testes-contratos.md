@@ -7,11 +7,11 @@ ambiente de desenvolvimento. Entrar no painel como o responsável administrativo
 2. **Contratos** → lista dos vigentes com Nº, paciente, responsável, telefone do responsável e status. **Encerrados**
    mostra só os que acabaram. A busca acha pelo nome ou pelo número.
 3. **Novo contrato** → CPF de uma pessoa nova → **Continuar**. Preencher nome e nascimento do paciente, a gestão, o
-   familiar indicado (CPF sem conta: nome, e-mail, celular, senha inicial) e mais um familiar com CPF de quem já tem conta
+   familiar responsável (CPF sem conta: nome, e-mail, celular, senha inicial) e mais um familiar com CPF de quem já tem conta
    (aparece o primeiro nome com asteriscos). Aviso prévio: 45 dias. **Criar o contrato**.
    - Aparece "Contrato Nº …" e os dados de acesso só do familiar com conta nova. **Copiar os dados de acesso** copia o
      texto. Depois de fechar, a senha não aparece mais em lugar nenhum.
-   - No app, o familiar indicado entra com o CPF e a senha inicial, o app pede uma senha nova, e o convite da clínica
+   - No app, o familiar responsável entra com o CPF e a senha inicial, o app pede uma senha nova, e o convite da clínica
      aparece. Ao aceitar, o contrato fica **Ativo**.
 4. Repetir um CPF entre os familiares (ou usar o CPF do paciente): aparece o aviso e o botão fica desligado.
 5. **Novo contrato** com o CPF de quem já usa o app → pedido ao titular, sem familiares. Na lista, o paciente aparece com o

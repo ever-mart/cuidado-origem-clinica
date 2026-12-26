@@ -8,7 +8,7 @@
  *  1. Criar o contrato (administrativo): o primeiro passo (pedido do Everson
  *     em 26/12/2026). Paciente novo começa no assistente, pelo "Criar contrato"
  *  2. Cadastrar a equipe da clínica (administrativo; pode ser antes ou depois)
- *  3. Aceite da família (familiar indicado ou titular, no app; se o convite
+ *  3. Aceite da família (familiar responsável ou titular, no app; se o convite
  *     venceu ou foi recusado, volta para o administrativo)
  *  4. Equipe do paciente (responsável técnico)
  *  5. Plano de cuidados e turnos (coordenador de cuidados: o profissional da
@@ -97,10 +97,10 @@ export function montarEtapas(
         ? `${p.familiar.nome} aceitou. Contrato ativo desde ${data(p.inicioEm)}.`
         : `Contrato ativo desde ${data(p.inicioEm)}.`
       : problema
-        ? 'O familiar indicado não aceitou a tempo. Reenvie o convite ou indique outra pessoa.'
+        ? 'O familiar responsável não aceitou a tempo. Reenvie o convite ou indique outra pessoa.'
         : p.estado === 'aguardando_titular'
           ? 'O titular da família aprova o pedido de contrato no app.'
-          : `Esperando ${p.familiar?.nome ?? 'o familiar indicado'} aceitar o convite no app.`,
+          : `Esperando ${p.familiar?.nome ?? 'o familiar responsável'} aceitar o convite no app.`,
     estado: comecou ? 'feito' : 'agora',
     dono: problema ? 'administrativo' : 'familia',
     destino: { tipo: 'aba', aba: 'contrato' },
