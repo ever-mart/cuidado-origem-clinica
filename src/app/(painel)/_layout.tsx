@@ -3,8 +3,10 @@
  * barra superior). O menu mostra só o que a função da pessoa pode usar.
  */
 import { Redirect, router, Slot, usePathname, type Href } from 'expo-router';
+import { useState } from 'react';
 
 import { TelaSenhaInicial } from '@/componentes/senha-inicial';
+import { GavetaDoAssistente } from '@/componentes/trilha/gaveta-do-assistente';
 import { Moldura, type ItemDoMenu } from '@/componentes/ui/moldura';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Esqueleto } from '@/componentes/ui/estados';
@@ -29,6 +31,8 @@ export default function LayoutDoPainel() {
   const naoLidas = useMensagensNaoLidas(sessao && clinica && (clinica.tecnico || clinica.administrativo || clinica.profissional) ? clinica.id : null, caminho);
   // Contratos e convites da família ao vivo: um canal só, para todas as telas.
   useCanalDosContratos(sessao && clinica ? clinica.id : null);
+  // Assistente de passo a passo (ícone da barra de cima, 26/12/2026).
+  const [assistenteAberto, setAssistenteAberto] = useState(false);
   if (sessao === undefined) {
     return (
       <Pagina estreita>
@@ -92,8 +96,10 @@ export default function LayoutDoPainel() {
           : null
       }
       pessoa={{ nome: nome ?? 'Você', detalhe: funcoesDe(clinica) }}
-      aoSair={() => void sair().then(() => router.replace('/entrar'))}>
+      aoSair={() => void sair().then(() => router.replace('/entrar'))}
+      aoAbrirAssistente={clinica ? () => setAssistenteAberto(true) : undefined}>
       <Slot />
+      {clinica ? <GavetaDoAssistente clinica={clinica} aberta={assistenteAberto} aoFechar={() => setAssistenteAberto(false)} /> : null}
     </Moldura>
   );
 }
