@@ -195,7 +195,7 @@ function Pacientes({ clinica }: { clinica: MinhaClinica }) {
                 ),
               },
               {
-                titulo: 'Familiar indicado',
+                titulo: 'Familiar responsável',
                 peso: 1.6,
                 prioridade: 2,
                 celula: (p) => (

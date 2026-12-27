@@ -187,7 +187,7 @@ export function AbaEquipe({ p, clinica, aoMudar }: { p: PacienteDetalhado; clini
           <Cartao
             titulo="Equipe do paciente"
             acao={dados.podeMudar ? <Botao titulo="Adicionar" icone="mais" variante="secundario" pequeno onPress={() => setAdicionando(true)} /> : null}>
-            {!comecou ? <Faixa tom="info" texto="A equipe é montada depois que o contrato começa (quando o familiar indicado ou o titular aceita)." /> : null}
+            {!comecou ? <Faixa tom="info" texto="A equipe é montada depois que o contrato começa (quando o familiar responsável ou o titular aceita)." /> : null}
             {comecou && dados.equipe.length === 0 && dados.pendentes.length === 0 ? (
               <EstadoVazio
                 icone="pessoas"

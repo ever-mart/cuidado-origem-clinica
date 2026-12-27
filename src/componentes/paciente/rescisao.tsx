@@ -5,7 +5,7 @@
  *  - P1: o administrativo pede a rescisão (motivo e observação); o fim é o
  *    aviso prévio do contrato a partir de hoje.
  *  - P2: durante o aviso, a contagem e o andamento (quem pediu, família
- *    avisada, escolha do familiar indicado, lembretes e o fim). Só quem pediu
+ *    avisada, escolha do familiar responsável, lembretes e o fim). Só quem pediu
  *    desiste (a clínica aqui; a família no app).
  *  - P3: depois do fim, o resumo (período, quem pediu, caminho da família).
  * O fim acontece na tarefa diária do servidor, no dia marcado.
@@ -82,7 +82,7 @@ export function GavetaPedirRescisao({ p, aoFechar, aoPedir }: { p: PacienteDetal
         texto={
           p.gestao === 'familia'
             ? `O contrato termina em ${data(fimPrevisto)} (${p.avisoPrevioDias} dias de aviso prévio). Até lá a equipe continua atendendo normalmente. A família é avisada no app. No fim, só a equipe da clínica sai: a família continua fazendo a gestão.`
-            : `O contrato termina em ${data(fimPrevisto)} (${p.avisoPrevioDias} dias de aviso prévio). Até lá a equipe continua cuidando normalmente. A família é avisada no app e o familiar indicado escolhe como continuar: plano próprio, Gratuito ou outra clínica.`
+            : `O contrato termina em ${data(fimPrevisto)} (${p.avisoPrevioDias} dias de aviso prévio). Até lá a equipe continua cuidando normalmente. A família é avisada no app e o familiar responsável escolhe como continuar: plano próprio, Gratuito ou outra clínica.`
         }
       />
     </Gaveta>
@@ -111,12 +111,12 @@ export function AndamentoDaRescisao({ p }: { p: PacienteDetalhado }) {
           estado: encerrado ? 'feito' : 'depois',
         }
       : r.caminho
-      ? { titulo: `${r.confirmadoPor ?? 'O familiar indicado'} escolheu como continuar`, detalhe: `${NOMES_CAMINHO[r.caminho]} · ${data(r.confirmadoEm)}`, estado: 'feito' }
+      ? { titulo: `${r.confirmadoPor ?? 'O familiar responsável'} escolheu como continuar`, detalhe: `${NOMES_CAMINHO[r.caminho]} · ${data(r.confirmadoEm)}`, estado: 'feito' }
       : encerrado
-        ? { titulo: 'Ninguém escolheu como continuar', detalhe: 'O familiar indicado virou titular no Gratuito; a pessoa fica só leitura até ele confirmar no app', estado: 'feito' }
+        ? { titulo: 'Ninguém escolheu como continuar', detalhe: 'O familiar responsável virou titular no Gratuito; a pessoa fica só leitura até ele confirmar no app', estado: 'feito' }
         : {
-            titulo: 'Familiar indicado escolhe como continuar',
-            detalhe: `Aguardando ${p.familiar?.nome ?? 'o familiar indicado'} · lembretes 7 e 1 dia antes do fim${r.lembrete7Em ? ` (7 dias: enviado ${data(r.lembrete7Em)})` : ''}`,
+            titulo: 'Familiar responsável escolhe como continuar',
+            detalhe: `Aguardando ${p.familiar?.nome ?? 'o familiar responsável'} · lembretes 7 e 1 dia antes do fim${r.lembrete7Em ? ` (7 dias: enviado ${data(r.lembrete7Em)})` : ''}`,
             estado: 'agora',
           },
     {
@@ -192,8 +192,8 @@ export function AcoesDaRescisao({ p, aoMudar }: { p: PacienteDetalhado; aoMudar:
         <Texto suave>
           {p.rescisao?.lado === 'familia'
             ? p.gestao === 'familia'
-              ? 'A rescisão foi pedida pela família. Só a família (titular ou familiar indicado) pode desistir, pelo app.'
-              : 'A rescisão foi pedida pela família. Só o familiar indicado pode desistir, pelo app.'
+              ? 'A rescisão foi pedida pela família. Só a família (titular ou familiar responsável) pode desistir, pelo app.'
+              : 'A rescisão foi pedida pela família. Só o familiar responsável pode desistir, pelo app.'
             : 'Só o responsável administrativo que representa a clínica pode desistir.'}
         </Texto>
       );
