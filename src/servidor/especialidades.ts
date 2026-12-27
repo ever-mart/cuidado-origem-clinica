@@ -1,8 +1,10 @@
 /**
  * especialidades.ts — as especialidades da equipe da clínica (pedido de
- * 27/12/2026; migração 20270311120000 do cuidado-em-dia).
+ * 27/12/2026; migrações 20270311120000 e 20270312120000 do cuidado-em-dia).
  *
- * Cada clínica tem a sua lista, em texto livre, e cada pessoa pode ter várias.
+ * A lista é uma só para todas as clínicas, em texto livre (o Console cadastra e
+ * corrige). As especialidades são da pessoa, não do vínculo com a clínica: quem
+ * já tem conta chega com as suas, e mudar aqui muda em todas as clínicas dela.
  * Quem garante que a mesma especialidade não entra duas vezes (acento,
  * maiúscula e espaço não contam) é o banco; o painel sugere o que já existe.
  */
@@ -11,9 +13,9 @@ import { chamar } from '@/servidor/cliente';
 export const MAX_ESPECIALIDADES = 10;
 
 export type EspecialidadesDaEquipe = {
-  /** As especialidades já cadastradas na clínica, em ordem alfabética (sugestões). */
+  /** As especialidades já cadastradas (todas as clínicas), em ordem alfabética (sugestões). */
   lista: string[];
-  /** As especialidades de cada pessoa, por id da conta. */
+  /** As especialidades de cada pessoa desta clínica, por id da conta. */
   membros: Record<string, string[]>;
 };
 

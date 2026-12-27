@@ -1,8 +1,9 @@
 /**
  * campo-especialidades.tsx — as especialidades de uma pessoa da equipe
- * (pedido do Everson em 27/12/2026). Texto livre, com as especialidades que a
- * clínica já cadastrou aparecendo enquanto se digita, para não criar a mesma
- * com outra escrita.
+ * (pedidos do Everson em 27/12/2026). Texto livre, com as especialidades já
+ * cadastradas (a lista é uma só para todas as clínicas) aparecendo enquanto se
+ * digita, para não criar a mesma com outra escrita. As escolhidas ficam acima
+ * da caixa, para a lista de sugestões não as empurrar para baixo.
  *
  * Clicar numa sugestão ou teclar Enter adiciona; o X tira. Um texto que não
  * existe na lista só vira especialidade nova por escolha (Enter ou "Cadastrar"):
@@ -40,7 +41,7 @@ export function CampoEspecialidades({
   aoMudar,
 }: {
   valor: EscolhaDeEspecialidades;
-  /** As especialidades já cadastradas na clínica. */
+  /** As especialidades já cadastradas. */
   sugestoes: string[];
   aoMudar: (v: EscolhaDeEspecialidades) => void;
 }) {
@@ -84,10 +85,30 @@ export function CampoEspecialidades({
 
   return (
     <View style={{ gap: esp[2] }}>
+      <Text style={{ fontFamily: fonte.textoForte, fontSize: 13, color: c.texto }}>Especialidades (opcional)</Text>
+      {escolhidas.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+          {escolhidas.map((nome) => (
+            <View
+              key={nome}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: esp[1], maxWidth: '100%', backgroundColor: c.destaqueSuave, borderRadius: raio.total, paddingVertical: 3, paddingLeft: 11, paddingRight: 6 }}>
+              <Text style={{ flexShrink: 1, fontFamily: fonte.textoForte, fontSize: 13, color: c.destaque }}>{nome}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Tirar ${nome}`}
+                hitSlop={6}
+                onPress={() => aoMudar({ escolhidas: escolhidas.filter((x) => x !== nome), digitando })}
+                style={{ padding: 3 }}>
+                <Icone nome="fechar" cor={c.destaque} tamanho={13} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
       <Campo
-        rotulo="Especialidades (opcional)"
+        accessibilityLabel="Especialidades (opcional)"
         placeholder={cheio ? undefined : 'Ex.: Fisioterapia, Fonoaudiologia, Enfermagem'}
-        ajuda={cheio ? `Limite de ${MAX_ESPECIALIDADES} especialidades por pessoa.` : 'Digite e escolha na lista. Se ainda não existir, tecle Enter para cadastrar.'}
+        ajuda={cheio ? `Limite de ${MAX_ESPECIALIDADES} especialidades por pessoa.` : 'Digite e escolha na lista. Se ainda não existir, tecle Enter para cadastrar. Vale em todas as clínicas em que a pessoa trabalha.'}
         value={digitando}
         editable={!cheio}
         maxLength={60}
@@ -127,25 +148,6 @@ export function CampoEspecialidades({
               </Pressable>
             ))}
           </ScrollView>
-        </View>
-      ) : null}
-      {escolhidas.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
-          {escolhidas.map((nome) => (
-            <View
-              key={nome}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: esp[1], maxWidth: '100%', backgroundColor: c.destaqueSuave, borderRadius: raio.total, paddingVertical: 3, paddingLeft: 11, paddingRight: 6 }}>
-              <Text style={{ flexShrink: 1, fontFamily: fonte.textoForte, fontSize: 13, color: c.destaque }}>{nome}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Tirar ${nome}`}
-                hitSlop={6}
-                onPress={() => aoMudar({ escolhidas: escolhidas.filter((x) => x !== nome), digitando })}
-                style={{ padding: 3 }}>
-                <Icone nome="fechar" cor={c.destaque} tamanho={13} />
-              </Pressable>
-            </View>
-          ))}
         </View>
       ) : null}
     </View>
