@@ -220,7 +220,7 @@ function PaginaDeEficiencia({ clinica }: { clinica: MinhaClinica }) {
   if (!clinica.tecnico && !clinica.profissional) {
     return (
       <Pagina titulo="Eficiência">
-        <EstadoVazio icone="arquivo" titulo="Sem acesso" texto="A eficiência por cuidador é do responsável técnico e dos profissionais." />
+        <EstadoVazio icone="arquivo" titulo="Sem acesso" texto="A eficiência por cuidador é do responsável técnico e dos coordenadores de cuidados." />
       </Pagina>
     );
   }

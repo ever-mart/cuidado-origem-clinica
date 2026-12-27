@@ -56,7 +56,7 @@ export function CamposDaFuncao(props: {
       <Filtros
         opcoes={[
           { rotulo: 'Cuidador', valor: 'cuidador' as const },
-          { rotulo: 'Profissional (Responsável)', valor: 'profissional' as const },
+          { rotulo: 'Coordenador de Cuidados', valor: 'profissional' as const },
           { rotulo: 'As duas', valor: 'ambos' as const },
         ]}
         valor={props.escolha}

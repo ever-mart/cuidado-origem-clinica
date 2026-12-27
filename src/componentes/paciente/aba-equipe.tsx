@@ -192,7 +192,7 @@ export function AbaEquipe({ p, clinica, aoMudar }: { p: PacienteDetalhado; clini
               <EstadoVazio
                 icone="pessoas"
                 titulo="Ninguém da clínica na equipe ainda"
-                texto={dados.podeMudar ? 'Use "Adicionar" para escolher os profissionais e cuidadores que vão atender.' : 'O responsável técnico monta a equipe.'}
+                texto={dados.podeMudar ? 'Use "Adicionar" para escolher os coordenadores de cuidados e cuidadores que vão atender.' : 'O responsável técnico monta a equipe.'}
               />
             ) : null}
             {dados.equipe.map((x) =>
@@ -252,11 +252,11 @@ export function AbaEquipe({ p, clinica, aoMudar }: { p: PacienteDetalhado; clini
               ...(gestaoFamilia
                 ? [
                     'Gestão pela família: a família continua montando o plano de cuidados pelo app.',
-                    'Profissional entra como Cuidador: registra os atendimentos e ajusta os turnos (escala dos cuidadores).',
+                    'Coordenador de Cuidados entra como Cuidador: registra os atendimentos e ajusta os turnos (escala dos cuidadores).',
                     'Cuidador registra doses, medições, ocorrências e plantões.',
                   ]
                 : [
-                    'Profissional entra como Corresponsável: monta e muda o plano de cuidados e registra.',
+                    'Coordenador de Cuidados entra como Corresponsável: monta e muda o plano de cuidados e registra.',
                     'Cuidador registra doses, medições, ocorrências e plantões.',
                   ]),
               'Quem está só cadastrado na Equipe recebe o convite quando entra na equipe de um paciente.',
@@ -314,7 +314,7 @@ export function AbaEquipe({ p, clinica, aoMudar }: { p: PacienteDetalhado; clini
             {peloCpf.achados?.usuarios.some((u) => dados.equipe.some((x) => x.usuarioId === u))
               ? 'Esta pessoa já está na equipe do paciente.'
               : peloCpf.ehCpf
-                ? 'Nenhum profissional ou cuidador disponível com este CPF. O administrativo cadastra em Equipe (menu).'
+                ? 'Nenhum coordenador de cuidados ou cuidador disponível com este CPF. O administrativo cadastra em Equipe (menu).'
                 : 'Ninguém disponível com esta busca.'}
           </Texto>
         ) : null}

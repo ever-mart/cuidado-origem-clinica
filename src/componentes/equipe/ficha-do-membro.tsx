@@ -209,7 +209,7 @@ export function FichaDoMembro({
               <Titulo nivel={2}>{atual.nome}</Titulo>
               <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
                 {funcoes.map((f) => (
-                  <Etiqueta key={f} texto={f === 'profissional' ? 'Profissional (Responsável)' : NOMES_FUNCAO[f]} tom={f === 'tecnico' || f === 'administrativo' ? 'info' : 'neutra'} icone={null} />
+                  <Etiqueta key={f} texto={f === 'profissional' ? 'Coordenador de Cuidados' : NOMES_FUNCAO[f]} tom={f === 'tecnico' || f === 'administrativo' ? 'info' : 'neutra'} icone={null} />
                 ))}
               </View>
             </View>

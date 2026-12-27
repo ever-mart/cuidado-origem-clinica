@@ -33,7 +33,7 @@ import {
 } from '@/servidor/chats';
 import { esp, quebra } from '@/tema/tokens';
 
-const funcaoDo = (m: ConversaDaEquipe) => (m.profissional && m.cuidador ? 'Profissional e cuidador' : m.profissional ? 'Profissional' : 'Cuidador');
+const funcaoDo = (m: ConversaDaEquipe) => (m.profissional && m.cuidador ? 'Coordenador de Cuidados e cuidador' : m.profissional ? 'Coordenador de Cuidados' : 'Cuidador');
 
 /** O que fica em volta do cartão da conversa, fora a área das mensagens (cartão, título e caixa de escrever). */
 const CARTAO_EM_VOLTA = 140;
@@ -72,7 +72,7 @@ function ChatDaEquipe({ clinica }: { clinica: MinhaClinica }) {
   if (lista.length === 0) {
     return (
       <Cartao>
-        <EstadoVazio icone="pessoas" titulo="Ninguém na equipe ainda" texto="Quando a clínica tiver profissionais e cuidadores, as conversas com eles aparecem aqui." />
+        <EstadoVazio icone="pessoas" titulo="Ninguém na equipe ainda" texto="Quando a clínica tiver coordenadores de cuidados e cuidadores, as conversas com eles aparecem aqui." />
       </Cartao>
     );
   }
@@ -175,7 +175,7 @@ export default function TelaMensagensDaEquipe() {
       {(clinica) => (
         <Pagina
           titulo="Mensagens da equipe"
-          subtitulo="Conversas com os profissionais e cuidadores. No app, eles leem e respondem em menu ⋮ → Chat com a clínica e recebem um aviso no celular. A família não vê.">
+          subtitulo="Conversas com os coordenadores de cuidados e cuidadores. No app, eles leem e respondem em menu ⋮ → Chat com a clínica e recebem um aviso no celular. A família não vê.">
           <ChatDaEquipe clinica={clinica} />
         </Pagina>
       )}

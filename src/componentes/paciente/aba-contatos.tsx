@@ -353,7 +353,7 @@ export function AbaContatos({ p }: { p: PacienteDetalhado }) {
                 também na escolha do profissional de saúde das consultas.
               </Texto>
             </View>
-            {!pode ? <Faixa tom="info" texto="Você vê os contatos. Para mudar, é preciso ser profissional da equipe deste paciente." /> : null}
+            {!pode ? <Faixa tom="info" texto="Você vê os contatos. Para mudar, é preciso ser Coordenador de Cuidados da equipe deste paciente." /> : null}
           </Cartao>
         }
       />
