@@ -670,9 +670,9 @@ especialistas** (fisioterapeuta, fonoaudiólogo, enfermeiro etc.). Migração
 | Plano | Plano Clínica | Plano Clínica por enquanto; plano mais barato a definir (D12) |
 
 - A pessoa com contrato em andamento não conta nos limites do plano do titular (`pessoas_do_titular`, `trava_equipe`).
-- Especialidades (27/12/2026, migração `20270311120000`): lista em texto livre **por clínica**
-  (`clinica_lista_especialidades`, sem repetir por acento, maiúscula ou espaço) e várias por pessoa
-  (`membro_especialidades`). O administrativo define em Equipe (cadastro e ficha), todos veem na equipe do paciente, e a
+- Especialidades (27/12/2026, migrações `20270311120000` e `20270312120000`): lista **única para todas as clínicas**, em
+  texto livre (`especialidades`, sem repetir por acento, maiúscula ou espaço), que o Console cadastra, corrige e exclui; e
+  várias por **pessoa** (`pessoa_especialidades`, cadastro central: valem em todas as clínicas dela). O administrativo define em Equipe (cadastro e ficha), todos veem na equipe do paciente, e a
   busca da tela Equipe aceita nome, CPF ou especialidade. `organizacao_membros.especialidade` ficou sem uso.
 
 ## 16. Menu Contratos (16/12/2026)

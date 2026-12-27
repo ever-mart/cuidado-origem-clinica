@@ -277,7 +277,7 @@ export async function reenviarConviteDoFamiliarEditado(convite: string, cpf: str
 export type PessoaPeloCpf =
   | { existe: false; conviteAberto: boolean; cadastrado: boolean }
   | { existe: true; membro: true; usuarioId: string; nome: string; email: string | null }
-  | { existe: true; membro: false; nome: string; email: string | null; conviteAberto: boolean; cadastrado: boolean };
+  | { existe: true; membro: false; nome: string; email: string | null; conviteAberto: boolean; cadastrado: boolean; /** Do cadastro central da pessoa (migração 20270312120000). */ especialidades: string[] };
 
 /** O CPF tem conta? Já é da clínica? (técnico e administrativo; conta no limite de consultas de CPF) */
 export async function pessoaNaClinica(clinica: string, cpf: string): Promise<PessoaPeloCpf> {
@@ -289,7 +289,15 @@ export async function pessoaNaClinica(clinica: string, cpf: string): Promise<Pes
   const s = (v: unknown) => (typeof v === 'string' ? v : null);
   if (o.existe !== true) return { existe: false, conviteAberto: o.convite_aberto === true, cadastrado: o.cadastrado === true };
   if (o.membro === true) return { existe: true, membro: true, usuarioId: s(o.usuario_id) ?? '', nome: s(o.nome) ?? '', email: s(o.email) };
-  return { existe: true, membro: false, nome: s(o.nome) ?? '', email: s(o.email), conviteAberto: o.convite_aberto === true, cadastrado: o.cadastrado === true };
+  return {
+    existe: true,
+    membro: false,
+    nome: s(o.nome) ?? '',
+    email: s(o.email),
+    conviteAberto: o.convite_aberto === true,
+    cadastrado: o.cadastrado === true,
+    especialidades: Array.isArray(o.especialidades) ? o.especialidades.filter((x): x is string => typeof x === 'string') : [],
+  };
 }
 
 /** Quem ainda não tem conta: o administrativo cadastra (com a senha inicial) e já convida. */

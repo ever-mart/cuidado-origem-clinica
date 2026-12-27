@@ -29,7 +29,7 @@ import { Gaveta } from '@/componentes/ui/gaveta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { dadosDoMembro, desligarMembro, mudarContatoDoMembro, mudarMembro, NOMES_FUNCAO, type DadosDoMembro } from '@/servidor/clinica';
 import { gerarSenhaInicial, linkDePrimeiroAcesso, novaSenhaInicialDoMembro, type LinkDePrimeiroAcesso } from '@/servidor/contas';
-import { definirEspecialidades, especialidadesDaEquipe } from '@/servidor/especialidades';
+import { avisoDeRetirada, definirEspecialidades, especialidadesDaEquipe } from '@/servidor/especialidades';
 import { esp } from '@/tema/tokens';
 
 const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
@@ -72,7 +72,7 @@ export function FichaDoMembro({
   const [conselho, setConselho] = useState({ sigla: 'COREN', uf: '', numero: '' });
   // Especialidades de quem está aberto (guardadas com o id, para não mostrar as de outra pessoa).
   // null = ainda não carregou (ou não deu para ler): o campo não aparece e nada é gravado por cima.
-  const [espec, setEspec] = useState<{ id: string; valor: EscolhaDeEspecialidades; salvas: string[]; lista: string[] } | null>(null);
+  const [espec, setEspec] = useState<{ id: string; valor: EscolhaDeEspecialidades; salvas: string[]; aguardando: string[]; lista: string[] } | null>(null);
   const [desligando, setDesligando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   // Nova senha inicial (acesso bloqueado ou sem o 1º acesso): 'pedir' mostra o campo; 'pronta' mostra os dados de acesso.
@@ -98,8 +98,10 @@ export function FichaDoMembro({
     );
     especialidadesDaEquipe(clinica).then(
       (r) => {
-        const salvas = r.membros[usuarioId] ?? [];
-        if (vivo) setEspec({ id: usuarioId, valor: { escolhidas: salvas, digitando: '' }, salvas, lista: r.lista });
+        // Pedida a retirada, o cadastro ainda a tem: ela sai da lista e aparece como esperando o Cuidador.
+        const aguardando = r.retiradas[usuarioId] ?? [];
+        const salvas = (r.membros[usuarioId] ?? []).filter((n) => !aguardando.includes(n));
+        if (vivo) setEspec({ id: usuarioId, valor: { escolhidas: salvas, digitando: '' }, salvas, aguardando, lista: r.lista });
       },
       () => vivo && setEspec(null)
     );
@@ -130,8 +132,10 @@ export function FichaDoMembro({
       if (!atual) return;
       const falta = especAtual ? faltaEscolher(especAtual.valor) : null;
       if (falta) throw new Error(falta);
+      let retirada = '';
       if (especAtual && especAtual.valor.escolhidas.join('|') !== especAtual.salvas.join('|')) {
-        await definirEspecialidades(clinica, atual.usuarioId, especAtual.valor.escolhidas);
+        const esperando = await definirEspecialidades(clinica, atual.usuarioId, especAtual.valor.escolhidas);
+        retirada = avisoDeRetirada(esperando.filter((n) => !especAtual.aguardando.includes(n)));
       }
       // Técnico e administrativo sem outra função: só as especialidades mudam aqui.
       if (!soResponsavel) {
@@ -142,7 +146,7 @@ export function FichaDoMembro({
           conselho: escolha !== 'cuidador' && conselho.numero.trim() ? { sigla: conselho.sigla.trim(), uf: conselho.uf.trim(), numero: conselho.numero.trim() } : null,
         });
       }
-      avisar(`Cadastro de ${atual.nome} atualizado.${soResponsavel ? '' : ' As equipes dos pacientes já seguem a função nova.'}`);
+      avisar(`Cadastro de ${atual.nome} atualizado.${soResponsavel ? '' : ' As equipes dos pacientes já seguem a função nova.'}${retirada}`);
       await aoMudar();
       aoFechar();
     });
@@ -309,13 +313,13 @@ export function FichaDoMembro({
             <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
           ) : null}
           {podeMudar && especAtual ? (
-            <CampoEspecialidades valor={especAtual.valor} sugestoes={especAtual.lista} aoMudar={(valor) => setEspec({ ...especAtual, valor })} />
+            <CampoEspecialidades valor={especAtual.valor} sugestoes={especAtual.lista} aguardando={especAtual.aguardando} aoMudar={(valor) => setEspec({ ...especAtual, valor })} />
           ) : null}
           {podeMudar ? null : soResponsavel ? (
-            <Dado rotulo="Especialidades" valor={especAtual?.salvas.join(', ') || '—'} />
+            <Dado rotulo="Especialidades" valor={[...(especAtual?.salvas ?? []), ...(especAtual?.aguardando ?? [])].join(', ') || '—'} />
           ) : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[4] }}>
-              <Dado rotulo="Especialidades" valor={especAtual?.salvas.join(', ') || '—'} />
+              <Dado rotulo="Especialidades" valor={[...(especAtual?.salvas ?? []), ...(especAtual?.aguardando ?? [])].join(', ') || '—'} />
               <Dado rotulo="Vínculo de trabalho" valor={atual.vinculoTrabalho?.toUpperCase() ?? '—'} />
               <Dado rotulo="Conselho" valor={atual.conselho?.numero ? `${atual.conselho.sigla}-${atual.conselho.uf} ${atual.conselho.numero}` : '—'} />
             </View>

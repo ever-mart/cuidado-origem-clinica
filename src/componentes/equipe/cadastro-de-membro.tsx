@@ -16,7 +16,8 @@
  *    mascarados (os dados pessoais e a senha são da pessoa) → função → cadastra;
  *  - não tem conta → o administrativo preenche os dados → a conta é criada,
  *    a pessoa entra na clínica e recebe o link de primeiro acesso.
- * Nos dois últimos, dá para pôr as especialidades da pessoa (27/12/2026).
+ * Nos dois últimos, dá para pôr as especialidades da pessoa (27/12/2026); quem
+ * já tem conta chega com as dela (cadastro central, migração 20270312120000).
  */
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
@@ -34,7 +35,7 @@ import { Texto, Titulo } from '@/componentes/ui/texto';
 import { CamposEndereco } from '@/componentes/paciente/aba-contatos';
 import { linkWhatsApp, mascararTelefone, type Endereco, type Telefone } from '@/regras/campos/mascaras';
 import { basePainel, cadastrarNaEquipe, pessoaNaClinica, type FuncaoNaClinica, type PessoaPeloCpf } from '@/servidor/contas';
-import { definirEspecialidades } from '@/servidor/especialidades';
+import { avisoDeRetirada, definirEspecialidades } from '@/servidor/especialidades';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -216,6 +217,9 @@ export const ENDERECO_VAZIO: Endereco = { cep: '', rua: '', numero: '', compleme
 /** Endereço preenchido o bastante para guardar (rua ou cidade); senão, nenhum. */
 export const enderecoOuNulo = (e: Endereco): Endereco | null => (e.rua.trim() || e.cidade.trim() ? e : null);
 
+/** As especialidades que a pessoa já tem no cadastro dela (vazio = conta nova). */
+const especialidadesDe = (p: PessoaPeloCpf | null) => (p?.existe && !p.membro ? p.especialidades : []);
+
 type Passo = 'cpf' | 'conta' | 'novo' | 'pronto';
 
 export function CadastroDeMembro({
@@ -294,6 +298,8 @@ export function CadastroDeMembro({
     executar(async () => {
       const r = await pessoaNaClinica(clinica, cpf);
       setPessoa(r);
+      // Quem já tem conta chega com as especialidades dela; quem não tem, sem nenhuma.
+      setEspecialidades({ escolhidas: especialidadesDe(r), digitando: '' });
       setPasso(r.existe && r.membro ? 'cpf' : ocupadoNaClinica(r) ? 'cpf' : r.existe ? 'conta' : 'novo');
     });
 
@@ -309,10 +315,12 @@ export function CadastroDeMembro({
   };
   /** A pessoa já está cadastrada: se as especialidades falharem, avisa e segue. */
   const salvarEspecialidades = async (usuarioId: string | null) => {
-    if (especialidades.escolhidas.length === 0) return;
+    // Não mexeu: ficam as que a pessoa já tinha no cadastro dela.
+    if (especialidades.escolhidas.join('|') === especialidadesDe(pessoa).join('|')) return;
     try {
       if (!usuarioId) throw new Error('sem o id da pessoa');
-      await definirEspecialidades(clinica, usuarioId, especialidades.escolhidas);
+      const retirada = avisoDeRetirada(await definirEspecialidades(clinica, usuarioId, especialidades.escolhidas));
+      if (retirada) avisar(retirada.trim());
     } catch {
       avisar('Cadastro feito, mas as especialidades não foram salvas. Clique na pessoa, na tela Equipe, e tente de novo.', 'erro');
     }
