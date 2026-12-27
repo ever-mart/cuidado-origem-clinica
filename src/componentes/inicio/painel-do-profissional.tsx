@@ -316,7 +316,7 @@ export function PainelDoProfissional({ pacientes, eu }: { pacientes: Paciente[];
     <View style={{ gap: esp[4] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: esp[3], flexWrap: 'wrap' }}>
         <Texto suave>
-          Você acompanha <Text style={{ fontFamily: fonte.textoForte, color: c.texto }}>{plural(ind.pacientes, 'paciente', 'pacientes')}</Text> como profissional · {periodoTexto}
+          Você acompanha <Text style={{ fontFamily: fonte.textoForte, color: c.texto }}>{plural(ind.pacientes, 'paciente', 'pacientes')}</Text> como Coordenador de Cuidados · {periodoTexto}
         </Texto>
         <Filtros opcoes={PERIODOS} valor={periodo} aoEscolher={setPeriodo} />
       </View>

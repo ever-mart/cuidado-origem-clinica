@@ -18,7 +18,6 @@ import {
   FileText,
   HeartPulse,
   Inbox,
-  ListChecks,
   LogOut,
   Mail,
   Menu,
@@ -26,6 +25,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Phone,
   Pill,
   Plus,
@@ -40,6 +40,7 @@ import {
   UserMinus,
   Users,
   Wallet,
+  WandSparkles,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -82,7 +83,8 @@ const ICONES = {
   estrela: Star,
   lixeira: Trash2,
   dinheiro: Wallet,
-  assistente: ListChecks,
+  assistente: WandSparkles,
+  lapis: Pencil,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;

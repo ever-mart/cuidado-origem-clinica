@@ -82,8 +82,8 @@ function montarPendencias(clinica: MinhaClinica, dados: DadosDaClinica | null, c
       tom: 'perigo',
       icone: 'relogio',
       titulo: `${nomeDoPaciente(p)}: paciente com cuidador e sem turnos`,
-      detalhe: 'Sem turno, o cuidador não consegue abrir o plantão nem registrar os cuidados. Cadastre os turnos no Plano de cuidados.',
-      acao: { titulo: 'Abrir', ir: () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato, aba: 'plano' } }) },
+      detalhe: 'Sem turno, o cuidador não consegue abrir o plantão nem registrar os cuidados. Cadastre os turnos na aba Turnos do paciente.',
+      acao: { titulo: 'Abrir', ir: () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato, aba: 'turnos' } }) },
     });
   const irPaciente = (p: Paciente) => () => router.push({ pathname: '/pacientes/[contrato]', params: { contrato: p.contrato } });
   for (const p of pacientes) {
@@ -277,7 +277,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}
               <Separador />
-              <Titulo nivel={2}>Seus pacientes como profissional</Titulo>
+              <Titulo nivel={2}>Seus pacientes como Coordenador de Cuidados</Titulo>
               <PainelDoProfissional pacientes={pacientes} eu={eu} />
             </View>
           ) : null}

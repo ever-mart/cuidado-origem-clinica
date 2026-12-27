@@ -13,7 +13,7 @@
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
 import { PainelDeEscalas } from '@/componentes/escalas/painel-de-escalas';
@@ -28,6 +28,8 @@ import { AbaRegistros } from '@/componentes/paciente/aba-registros';
 import { AbaRelatorios } from '@/componentes/paciente/aba-relatorios';
 import { AcoesDaRescisao, AndamentoDaRescisao, diasAteOFim } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { AbaTurnos } from '@/componentes/paciente/aba-turnos';
+import { CadastroDoPacienteGaveta } from '@/componentes/paciente/cadastro-do-paciente';
 import { TrilhaDoPaciente } from '@/componentes/trilha/trilha-do-paciente';
 import { useTrilha } from '@/componentes/trilha/use-trilha';
 import { Abas } from '@/componentes/ui/abas';
@@ -64,9 +66,9 @@ import {
 import { estoqueBaixo } from '@/servidor/estoque-paciente';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
-import { esp } from '@/tema/tokens';
+import { esp, raio } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'escala' | 'contatos' | 'chat' | 'estoque';
+type Aba = 'contrato' | 'familia' | 'plano' | 'turnos' | 'registros' | 'relatorios' | 'equipe' | 'escala' | 'contatos' | 'chat' | 'estoque';
 
 const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
   { valor: 'clinica', rotulo: NOMES_GESTAO.clinica },
@@ -422,6 +424,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const [p, setP] = useState<PacienteDetalhado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba | null>(null);
+  const [cadastroAberto, setCadastroAberto] = useState(false);
+  const c = useCores();
   // Medicamentos no estoque mínimo ou abaixo (bolinha vermelha na aba Estoque de Medicamentos).
   const [abaixo, setAbaixo] = useState(0);
   const vejo = !!p?.vejoRegistros;
@@ -450,9 +454,16 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
     }, [carregar])
   );
 
-  // Assistente (fase 1, 26/12/2026): a trilha de preparação deste paciente.
+  // Assistente (fase 1, 26/12/2026): a trilha de preparação deste paciente. Recarrega
+  // quando uma aba muda algo (equipe, plano, escala, contrato), para a etapa andar na hora.
   const soEste = useMemo(() => (p ? [p] : []), [p]);
-  const trilha = useTrilha(clinica, soEste).get(p?.contrato ?? '');
+  const [versaoDaTrilha, setVersaoDaTrilha] = useState(0);
+  const trilha = useTrilha(clinica, soEste, versaoDaTrilha).get(p?.contrato ?? '');
+  const aoMudar = useCallback(async () => {
+    await carregar();
+    setVersaoDaTrilha((v) => v + 1);
+  }, [carregar]);
+  const aoMudarEscala = useCallback(() => setVersaoDaTrilha((v) => v + 1), []);
 
   if (!p) {
     return <Pagina>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Pagina>;
@@ -463,29 +474,31 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   // Família só para o técnico e o administrativo.
   const encerrado = encerradoPorRescisao(p);
   // Etapa 6: depois do fim, só Registros (do período, só leitura) e Contrato.
-  // Ordem pedida em 14/12: Indicadores, Plano de cuidados, Família, Chat, Equipe, Contatos,
-  // Estoque de Medicamentos, Registros e Contrato (cada uma só para quem pode vê-la).
+  // Ordem pedida em 26/12: Indicadores, Plano de cuidados, Turnos, Escala, Equipe, Família,
+  // Estoque de Medicamentos, Contatos, Chat, Contrato e Registros (cada uma só para quem pode vê-la).
+  // Família, que o pedido não citou, fica junto da Equipe.
   const vr = p.vejoRegistros;
   const alertaDoEstoque = abaixo > 0 ? (abaixo === 1 ? '1 medicamento no estoque mínimo' : `${abaixo} medicamentos no estoque mínimo`) : undefined;
   const todas: ({ rotulo: string; valor: Aba; alerta?: string } | false)[] = encerrado
     ? [
         vr && { rotulo: 'Indicadores', valor: 'relatorios' },
         vr && { rotulo: 'Chat', valor: 'chat' },
-        vr && { rotulo: 'Registros', valor: 'registros' },
         { rotulo: 'Contrato', valor: 'contrato' },
+        vr && { rotulo: 'Registros', valor: 'registros' },
       ]
     : [
         vr && { rotulo: 'Indicadores', valor: 'relatorios' },
         vr && { rotulo: 'Plano de cuidados', valor: 'plano' },
-        (clinica.tecnico || adm) && { rotulo: 'Família', valor: 'familia' },
-        vr && { rotulo: 'Chat', valor: 'chat' },
-        comecou && { rotulo: 'Equipe', valor: 'equipe' },
+        vr && { rotulo: 'Turnos', valor: 'turnos' },
         // Escala de cuidadores deste paciente (20/12/2026): técnico e administrativo.
         comecou && (clinica.tecnico || adm) && { rotulo: 'Escala', valor: 'escala' },
-        comecou && { rotulo: 'Contatos', valor: 'contatos' },
+        comecou && { rotulo: 'Equipe', valor: 'equipe' },
+        (clinica.tecnico || adm) && { rotulo: 'Família', valor: 'familia' },
         vr && { rotulo: 'Estoque de Medicamentos', valor: 'estoque', alerta: alertaDoEstoque },
-        vr && { rotulo: 'Registros', valor: 'registros' },
+        comecou && { rotulo: 'Contatos', valor: 'contatos' },
+        vr && { rotulo: 'Chat', valor: 'chat' },
         { rotulo: 'Contrato', valor: 'contrato' },
+        vr && { rotulo: 'Registros', valor: 'registros' },
       ];
   const abas = todas.filter((a): a is { rotulo: string; valor: Aba; alerta?: string } => !!a);
   // A aba pode vir no endereço (?aba=plano), por exemplo de um link do Início.
@@ -507,10 +520,28 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           {nomeDoPaciente(p)}
         </Texto>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[4], flexWrap: 'wrap' }}>
+      {/* Clicar no cabeçalho abre o cadastro completo do paciente (pedido do Everson em 27/12/2026). */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir o cadastro completo de ${nomeDoPaciente(p)}`}
+        onPress={() => setCadastroAberto(true)}
+        style={(s) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: esp[4],
+          flexWrap: 'wrap',
+          alignSelf: 'flex-start',
+          padding: esp[2],
+          margin: -esp[2],
+          borderRadius: raio.g,
+          backgroundColor: (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
+        })}>
         <Avatar nome={nomeDoPaciente(p)} chave={p.contrato} tamanho={56} />
-        <View style={{ flex: 1, minWidth: 220, gap: esp[1] }}>
-          <Titulo>{nomeDoPaciente(p)}</Titulo>
+        <View style={{ minWidth: 220, gap: esp[1] }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+            <Titulo>{nomeDoPaciente(p)}</Titulo>
+            <Icone nome="lapis" cor={c.textoSuave} tamanho={18} />
+          </View>
           <Texto suave>{p.nome ? [idade(p.nascimento), p.nascimento ? `nascimento ${p.nascimento}` : null].filter(Boolean).join(' · ') || '—' : 'Pedido de contrato a quem já usa o app'}</Texto>
           <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
             <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />
@@ -518,7 +549,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
             {p.gestao === 'familia' ? <Etiqueta texto={NOMES_GESTAO.familia} tom="neutra" icone="pessoas" /> : null}
           </View>
         </View>
-      </View>
+      </Pressable>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       {encerrado ? (
         <Faixa
@@ -526,18 +557,21 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           texto={`Contrato encerrado em ${data(p.fimEm)}. Você vê só os registros do período do contrato (${data(p.inicioEm)} a ${data(p.fimEm)}), sem poder registrar nem mudar nada.`}
         />
       ) : null}
-      {!encerrado && trilha?.emPreparacao ? <TrilhaDoPaciente etapas={trilha.etapas} aoAbrir={setAba} /> : null}
+      {!encerrado && trilha?.emPreparacao ? <TrilhaDoPaciente etapas={trilha.etapas} abaAtual={abaAtual} aoAbrir={setAba} /> : null}
+      <CadastroDoPacienteGaveta contrato={p.contrato} aberta={cadastroAberto} aoFechar={() => setCadastroAberto(false)} aoMudar={carregar} />
       <Abas<Aba> abas={abas} valor={abaAtual} aoEscolher={setAba} />
       {abaAtual === 'registros' ? (
         <AbaRegistros contrato={p.contrato} encerrado={encerrado} />
       ) : abaAtual === 'relatorios' ? (
         <AbaRelatorios p={p} encerrado={encerrado} />
       ) : abaAtual === 'plano' ? (
-        <AbaPlano p={p} tecnico={clinica.tecnico} aoMudar={carregar} />
+        <AbaPlano p={p} tecnico={clinica.tecnico} aoMudar={aoMudar} />
+      ) : abaAtual === 'turnos' ? (
+        <AbaTurnos p={p} aoMudar={aoMudar} />
       ) : abaAtual === 'equipe' ? (
-        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} aoMudar={carregar} />
+        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} aoMudar={aoMudar} />
       ) : abaAtual === 'escala' ? (
-        <PainelDeEscalas org={clinica.id} contrato={p.contrato} />
+        <PainelDeEscalas org={clinica.id} contrato={p.contrato} aoMudar={aoMudarEscala} />
       ) : abaAtual === 'chat' ? (
         <AbaChat contrato={p.contrato} />
       ) : abaAtual === 'contatos' ? (
@@ -545,9 +579,9 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       ) : abaAtual === 'estoque' ? (
         <AbaEstoque p={p} aoAtualizar={setAbaixo} />
       ) : abaAtual === 'familia' ? (
-        <AbaFamilia p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} adm={adm} aoMudar={carregar} />
+        <AbaFamilia p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} adm={adm} aoMudar={aoMudar} />
       ) : (
-        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
+        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={aoMudar} />
       )}
     </Pagina>
   );

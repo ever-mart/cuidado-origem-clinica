@@ -28,10 +28,10 @@ export function SoGestao({ children, suporte }: { children: (clinica: MinhaClini
             <Cartao>
               <EstadoVazio
                 icone="convite"
-                titulo={suporte ? 'Só para o técnico, o administrativo e os profissionais' : 'Só para o técnico e o administrativo'}
+                titulo={suporte ? 'Só para o técnico, o administrativo e os coordenadores de cuidados' : 'Só para o técnico e o administrativo'}
                 texto={
                   suporte
-                    ? 'O Suporte Nexxiva da clínica fica com o responsável técnico, o administrativo e os profissionais. Para falar com a clínica, use o app: menu ⋮ → Chat com a clínica.'
+                    ? 'O Suporte Nexxiva da clínica fica com o responsável técnico, o administrativo e os coordenadores de cuidados. Para falar com a clínica, use o app: menu ⋮ → Chat com a clínica.'
                     : 'As mensagens da equipe ficam com o responsável técnico e o administrativo. Para falar com a clínica, use o app: menu ⋮ → Chat com a clínica.'
                 }
               />
