@@ -13,7 +13,7 @@
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
 import { PainelDeEscalas } from '@/componentes/escalas/painel-de-escalas';
@@ -29,6 +29,7 @@ import { AbaRelatorios } from '@/componentes/paciente/aba-relatorios';
 import { AcoesDaRescisao, AndamentoDaRescisao, diasAteOFim } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { AbaTurnos } from '@/componentes/paciente/aba-turnos';
+import { CadastroDoPacienteGaveta } from '@/componentes/paciente/cadastro-do-paciente';
 import { TrilhaDoPaciente } from '@/componentes/trilha/trilha-do-paciente';
 import { useTrilha } from '@/componentes/trilha/use-trilha';
 import { Abas } from '@/componentes/ui/abas';
@@ -65,7 +66,7 @@ import {
 import { estoqueBaixo } from '@/servidor/estoque-paciente';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
-import { esp } from '@/tema/tokens';
+import { esp, raio } from '@/tema/tokens';
 
 type Aba = 'contrato' | 'familia' | 'plano' | 'turnos' | 'registros' | 'relatorios' | 'equipe' | 'escala' | 'contatos' | 'chat' | 'estoque';
 
@@ -423,6 +424,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   const [p, setP] = useState<PacienteDetalhado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aba, setAba] = useState<Aba | null>(null);
+  const [cadastroAberto, setCadastroAberto] = useState(false);
+  const c = useCores();
   // Medicamentos no estoque mínimo ou abaixo (bolinha vermelha na aba Estoque de Medicamentos).
   const [abaixo, setAbaixo] = useState(0);
   const vejo = !!p?.vejoRegistros;
@@ -517,10 +520,28 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           {nomeDoPaciente(p)}
         </Texto>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[4], flexWrap: 'wrap' }}>
+      {/* Clicar no cabeçalho abre o cadastro completo do paciente (pedido do Everson em 27/12/2026). */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Abrir o cadastro completo de ${nomeDoPaciente(p)}`}
+        onPress={() => setCadastroAberto(true)}
+        style={(s) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: esp[4],
+          flexWrap: 'wrap',
+          alignSelf: 'flex-start',
+          padding: esp[2],
+          margin: -esp[2],
+          borderRadius: raio.g,
+          backgroundColor: (s as { hovered?: boolean }).hovered ? c.superficie2 : 'transparent',
+        })}>
         <Avatar nome={nomeDoPaciente(p)} chave={p.contrato} tamanho={56} />
-        <View style={{ flex: 1, minWidth: 220, gap: esp[1] }}>
-          <Titulo>{nomeDoPaciente(p)}</Titulo>
+        <View style={{ minWidth: 220, gap: esp[1] }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[2] }}>
+            <Titulo>{nomeDoPaciente(p)}</Titulo>
+            <Icone nome="lapis" cor={c.textoSuave} tamanho={18} />
+          </View>
           <Texto suave>{p.nome ? [idade(p.nascimento), p.nascimento ? `nascimento ${p.nascimento}` : null].filter(Boolean).join(' · ') || '—' : 'Pedido de contrato a quem já usa o app'}</Texto>
           <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
             <Etiqueta texto={rotuloDoEstado(p)} tom={tomDoEstado(p)} />
@@ -528,7 +549,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
             {p.gestao === 'familia' ? <Etiqueta texto={NOMES_GESTAO.familia} tom="neutra" icone="pessoas" /> : null}
           </View>
         </View>
-      </View>
+      </Pressable>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       {encerrado ? (
         <Faixa
@@ -537,6 +558,7 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         />
       ) : null}
       {!encerrado && trilha?.emPreparacao ? <TrilhaDoPaciente etapas={trilha.etapas} abaAtual={abaAtual} aoAbrir={setAba} /> : null}
+      <CadastroDoPacienteGaveta contrato={p.contrato} aberta={cadastroAberto} aoFechar={() => setCadastroAberto(false)} aoMudar={carregar} />
       <Abas<Aba> abas={abas} valor={abaAtual} aoEscolher={setAba} />
       {abaAtual === 'registros' ? (
         <AbaRegistros contrato={p.contrato} encerrado={encerrado} />
