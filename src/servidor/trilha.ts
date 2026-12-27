@@ -4,13 +4,19 @@
  *
  * O banco (migração 20270304120000 do Cuidado em Dia, função clinica_trilha)
  * devolve só contagens: profissionais e cuidadores na equipe de cada paciente,
- * turnos ativos do plano e, para o técnico e o administrativo, quantos
+ * cuidados ativos do plano (migração 20270309120000), turnos ativos e, para o técnico e o administrativo, quantos
  * cuidadores e profissionais a clínica tem cadastrados. As etapas são montadas
  * em componentes/trilha/etapas.ts.
  */
 import { chamar } from '@/servidor/cliente';
 
-export type NumerosDoContrato = { profissionaisNaEquipe: number; cuidadoresNaEquipe: number; turnosAtivos: number };
+export type NumerosDoContrato = {
+  profissionaisNaEquipe: number;
+  cuidadoresNaEquipe: number;
+  /** null enquanto o banco não tem a migração 20270309120000. */
+  cuidadosAtivos: number | null;
+  turnosAtivos: number;
+};
 
 export type NumerosDaTrilha = {
   /** null para o profissional (ele não vê a equipe da clínica). */
@@ -32,6 +38,7 @@ export async function lerTrilha(org: string): Promise<NumerosDaTrilha> {
     contratos.set(id, {
       profissionaisNaEquipe: numero(o.profissionais_na_equipe),
       cuidadoresNaEquipe: numero(o.cuidadores_na_equipe),
+      cuidadosAtivos: talvez(o.cuidados_ativos),
       turnosAtivos: numero(o.turnos_ativos),
     });
   }

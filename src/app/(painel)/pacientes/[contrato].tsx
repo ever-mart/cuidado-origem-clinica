@@ -28,6 +28,7 @@ import { AbaRegistros } from '@/componentes/paciente/aba-registros';
 import { AbaRelatorios } from '@/componentes/paciente/aba-relatorios';
 import { AcoesDaRescisao, AndamentoDaRescisao, diasAteOFim } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
+import { AbaTurnos } from '@/componentes/paciente/aba-turnos';
 import { TrilhaDoPaciente } from '@/componentes/trilha/trilha-do-paciente';
 import { useTrilha } from '@/componentes/trilha/use-trilha';
 import { Abas } from '@/componentes/ui/abas';
@@ -66,7 +67,7 @@ import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-type Aba = 'contrato' | 'familia' | 'plano' | 'registros' | 'relatorios' | 'equipe' | 'escala' | 'contatos' | 'chat' | 'estoque';
+type Aba = 'contrato' | 'familia' | 'plano' | 'turnos' | 'registros' | 'relatorios' | 'equipe' | 'escala' | 'contatos' | 'chat' | 'estoque';
 
 const OPCOES_GESTAO: { valor: Gestao; rotulo: string }[] = [
   { valor: 'clinica', rotulo: NOMES_GESTAO.clinica },
@@ -470,29 +471,31 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
   // Família só para o técnico e o administrativo.
   const encerrado = encerradoPorRescisao(p);
   // Etapa 6: depois do fim, só Registros (do período, só leitura) e Contrato.
-  // Ordem pedida em 14/12: Indicadores, Plano de cuidados, Família, Chat, Equipe, Contatos,
-  // Estoque de Medicamentos, Registros e Contrato (cada uma só para quem pode vê-la).
+  // Ordem pedida em 26/12: Indicadores, Plano de cuidados, Turnos, Escala, Equipe, Família,
+  // Estoque de Medicamentos, Contatos, Chat, Contrato e Registros (cada uma só para quem pode vê-la).
+  // Família, que o pedido não citou, fica junto da Equipe.
   const vr = p.vejoRegistros;
   const alertaDoEstoque = abaixo > 0 ? (abaixo === 1 ? '1 medicamento no estoque mínimo' : `${abaixo} medicamentos no estoque mínimo`) : undefined;
   const todas: ({ rotulo: string; valor: Aba; alerta?: string } | false)[] = encerrado
     ? [
         vr && { rotulo: 'Indicadores', valor: 'relatorios' },
         vr && { rotulo: 'Chat', valor: 'chat' },
-        vr && { rotulo: 'Registros', valor: 'registros' },
         { rotulo: 'Contrato', valor: 'contrato' },
+        vr && { rotulo: 'Registros', valor: 'registros' },
       ]
     : [
         vr && { rotulo: 'Indicadores', valor: 'relatorios' },
         vr && { rotulo: 'Plano de cuidados', valor: 'plano' },
-        (clinica.tecnico || adm) && { rotulo: 'Família', valor: 'familia' },
-        vr && { rotulo: 'Chat', valor: 'chat' },
-        comecou && { rotulo: 'Equipe', valor: 'equipe' },
+        vr && { rotulo: 'Turnos', valor: 'turnos' },
         // Escala de cuidadores deste paciente (20/12/2026): técnico e administrativo.
         comecou && (clinica.tecnico || adm) && { rotulo: 'Escala', valor: 'escala' },
-        comecou && { rotulo: 'Contatos', valor: 'contatos' },
+        comecou && { rotulo: 'Equipe', valor: 'equipe' },
+        (clinica.tecnico || adm) && { rotulo: 'Família', valor: 'familia' },
         vr && { rotulo: 'Estoque de Medicamentos', valor: 'estoque', alerta: alertaDoEstoque },
-        vr && { rotulo: 'Registros', valor: 'registros' },
+        comecou && { rotulo: 'Contatos', valor: 'contatos' },
+        vr && { rotulo: 'Chat', valor: 'chat' },
         { rotulo: 'Contrato', valor: 'contrato' },
+        vr && { rotulo: 'Registros', valor: 'registros' },
       ];
   const abas = todas.filter((a): a is { rotulo: string; valor: Aba; alerta?: string } => !!a);
   // A aba pode vir no endereço (?aba=plano), por exemplo de um link do Início.
@@ -541,6 +544,8 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
         <AbaRelatorios p={p} encerrado={encerrado} />
       ) : abaAtual === 'plano' ? (
         <AbaPlano p={p} tecnico={clinica.tecnico} aoMudar={aoMudar} />
+      ) : abaAtual === 'turnos' ? (
+        <AbaTurnos p={p} aoMudar={aoMudar} />
       ) : abaAtual === 'equipe' ? (
         <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} aoMudar={aoMudar} />
       ) : abaAtual === 'escala' ? (

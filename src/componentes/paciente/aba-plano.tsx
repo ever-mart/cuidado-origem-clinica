@@ -3,7 +3,7 @@
  *
  * Igual ao menu Cuidados do app: um cartão para cada tipo, na mesma ordem
  * (Medicamentos, Medições, Controles diários, Atividades, Procedimentos,
- * Consultas), e os Turnos. Os cartões abrem e fecham em sanfona (um aberto
+ * Consultas). Os turnos têm aba própria (Turnos, logo depois; 26/12/2026). Os cartões abrem e fecham em sanfona (um aberto
  * por vez; Medicamentos começa aberto): fechado, mostra quantos itens tem e o
  * alerta de estoque; aberto, a lista. No topo, "Novo cuidado" escolhe o tipo
  * sem precisar rolar a página. Clicar num item abre o formulário dele (os
@@ -18,7 +18,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { EditorDeCuidado, EditorDeTurno, type Edicao } from '@/componentes/paciente/editor-plano';
+import { EditorDeCuidado, type Edicao } from '@/componentes/paciente/editor-plano';
 import { Faixa } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Cartao } from '@/componentes/ui/cartao';
@@ -94,7 +94,7 @@ export function diasDoTurno(dias: DiaSemana[]): string {
   return n.map((d) => SIGLA[d]).join(', ');
 }
 
-export function AbaPlano({ p }: { p: PacienteDetalhado; tecnico: boolean; aoMudar: () => Promise<void> }) {
+export function AbaPlano({ p, aoMudar }: { p: PacienteDetalhado; tecnico: boolean; aoMudar: () => Promise<void> }) {
   const c = useCores();
   const [plano, setPlano] = useState<PlanoCompleto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -103,10 +103,8 @@ export function AbaPlano({ p }: { p: PacienteDetalhado; tecnico: boolean; aoMuda
   const [escolhendo, setEscolhendo] = useState(false);
   const emAndamento = p.estado === 'ativo' || p.estado === 'em_aviso';
   const podeEditar = p.meuPapel === 'responsavel' && emAndamento;
-  // Gestão pela família (migração 20270109120000): o profissional da clínica entra como
-  // Cuidador e muda só os turnos (escala dos cuidadores); o banco confere de novo.
+  // Gestão pela família (migração 20270109120000): a família monta os cuidados no app.
   const gestaoFamilia = p.gestao === 'familia';
-  const podeEditarTurnos = podeEditar || (gestaoFamilia && p.minhaEquipe && p.meuPapel === 'cuidador' && emAndamento);
 
   const carregar = useCallback(async () => {
     try {
@@ -137,7 +135,8 @@ export function AbaPlano({ p }: { p: PacienteDetalhado; tecnico: boolean; aoMuda
 
   const aoSalvar = async () => {
     setEdicao(null);
-    await carregar();
+    // A trilha do paciente também anda (etapa Plano de cuidados).
+    await Promise.all([carregar(), aoMudar()]);
   };
 
   function cartaoDa(categoria: CategoriaCuidado, icone: NomeDoIcone) {
@@ -249,7 +248,6 @@ export function AbaPlano({ p }: { p: PacienteDetalhado; tecnico: boolean; aoMuda
                       {CATEGORIAS.map((x) => (
                         <Botao key={x.categoria} titulo={t.cuidados.lista[x.categoria].novo} variante="secundario" pequeno onPress={() => novo({ tipo: 'cuidado', categoria: x.categoria })} />
                       ))}
-                      <Botao titulo="Novo turno" variante="secundario" pequeno onPress={() => novo({ tipo: 'turno' })} />
                     </View>
                   </View>
                 ) : (
@@ -264,55 +262,22 @@ export function AbaPlano({ p }: { p: PacienteDetalhado; tecnico: boolean; aoMuda
         }
         lateral={
           <>
-            <Cartao
-              titulo="Turnos"
-              gap={esp[3]}
-              acao={podeEditarTurnos ? <Botao titulo="Novo turno" icone="mais" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno' })} /> : null}>
-              {emAndamento && !plano.turnos.some((x) => x.ativo) ? (
-                <Faixa
-                  tom="atencao"
-                  texto={`${plano.turnos.length === 0 ? 'Nenhum turno cadastrado.' : 'Nenhum turno ligado.'} Sem turno, os cuidadores não conseguem abrir o plantão nem registrar os cuidados no app.`}
-                />
-              ) : plano.turnos.length === 0 ? (
-                <Texto suave>Nenhum turno cadastrado.</Texto>
-              ) : null}
-              {plano.turnos.map((tr) => (
-                <View key={tr.registroId} style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3] }}>
-                  <Icone nome="relogio" cor={c.textoSuave} />
-                  <View style={{ flex: 1 }}>
-                    <Texto peso="forte">
-                      {diasDoTurno(tr.diasSemana)} · {horarioDoTurno(tr)}
-                    </Texto>
-                    <Texto suave pequeno>
-                      {tr.qtdCuidadores === 1 ? '1 cuidador' : `${tr.qtdCuidadores} cuidadores`}
-                      {tr.ativo ? '' : ' · desligado'}
-                    </Texto>
-                  </View>
-                  {podeEditarTurnos ? <Botao titulo="Editar" variante="discreto" pequeno onPress={() => setEdicao({ tipo: 'turno', turno: tr })} /> : null}
-                </View>
-              ))}
-            </Cartao>
             <Cartao titulo="Quem muda o plano">
               {gestaoFamilia ? (
                 <Texto suave>
-                  Gestão pela família: a família muda os cuidados pelo app. Os profissionais da equipe do paciente ajustam só os turnos (escala dos cuidadores), aqui ou no
-                  app. Cada mudança fica nos Registros (filtro &quot;Agenda&quot;) e no histórico de cada item.
+                  Gestão pela família: a família muda os cuidados pelo app. O responsável técnico e os coordenadores de cuidados da equipe ajustam só os turnos, na aba
+                  Turnos. Cada mudança fica nos Registros (filtro &quot;Agenda&quot;) e no histórico de cada item.
                 </Texto>
               ) : (
                 <Texto suave>
-                  Os profissionais da equipe do paciente, aqui ou no app (é o mesmo plano). O técnico e os cuidadores veem. Cada mudança fica nos Registros (filtro
-                  &quot;Agenda&quot;) e no histórico de cada item.
+                  O responsável técnico e os coordenadores de cuidados da equipe do paciente, aqui ou no app (é o mesmo plano). Os cuidadores veem. Os turnos ficam na
+                  aba Turnos. Cada mudança fica nos Registros (filtro &quot;Agenda&quot;) e no histórico de cada item.
                 </Texto>
               )}
-              {gestaoFamilia && podeEditarTurnos ? <Faixa tom="info" texto="Você ajusta os turnos. Os cuidados ficam com a família." /> : null}
-              {!podeEditarTurnos ? (
+              {!podeEditar && !gestaoFamilia ? (
                 <Faixa
                   tom="info"
-                  texto={
-                    gestaoFamilia
-                      ? 'Você vê o plano. Os cuidados ficam com a família; os turnos, com os coordenadores de cuidados da equipe deste paciente.'
-                      : 'Você vê o plano. Para mudar, é preciso ser Coordenador de Cuidados da equipe deste paciente.'
-                  }
+                  texto="Você vê o plano. Quem muda é o responsável técnico ou um Coordenador de Cuidados da equipe deste paciente."
                 />
               ) : null}
             </Cartao>
@@ -329,7 +294,6 @@ export function AbaPlano({ p }: { p: PacienteDetalhado; tecnico: boolean; aoMuda
           aoSalvar={aoSalvar}
         />
       ) : null}
-      {edicao?.tipo === 'turno' ? <EditorDeTurno paciente={p} turno={edicao.turno ?? null} aoFechar={() => setEdicao(null)} aoSalvar={aoSalvar} /> : null}
     </>
   );
 }
