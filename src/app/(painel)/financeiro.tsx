@@ -95,7 +95,7 @@ function QuadroPorFaixa({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) 
   const linha = (chave: string, celulas: [string, string, string, string], cabecalho?: boolean) => (
     <View key={chave} role="row" style={{ flexDirection: 'row', alignItems: cabecalho ? 'flex-end' : 'center', gap: esp[2] }}>
       {celulas.map((t, i) => (
-        <View key={i} role={cabecalho ? 'columnheader' : 'cell'} style={{ flex: [1.4, 1, 1, 1.2][i] }}>
+        <View key={i} role={cabecalho ? 'columnheader' : 'cell'} style={{ flex: [1.55, 1, 1, 1.2][i] }}>
           <Texto pequeno peso={cabecalho ? 'forte' : i === 1 ? 'medio' : undefined} estilo={i === 0 ? undefined : { textAlign: 'right' }}>
             {t}
           </Texto>
