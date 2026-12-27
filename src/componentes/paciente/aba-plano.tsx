@@ -343,8 +343,8 @@ export function AbaPlano({ p, tecnico, aoMudar }: { p: PacienteDetalhado; tecnic
                   tom="info"
                   texto={
                     gestaoFamilia
-                      ? 'Você vê o plano. Os cuidados ficam com a família; os turnos, com os profissionais da equipe deste paciente.'
-                      : 'Você vê o plano. Para mudar, é preciso ser profissional da equipe deste paciente.'
+                      ? 'Você vê o plano. Os cuidados ficam com a família; os turnos, com os coordenadores de cuidados da equipe deste paciente.'
+                      : 'Você vê o plano. Para mudar, é preciso ser Coordenador de Cuidados da equipe deste paciente.'
                   }
                 />
               ) : null}

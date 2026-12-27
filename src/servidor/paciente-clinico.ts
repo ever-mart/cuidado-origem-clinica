@@ -114,7 +114,7 @@ export async function tirarDaEquipe(contrato: string, usuario: string): Promise<
   await chamar('clinica_tirar_da_equipe', { p_contrato: contrato, p_usuario: usuario });
 }
 
-export const NOME_DO_PAPEL = { responsavel: 'Profissional', cuidador: 'Cuidador' } as const;
+export const NOME_DO_PAPEL = { responsavel: 'Coordenador de Cuidados', cuidador: 'Cuidador' } as const;
 
 /**
  * Especialidade de cada membro da clínica ("Fisioterapeuta", "Enfermeira"...),
@@ -440,6 +440,6 @@ export async function gravarNoPlano(pessoa: string, tipo: 'cuidado_salvo' | 'tur
   const resultado = r?.resultados?.find((x) => x.id === id);
   if (resultado?.status !== 'aceito') {
     const motivo = resultado?.motivo ?? '';
-    throw new Error(/row-level security|policy/i.test(motivo) ? 'Só os profissionais da equipe deste paciente mudam o plano de cuidados.' : mensagemDoErro(motivo || 'Não foi possível salvar.'));
+    throw new Error(/row-level security|policy/i.test(motivo) ? 'Só os coordenadores de cuidados da equipe deste paciente mudam o plano de cuidados.' : mensagemDoErro(motivo || 'Não foi possível salvar.'));
   }
 }

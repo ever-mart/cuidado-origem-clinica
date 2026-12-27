@@ -54,11 +54,11 @@ type Funcao = 'cuidador' | 'profissional' | 'tecnico' | 'administrativo';
 const ORDEM: Funcao[] = ['tecnico', 'administrativo', 'profissional', 'cuidador'];
 const ROTULO: Record<Funcao, string> = {
   cuidador: 'Cuidadores',
-  profissional: 'Profissionais (Responsáveis)',
+  profissional: 'Coordenadores de Cuidados',
   tecnico: 'Responsável técnico',
   administrativo: 'Responsável administrativo',
 };
-const NOME_CURTO: Record<string, string> = { ...NOMES_FUNCAO, profissional: 'Profissional (Responsável)' };
+const NOME_CURTO: Record<string, string> = { ...NOMES_FUNCAO, profissional: 'Coordenador de Cuidados' };
 
 const data = (iso: string) => new Date(iso).toLocaleDateString('pt-BR');
 
@@ -278,7 +278,7 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
       titulo="Equipe da clínica"
       subtitulo={
         adm
-          ? 'Cadastre profissionais e cuidadores pelo CPF ou por planilha. Eles já entram na clínica e recebem por e-mail o link para criar a senha do app.'
+          ? 'Cadastre coordenadores de cuidados e cuidadores pelo CPF ou por planilha. Eles já entram na clínica e recebem por e-mail o link para criar a senha do app.'
           : 'Clique numa pessoa para ver o cadastro e reenviar o link de acesso ao app. Quem cuida de quem é a tela Escalas.'
       }
       acoes={
@@ -309,7 +309,7 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
             opcoes={[
               { rotulo: 'Todas as funções', valor: 'todas' as const, contagem: contar('todas') },
               { rotulo: 'Cuidador', valor: 'cuidador' as const, contagem: contar('cuidador') },
-              { rotulo: 'Profissional (Responsável)', valor: 'profissional' as const, contagem: contar('profissional') },
+              { rotulo: 'Coordenador de Cuidados', valor: 'profissional' as const, contagem: contar('profissional') },
               { rotulo: 'Responsável técnico', valor: 'tecnico' as const, contagem: contar('tecnico') },
               { rotulo: 'Administrativo', valor: 'administrativo' as const, contagem: contar('administrativo') },
             ]}
@@ -335,14 +335,14 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
             <EstadoVazio
               icone="pessoas"
               titulo="Ninguém aguardando paciente"
-              texto={podeAdicionar ? 'Use "Adicionar membro" ou "Importar planilha" para cadastrar profissionais e cuidadores.' : undefined}
+              texto={podeAdicionar ? 'Use "Adicionar membro" ou "Importar planilha" para cadastrar coordenadores de cuidados e cuidadores.' : undefined}
             />
           ) : (
             cadastrosVisiveis.map((v) => <LinhaDoCadastro key={v.id} v={v} podeCancelar={adm} aoCancelar={() => cancelar(v.id, 'Cadastro cancelado.')} />)
           )
         ) : visao === 'convites' ? (
           convitesVisiveis.length === 0 ? (
-            <EstadoVazio icone="convite" titulo="Nenhum convite enviado em aberto" texto="Cuidadores e profissionais entram sem convite. Convite só existe para o responsável técnico e o administrativo (feitos pela Nexxiva)." />
+            <EstadoVazio icone="convite" titulo="Nenhum convite enviado em aberto" texto="Cuidadores e coordenadores de cuidados entram sem convite. Convite só existe para o responsável técnico e o administrativo (feitos pela Nexxiva)." />
           ) : (
             convitesVisiveis.map((v) => <LinhaDoConvite key={v.id} v={v} podeCancelar={adm} aoCancelar={() => cancelar(v.id, 'Convite cancelado.')} />)
           )

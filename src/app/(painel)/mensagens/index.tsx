@@ -30,7 +30,7 @@ function Lista({ clinica }: { clinica: MinhaClinica }) {
   const itens: Item[] = [
     {
       titulo: 'Equipe',
-      texto: 'Conversas com cada profissional e cuidador da clínica: escala, dúvidas e avisos.',
+      texto: 'Conversas com cada coordenador de cuidados e cuidador da clínica: escala, dúvidas e avisos.',
       icone: 'pessoas',
       href: '/mensagens/equipe' as Href,
       naoLidas: resumo?.equipe ?? 0,

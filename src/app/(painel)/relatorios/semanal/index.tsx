@@ -102,7 +102,7 @@ function PaginaSemanal({ clinica }: { clinica: MinhaClinica }) {
   if (!clinica.tecnico && !clinica.profissional) {
     return (
       <Pagina titulo="Semanal para a família">
-        <EstadoVazio icone="arquivo" titulo="Sem acesso" texto="O relatório semanal é revisado pelo responsável técnico e pelos profissionais da equipe do paciente." />
+        <EstadoVazio icone="arquivo" titulo="Sem acesso" texto="O relatório semanal é revisado pelo responsável técnico e pelos coordenadores de cuidados da equipe do paciente." />
       </Pagina>
     );
   }

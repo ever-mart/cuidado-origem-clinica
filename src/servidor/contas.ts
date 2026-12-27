@@ -27,7 +27,7 @@ export class PrecisaCodigo extends Error {
  * conta e ainda não foi convidado, e para cuidadores e familiares, que usam só o app.
  */
 export const MSG_SEM_ACESSO_PAINEL =
-  'Você ainda não tem acesso ao painel. Para começar a usar, é preciso receber um convite: o responsável técnico e o administrativo são convidados pela Nexxiva, e os profissionais de saúde, pela clínica. Quando o convite chegar, entre com o seu CPF e senha. Cuidadores e familiares usam o app Cuidado em Dia.';
+  'Você ainda não tem acesso ao painel. Para começar a usar, é preciso receber um convite: o responsável técnico e o administrativo são convidados pela Nexxiva, e os coordenadores de cuidados, pela clínica. Quando o convite chegar, entre com o seu CPF e senha. Cuidadores e familiares usam o app Cuidado em Dia.';
 
 /** A conta foi criada, mas ainda não há convite: o painel não abre (nenhuma função liberada). */
 export class ContaSemConvite extends Error {

@@ -51,7 +51,7 @@ export const NOMES_DONO: Record<Dono, string> = {
   administrativo: 'Administrativo',
   familia: 'Família',
   tecnico: 'Responsável técnico',
-  profissional: 'Coordenador de cuidados',
+  profissional: 'Coordenador de Cuidados',
 };
 
 export type PerfilNaTrilha = { tecnico: boolean; administrativo: boolean };

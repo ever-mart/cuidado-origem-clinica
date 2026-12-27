@@ -198,7 +198,7 @@ export default function TelaSuporteNexxiva() {
       {(clinica) => (
         <Pagina
           titulo="Suporte Nexxiva"
-          subtitulo="Conversa da clínica: o técnico, o administrativo e os profissionais veem e escrevem. Atendimento de segunda a sexta, das 9h às 18h.">
+          subtitulo="Conversa da clínica: o técnico, o administrativo e os coordenadores de cuidados veem e escrevem. Atendimento de segunda a sexta, das 9h às 18h.">
           <SuporteNexxiva clinica={clinica} />
         </Pagina>
       )}

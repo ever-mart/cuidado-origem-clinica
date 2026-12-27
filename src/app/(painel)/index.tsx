@@ -277,7 +277,7 @@ function InicioDaClinica({ clinica }: { clinica: MinhaClinica }) {
             <View style={{ gap: esp[3] }}>
               {/* Linha separando os indicadores da clínica dos pacientes do profissional (18/12/2026). */}
               <Separador />
-              <Titulo nivel={2}>Seus pacientes como profissional</Titulo>
+              <Titulo nivel={2}>Seus pacientes como Coordenador de Cuidados</Titulo>
               <PainelDoProfissional pacientes={pacientes} eu={eu} />
             </View>
           ) : null}

@@ -115,7 +115,7 @@ export const NOMES_PENDENCIA: Record<string, string> = {
 export const NOMES_FUNCAO: Record<string, string> = {
   tecnico: 'Responsável técnico',
   administrativo: 'Responsável administrativo',
-  profissional: 'Profissional',
+  profissional: 'Coordenador de Cuidados',
   cuidador: 'Cuidador',
 };
 
