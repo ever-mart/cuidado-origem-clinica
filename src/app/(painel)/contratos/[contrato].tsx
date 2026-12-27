@@ -2,7 +2,8 @@
  * contratos/[contrato].tsx — um contrato (só o administrativo): número,
  * situação, paciente, gestão, aviso prévio combinado, datas e as pessoas do
  * contrato (a família no app e os convites em aberto). Clicar numa pessoa abre
- * a ficha dela, para corrigir os dados cadastrais.
+ * a ficha dela, para corrigir os dados cadastrais. O cartão "Ações" pede a
+ * rescisão (ou desiste dela), o mesmo da aba Contrato do paciente.
  *
  * As pessoas são as mesmas da aba Família do paciente: quem é adicionado lá
  * aparece aqui, e quem é adicionado aqui aparece lá.
@@ -13,6 +14,7 @@ import { Pressable, View } from 'react-native';
 
 import { AdicionarFamiliar } from '@/componentes/contratos/adicionar-familiar';
 import { FichaDaPessoaDoContrato } from '@/componentes/contratos/ficha-da-pessoa';
+import { AcoesDaRescisao } from '@/componentes/paciente/rescisao';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Avatar } from '@/componentes/ui/avatar';
 import { Botao } from '@/componentes/ui/botao';
@@ -35,7 +37,7 @@ import {
   type ContratoDetalhado,
   type PessoaDoContrato,
 } from '@/servidor/contratos';
-import { NOMES_GESTAO, NOMES_SITUACAO_FAMILIAR } from '@/servidor/pacientes';
+import { NOMES_GESTAO, NOMES_SITUACAO_FAMILIAR, verPaciente, type PacienteDetalhado } from '@/servidor/pacientes';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp, raio } from '@/tema/tokens';
@@ -105,13 +107,18 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
   const avisar = useAvisos();
   const { contrato } = useLocalSearchParams<{ contrato: string }>();
   const [c, setC] = useState<ContratoDetalhado | null>(null);
+  // A rescisão usa os mesmos dados e as mesmas ações da página do paciente.
+  const [paciente, setPaciente] = useState<PacienteDetalhado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [aberta, setAberta] = useState<PessoaDoContrato | null>(null);
 
   const carregar = useCallback(async () => {
     try {
-      setC(await verContrato(contrato));
+      const lido = await verContrato(contrato);
+      const comRescisao = lido.estado === 'ativo' || lido.estado === 'em_aviso';
+      setC(lido);
+      setPaciente(comRescisao ? await verPaciente(contrato) : null);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -213,25 +220,32 @@ function PaginaDoContrato({ clinica }: { clinica: MinhaClinica }) {
           </>
         }
         lateral={
-          <Cartao titulo="Responsável" gap={esp[2]}>
-            {c.responsavel ? (
-              <>
-                <Texto peso="forte">{c.responsavel.nome}</Texto>
-                <Texto suave pequeno>
-                  Familiar responsável · {NOMES_SITUACAO_FAMILIAR[c.responsavel.situacao].toLowerCase()}
-                </Texto>
-                {c.responsavel.telefone ? (
-                  <LinkTelefone telefone={c.responsavel.telefone} />
-                ) : (
+          <>
+            <Cartao titulo="Responsável" gap={esp[2]}>
+              {c.responsavel ? (
+                <>
+                  <Texto peso="forte">{c.responsavel.nome}</Texto>
                   <Texto suave pequeno>
-                    O telefone aparece quando o familiar aceitar o convite (ou se a conta foi criada pela clínica).
+                    Familiar responsável · {NOMES_SITUACAO_FAMILIAR[c.responsavel.situacao].toLowerCase()}
                   </Texto>
-                )}
-              </>
-            ) : (
-              <Texto suave>{c.estado === 'aguardando_titular' ? 'O titular vira o familiar responsável se aprovar o pedido.' : '—'}</Texto>
-            )}
-          </Cartao>
+                  {c.responsavel.telefone ? (
+                    <LinkTelefone telefone={c.responsavel.telefone} />
+                  ) : (
+                    <Texto suave pequeno>
+                      O telefone aparece quando o familiar aceitar o convite (ou se a conta foi criada pela clínica).
+                    </Texto>
+                  )}
+                </>
+              ) : (
+                <Texto suave>{c.estado === 'aguardando_titular' ? 'O titular vira o familiar responsável se aprovar o pedido.' : '—'}</Texto>
+              )}
+            </Cartao>
+            {paciente ? (
+              <Cartao titulo="Ações">
+                <AcoesDaRescisao p={paciente} aoMudar={carregar} />
+              </Cartao>
+            ) : null}
+          </>
         }
       />
       {aberta ? (
