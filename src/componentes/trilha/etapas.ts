@@ -11,7 +11,7 @@
  *  3. Aceite da família (familiar responsável ou titular, no app; se o convite
  *     venceu ou foi recusado, volta para o administrativo)
  *  4. Equipe do paciente (responsável técnico)
- *  5. Plano de cuidados e turnos (coordenador de cuidados: o profissional da
+ *  5. Plano de cuidados e turnos (responsável técnico ou coordenador de cuidados: o profissional da
  *     clínica na equipe do paciente; na gestão pela família, a família monta os
  *     cuidados e o coordenador os turnos)
  *  6. Escala (responsável técnico; o coordenador de cuidados entra na fase 2)
@@ -106,34 +106,36 @@ export function montarEtapas(
     destino: { tipo: 'aba', aba: 'contrato' },
   });
 
-  // 4. Equipe do paciente: só abre com o contrato ativo.
-  const temProfissional = n.profissionaisNaEquipe > 0;
+  // 4. Equipe do paciente: só abre com o contrato ativo. O RT e o administrativo não
+  // contam: o RT vê todos os pacientes sem estar na equipe (migração 20270308120000).
+  const temEquipe = n.profissionaisNaEquipe + n.cuidadoresNaEquipe > 0;
   etapas.push({
     chave: 'equipe_paciente',
     titulo: 'Montar a equipe do paciente',
     detalhe: !comecou
       ? 'Abre quando o contrato começar.'
-      : temProfissional
+      : temEquipe
         ? `${plural(n.profissionaisNaEquipe, 'coordenador de cuidados', 'coordenadores de cuidados')} e ${plural(n.cuidadoresNaEquipe, 'cuidador', 'cuidadores')} na equipe.`
-        : 'Ponha ao menos um coordenador de cuidados na equipe para montar o plano de cuidados.',
-    estado: !comecou ? 'depois' : temProfissional ? 'feito' : 'agora',
+        : 'Ponha na equipe os coordenadores de cuidados e cuidadores que vão atender.',
+    estado: !comecou ? 'depois' : temEquipe ? 'feito' : 'agora',
     dono: 'tecnico',
     destino: { tipo: 'aba', aba: 'equipe' },
   });
 
-  // 5. Plano de cuidados e turnos: precisa de um profissional na equipe.
+  // 5. Plano de cuidados e turnos: abre com o contrato ativo (o RT monta mesmo sem
+  // ninguém na equipe; o coordenador de cuidados, quando está na equipe).
   const temTurno = n.turnosAtivos > 0;
-  const planoAbre = comecou && temProfissional;
+  const planoAbre = comecou;
   etapas.push({
     chave: 'plano',
     titulo: 'Plano de cuidados e turnos',
     detalhe: !planoAbre
-      ? 'Depois da equipe do paciente.'
+      ? 'Abre quando o contrato começar.'
       : temTurno
         ? `${plural(n.turnosAtivos, 'turno ativo', 'turnos ativos')} no plano.`
         : p.gestao === 'familia'
-          ? 'A família monta os cuidados no app. O coordenador de cuidados cadastra os turnos.'
-          : 'O coordenador de cuidados monta os cuidados e cadastra os turnos. A escala precisa de ao menos um turno.',
+          ? 'A família monta os cuidados no app. O responsável técnico ou o coordenador de cuidados cadastra os turnos.'
+          : 'O responsável técnico ou o coordenador de cuidados monta os cuidados e cadastra os turnos. A escala precisa de ao menos um turno.',
     estado: !planoAbre ? 'depois' : temTurno ? 'feito' : 'agora',
     dono: 'profissional',
     destino: { tipo: 'aba', aba: 'plano' },
@@ -161,7 +163,7 @@ export function montarEtapas(
     ...e,
     comigo:
       e.estado === 'agora' &&
-      (e.dono === 'administrativo' ? perfil.administrativo : e.dono === 'tecnico' ? perfil.tecnico : e.dono === 'profissional' ? p.minhaEquipe : false),
+      (e.dono === 'administrativo' ? perfil.administrativo : e.dono === 'tecnico' ? perfil.tecnico : e.dono === 'profissional' ? p.minhaEquipe || perfil.tecnico : false),
   }));
 }
 
