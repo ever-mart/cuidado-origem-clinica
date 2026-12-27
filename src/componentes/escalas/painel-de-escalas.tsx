@@ -230,7 +230,7 @@ export function PainelDeEscalas({ org, contrato, aoMudar }: { org: string; contr
           <LinhaDoCabecalho dias={dias} titulo={visao === 'paciente' ? 'Turno' : 'Cuidador'} />
           {visao === 'paciente'
             ? pacientes.map((p) => <BlocoDoPaciente key={p.contrato} p={p} dias={dias} hoje={dados.hoje} contas={contas} sel={sel} pincel={pincel} nome={nome} aoClicar={clicarVaga} />)
-            : <PorCuidador dados={dados} contas={contas} dias={dias} filtro={filtro} sel={sel} aoClicar={clicarVaga} />}
+            : <PorCuidador dados={dados} contas={contas} dias={dias} filtro={filtro} contrato={contrato} sel={sel} aoClicar={clicarVaga} />}
         </View>
       </ScrollView>
       <Legenda />
@@ -474,9 +474,28 @@ function BotaoDaVaga({ v, marcada, passado, rotulo, descricao, aoClicar, segunda
   );
 }
 
-function PorCuidador(props: { dados: DadosDaEscala; contas: ContasDaSemana; dias: string[]; filtro: string; sel: Selecao | null; aoClicar: (s: Selecao) => void }) {
+function PorCuidador(props: {
+  dados: DadosDaEscala;
+  contas: ContasDaSemana;
+  dias: string[];
+  filtro: string;
+  /** Aba Escala de um paciente: só os cuidadores da equipe dele (26/12/2026). */
+  contrato?: string;
+  sel: Selecao | null;
+  aoClicar: (s: Selecao) => void;
+}) {
   const c = useCores();
-  const ids = [...new Set([...props.dados.pessoas.map((p) => p.id), ...props.contas.ocupacoes.map((o) => o.usuarioId)])];
+  const { contrato } = props;
+  const ids = contrato
+    ? [...new Set([...props.dados.pessoas.filter((p) => p.contratos.includes(contrato)).map((p) => p.id), ...props.contas.ocupacoes.filter((o) => o.contrato === contrato).map((o) => o.usuarioId)])]
+    : [...new Set([...props.dados.pessoas.map((p) => p.id), ...props.contas.ocupacoes.map((o) => o.usuarioId)])];
+  if (contrato && ids.length === 0) {
+    return (
+      <View style={{ padding: esp[4], borderTopWidth: 1, borderTopColor: c.borda }}>
+        <Texto suave>Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe.</Texto>
+      </View>
+    );
+  }
   return (
     <>
       {ids.map((id) => {
