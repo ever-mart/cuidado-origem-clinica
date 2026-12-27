@@ -20,12 +20,14 @@ import { Texto } from '@/componentes/ui/texto';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
-export function TrilhaDoPaciente({ etapas, aoAbrir }: { etapas: Etapa[]; aoAbrir: (aba: AbaDaTrilha) => void }) {
+export function TrilhaDoPaciente({ etapas, abaAtual, aoAbrir }: { etapas: Etapa[]; abaAtual?: string; aoAbrir: (aba: AbaDaTrilha) => void }) {
   const c = useCores();
   const atual = etapaAtual(etapas);
   const feitas = etapas.filter((e) => e.estado === 'feito').length;
   // Um só "Continuar": na primeira etapa em andamento que é de quem está logado.
   const continuar = etapas.find((e) => e.comigo && e.destino);
+  // Já na aba da etapa: sem botão (não teria para onde ir); a etiqueta diz que é aqui.
+  const aquiMesmo = !!continuar && continuar.destino?.tipo === 'aba' && continuar.destino.aba === abaAtual;
   const abrir = (e: Etapa) => {
     if (!e.destino) return;
     if (e.destino.tipo === 'menu_equipe') router.navigate('/equipe');
@@ -56,9 +58,14 @@ export function TrilhaDoPaciente({ etapas, aoAbrir }: { etapas: Etapa[]; aoAbrir
               </Texto>
             </View>
             {e.estado === 'agora' ? (
-              <Etiqueta texto={e.comigo ? 'Com você' : `Com: ${NOMES_DONO[e.dono]}`} tom={e.comigo ? 'atencao' : 'neutra'} icone={null} pequena />
+              <Etiqueta
+                texto={e === continuar && aquiMesmo ? 'Com você, nesta aba' : e.comigo ? 'Com você' : `Com: ${NOMES_DONO[e.dono]}`}
+                tom={e.comigo ? 'atencao' : 'neutra'}
+                icone={null}
+                pequena
+              />
             ) : null}
-            {e === continuar ? <Botao titulo="Continuar" icone="seta" pequeno onPress={() => abrir(e)} /> : null}
+            {e === continuar && !aquiMesmo ? <Botao titulo="Continuar" icone="seta" pequeno onPress={() => abrir(e)} /> : null}
           </View>
         );
       })}

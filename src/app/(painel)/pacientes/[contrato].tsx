@@ -450,9 +450,16 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
     }, [carregar])
   );
 
-  // Assistente (fase 1, 26/12/2026): a trilha de preparação deste paciente.
+  // Assistente (fase 1, 26/12/2026): a trilha de preparação deste paciente. Recarrega
+  // quando uma aba muda algo (equipe, plano, escala, contrato), para a etapa andar na hora.
   const soEste = useMemo(() => (p ? [p] : []), [p]);
-  const trilha = useTrilha(clinica, soEste).get(p?.contrato ?? '');
+  const [versaoDaTrilha, setVersaoDaTrilha] = useState(0);
+  const trilha = useTrilha(clinica, soEste, versaoDaTrilha).get(p?.contrato ?? '');
+  const aoMudar = useCallback(async () => {
+    await carregar();
+    setVersaoDaTrilha((v) => v + 1);
+  }, [carregar]);
+  const aoMudarEscala = useCallback(() => setVersaoDaTrilha((v) => v + 1), []);
 
   if (!p) {
     return <Pagina>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Pagina>;
@@ -526,18 +533,18 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
           texto={`Contrato encerrado em ${data(p.fimEm)}. Você vê só os registros do período do contrato (${data(p.inicioEm)} a ${data(p.fimEm)}), sem poder registrar nem mudar nada.`}
         />
       ) : null}
-      {!encerrado && trilha?.emPreparacao ? <TrilhaDoPaciente etapas={trilha.etapas} aoAbrir={setAba} /> : null}
+      {!encerrado && trilha?.emPreparacao ? <TrilhaDoPaciente etapas={trilha.etapas} abaAtual={abaAtual} aoAbrir={setAba} /> : null}
       <Abas<Aba> abas={abas} valor={abaAtual} aoEscolher={setAba} />
       {abaAtual === 'registros' ? (
         <AbaRegistros contrato={p.contrato} encerrado={encerrado} />
       ) : abaAtual === 'relatorios' ? (
         <AbaRelatorios p={p} encerrado={encerrado} />
       ) : abaAtual === 'plano' ? (
-        <AbaPlano p={p} tecnico={clinica.tecnico} aoMudar={carregar} />
+        <AbaPlano p={p} tecnico={clinica.tecnico} aoMudar={aoMudar} />
       ) : abaAtual === 'equipe' ? (
-        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} aoMudar={carregar} />
+        <AbaEquipe p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} aoMudar={aoMudar} />
       ) : abaAtual === 'escala' ? (
-        <PainelDeEscalas org={clinica.id} contrato={p.contrato} />
+        <PainelDeEscalas org={clinica.id} contrato={p.contrato} aoMudar={aoMudarEscala} />
       ) : abaAtual === 'chat' ? (
         <AbaChat contrato={p.contrato} />
       ) : abaAtual === 'contatos' ? (
@@ -545,9 +552,9 @@ function PaginaDoPaciente({ clinica }: { clinica: MinhaClinica }) {
       ) : abaAtual === 'estoque' ? (
         <AbaEstoque p={p} aoAtualizar={setAbaixo} />
       ) : abaAtual === 'familia' ? (
-        <AbaFamilia p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} adm={adm} aoMudar={carregar} />
+        <AbaFamilia p={p} clinica={clinica.id} nomeDaClinica={clinica.nome} adm={adm} aoMudar={aoMudar} />
       ) : (
-        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={carregar} />
+        <AbaContrato p={p} clinica={clinica.id} adm={adm} aoMudar={aoMudar} />
       )}
     </Pagina>
   );

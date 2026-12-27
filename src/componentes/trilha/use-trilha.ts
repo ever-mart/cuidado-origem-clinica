@@ -19,7 +19,8 @@ import { lerTrilha, type NumerosDaTrilha } from '@/servidor/trilha';
 
 export type TrilhaDoPaciente = { etapas: Etapa[]; emPreparacao: boolean };
 
-export function useTrilha(clinica: MinhaClinica, pacientes: Paciente[]): Map<string, TrilhaDoPaciente> {
+/** `versao`: quem usa sobe o número quando algo da trilha muda na própria tela (equipe, plano, escala). */
+export function useTrilha(clinica: MinhaClinica, pacientes: Paciente[], versao = 0): Map<string, TrilhaDoPaciente> {
   const [numeros, setNumeros] = useState<NumerosDaTrilha | null>(null);
   const [vagas, setVagas] = useState<Map<string, number> | null>(null);
   const veEscala = clinica.tecnico || clinica.administrativo;
@@ -45,9 +46,9 @@ export function useTrilha(clinica: MinhaClinica, pacientes: Paciente[]): Map<str
       // A trilha só ajuda: se não carregar, a tela segue sem ela.
       () => n === busca.current && setNumeros(null)
     );
-    // `chave` entra para recarregar quando um contrato muda de estado.
+    // `chave` entra para recarregar quando um contrato muda de estado; `versao`, quando a tela avisa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clinica.id, veEscala, chave]);
+  }, [clinica.id, veEscala, chave, versao]);
 
   useEffect(carregar, [carregar]);
   useFocusEffect(carregar);
