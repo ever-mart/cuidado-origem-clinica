@@ -84,7 +84,7 @@ function rotuloDaSemana(dias: string[]): string {
 }
 
 /** `contrato`: só este paciente (aba Escala da página do paciente). */
-export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: string }) {
+export function PainelDeEscalas({ org, contrato, aoMudar }: { org: string; contrato?: string; aoMudar?: () => void }) {
   const c = useCores();
   const avisar = useAvisos();
   const { width, height } = useWindowDimensions();
@@ -144,6 +144,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
       await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia), desde: alvo.dia } : { dia: alvo.dia });
       setSel(null);
       carregar();
+      aoMudar?.();
     } catch (e) {
       avisar(mensagemDoErro(e), 'erro');
     } finally {
@@ -158,6 +159,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
       avisar(`Voltou à escala fixa em ${ddmm(alvo.dia)}.`);
       setSel(null);
       carregar();
+      aoMudar?.();
     } catch (e) {
       avisar(mensagemDoErro(e), 'erro');
     } finally {
