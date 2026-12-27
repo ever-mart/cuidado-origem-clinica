@@ -85,6 +85,30 @@ function trechosDe(dias: unknown): Trecho[] {
   return saida;
 }
 
+export type LinhaDaFaixa = { de: number; ate: number | null; preco: number; pacientes: number; centavos: number };
+
+/**
+ * Abre o valor previsto do mês por faixa de preço. A conta é do banco
+ * (mensalidade_centavos); aqui ela só é dividida para mostrar na tela.
+ * `pacientes` é a média do mês: igual à quantidade do dia quando ela não muda.
+ * null = as faixas de hoje não explicam os valores do banco (preço mudou no meio
+ * do mês), e então não há um quadro certo para mostrar.
+ */
+export function previstoPorFaixa(m: MesAtual, faixas: Faixa[]): LinhaDaFaixa[] | null {
+  const trechos = [...m.passados, ...m.restantes].filter((t) => !t.piloto);
+  if (trechos.length === 0 || faixas.length === 0 || m.diasNoMes <= 0) return null;
+  const naFaixa = (pacientes: number, i: number) => Math.max(0, Math.min(pacientes, faixas[i].ate ?? Infinity) - (faixas[i - 1]?.ate ?? 0));
+  if (trechos.some((t) => faixas.reduce((s, f, i) => s + naFaixa(t.pacientes, i) * f.centavos, 0) !== t.centavos)) return null;
+  // Arredonda o acumulado, para as linhas somarem exatamente o total.
+  let acumulado = 0;
+  return faixas.map((f, i) => {
+    const pacientesDia = trechos.reduce((s, t) => s + naFaixa(t.pacientes, i) * t.dias, 0);
+    const antes = Math.round(acumulado / m.diasNoMes);
+    acumulado += pacientesDia * f.centavos;
+    return { de: (faixas[i - 1]?.ate ?? 0) + 1, ate: f.ate, preco: f.centavos, pacientes: pacientesDia / m.diasNoMes, centavos: Math.round(acumulado / m.diasNoMes) - antes };
+  });
+}
+
 /** null = o banco ainda não tem a migração do mês atual (a tela só não mostra a previsão). */
 export async function mesAtualDaClinica(org: string): Promise<MesAtual | null> {
   let r: Linha;
