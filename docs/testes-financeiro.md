@@ -13,5 +13,8 @@ Antes: migração `20270217120000_clinica_ve_faturas_e_notas.sql` do Cuidado em 
 7. **Previsto no mês atual**: aparece no topo, com o valor até ontem. Tocar mostra os
    dias já contados e a previsão até o fim do mês. Contrato novo ou encerrado muda a
    previsão (migração `20270218120000_clinica_mes_atual_previsto.sql`).
-8. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
+8. **Cálculo por faixa** (27/12/2026): no fim de "ver como foi calculado", o quadro mostra
+   preço, pacientes e valor de cada faixa, e a soma é igual ao previsto no mês. Se a
+   quantidade mudou no mês, a coluna de pacientes mostra a média, com um aviso.
+9. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
    `/financeiro` mostra só um aviso.

@@ -28,8 +28,10 @@ import {
   NOMES_FATURA,
   NOMES_FORMA,
   porcento,
+  previstoPorFaixa,
   reais,
   type Condicoes,
+  type Faixa as FaixaDePreco,
   type Fatura,
   type Financeiro,
   type MesAtual,
@@ -38,6 +40,7 @@ import {
   type Trecho,
 } from '@/servidor/financeiro';
 import { ComClinica } from '@/sessao/guarda';
+import { useCores } from '@/tema/tema';
 import { esp, type Tom } from '@/tema/tokens';
 
 const TOM: Record<SituacaoDaFatura, Tom> = {
@@ -51,6 +54,7 @@ const TOM: Record<SituacaoDaFatura, Tom> = {
 };
 const pagavel = (f: Fatura) => f.situacao === 'aberta' || f.situacao === 'vencida';
 const pacientes = (n: number) => `${n} ${n === 1 ? 'paciente' : 'pacientes'}`;
+const nomeDaFaixa = (de: number, ate: number | null) => (ate === null ? `${de} ou mais pacientes` : `${de} a ${ate} pacientes`);
 const abrir = (url: string | null) => {
   if (url) void Linking.openURL(url);
 };
@@ -76,7 +80,50 @@ function LinhasDosTrechos({ trechos, diasNoMes }: { trechos: Trecho[]; diasNoMes
   ));
 }
 
-function DetalheDoMes({ m }: { m: MesAtual }) {
+/** O previsto do mês aberto por faixa: preço × pacientes na faixa = valor. */
+function QuadroPorFaixa({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) {
+  const c = useCores();
+  const linhas = previstoPorFaixa(m, faixas);
+  if (!linhas) {
+    return m.soPiloto || faixas.length === 0 ? null : (
+      <Texto suave pequeno>
+        Os preços combinados mudaram neste mês. Por isso o cálculo por faixa não aparece.
+      </Texto>
+    );
+  }
+  const media = linhas.some((l) => !Number.isInteger(l.pacientes));
+  const linha = (chave: string, celulas: [string, string, string, string], cabecalho?: boolean) => (
+    <View key={chave} role="row" style={{ flexDirection: 'row', alignItems: cabecalho ? 'flex-end' : 'center', gap: esp[2] }}>
+      {celulas.map((t, i) => (
+        <View key={i} role={cabecalho ? 'columnheader' : 'cell'} style={{ flex: [1.4, 1, 1, 1.2][i] }}>
+          <Texto pequeno peso={cabecalho ? 'forte' : i === 1 ? 'medio' : undefined} estilo={i === 0 ? undefined : { textAlign: 'right' }}>
+            {t}
+          </Texto>
+        </View>
+      ))}
+    </View>
+  );
+  return (
+    <View style={{ gap: esp[2] }}>
+      <View role="table" aria-label="Cálculo por faixa de preço" style={{ gap: esp[2] }}>
+        {linha('titulo', ['Preços combinados', 'Vl. por paciente', 'Qt. pacientes', 'Vl. total'], true)}
+        {linhas.map((l) => linha(String(l.de), [nomeDaFaixa(l.de, l.ate), reais(l.preco), l.pacientes.toLocaleString('pt-BR', { maximumFractionDigits: 2 }), reais(l.centavos)]))}
+      </View>
+      <View style={{ alignSelf: 'flex-end', borderTopWidth: 2, borderTopColor: c.destaque, paddingTop: esp[2] }}>
+        <Texto pequeno peso="forte" estilo={{ textAlign: 'right' }}>
+          {reais(m.previsto)}
+        </Texto>
+      </View>
+      {media ? (
+        <Texto suave pequeno>
+          A quantidade de pacientes é a média do mês, porque ela mudou ou houve dias sem cobrança.
+        </Texto>
+      ) : null}
+    </View>
+  );
+}
+
+function DetalheDoMes({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) {
   return (
     <View style={{ gap: esp[5] }}>
       <Texto suave>É uma estimativa. O valor muda se entrar ou sair paciente. Descontos e acréscimos só entram na fatura, que fecha no começo do mês que vem.</Texto>
@@ -95,6 +142,7 @@ function DetalheDoMes({ m }: { m: MesAtual }) {
       <Texto suave pequeno>
         Cada dia vale a mensalidade daquela quantidade de pacientes dividida por {m.diasNoMes}.
       </Texto>
+      <QuadroPorFaixa m={m} faixas={faixas} />
     </View>
   );
 }
@@ -173,7 +221,7 @@ function PrecosCombinados({ k, email }: { k: Condicoes; email: string | null }) 
       <View style={{ gap: esp[2] }}>
         {k.faixas.map((x, i) => {
           const de = (k.faixas[i - 1]?.ate ?? 0) + 1;
-          return <Linha key={de} rotulo={x.ate === null ? `${de} ou mais pacientes` : `${de} a ${x.ate} pacientes`} valor={reais(x.centavos)} />;
+          return <Linha key={de} rotulo={nomeDaFaixa(de, x.ate)} valor={reais(x.centavos)} />;
         })}
       </View>
       <Texto suave pequeno>Preço por paciente no mês. Cada faixa vale só para os pacientes dentro dela.</Texto>
@@ -289,7 +337,7 @@ function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
         </>
       )}
       <Gaveta aberta={verMes && !!mes} titulo={mes ? `Previsão de ${mesCurto(mes.competencia)}` : ''} subtitulo={mes ? (mes.soPiloto ? 'piloto, sem cobrança' : reais(mes.previsto)) : undefined} aoFechar={() => setVerMes(false)}>
-        {mes ? <DetalheDoMes m={mes} /> : null}
+        {mes ? <DetalheDoMes m={mes} faixas={dados?.condicoes?.faixas ?? []} /> : null}
       </Gaveta>
       <Gaveta aberta={!!detalhe} titulo={detalhe ? `Fatura de ${mesCurto(detalhe.competencia)}` : ''} subtitulo={detalhe ? reais(detalhe.total) : undefined} aoFechar={() => setAberta(null)}>
         {detalhe ? <DetalheDaFatura f={detalhe} /> : null}
