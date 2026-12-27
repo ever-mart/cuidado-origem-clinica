@@ -11,10 +11,12 @@
  * - Escala fixa (azul) se repete toda semana; troca (amarela) vale só para o
  *   dia. A escolha "Toda semana / Só neste dia" vale para tudo que se faz na
  *   tela. "Voltar à escala fixa" desfaz as trocas do dia.
- * - Clique numa vaga: à direita, os cuidadores da equipe do paciente (livres
- *   primeiro, com as horas da semana; ocupados avisados). Só quem já está na
- *   equipe do paciente aparece (pedido do Everson em 26/12/2026): para escalar
- *   alguém novo, ponha a pessoa na equipe antes (aba Equipe do paciente).
+ * - Clique numa vaga: à direita, a lista de cuidadores (da equipe e livres
+ *   primeiro, com as horas da semana; ocupados avisados). Na aba Escala de um
+ *   paciente, só quem já está na equipe dele (pedido do Everson em 26/12/2026).
+ *   No menu Escalas, com todos os pacientes, aparecem também os de fora da
+ *   equipe, e quem é escalado entra na equipe do paciente junto (só o
+ *   responsável técnico; o banco confere).
  * - Mudança na escala fixa vale do dia clicado em diante; dias que já passaram
  *   ficam como estavam e não se mexem mais (pedido do Everson em 20/12/2026;
  *   migração 20270206120000).
@@ -176,9 +178,10 @@ export function PainelDeEscalas({ org, contrato, aoMudar }: { org: string; contr
       const v = contas?.celulas.get(chaveDaCelula(alvo.contrato, alvo.turnoId, alvo.dia))?.find((x) => x.vaga === alvo.vaga);
       if (v?.usuarioId) void mudar(alvo, null);
     } else if (pincel) {
-      // Só quem já está na equipe do paciente entra na escala dele (26/12/2026).
+      // Na aba Escala do paciente, só quem já está na equipe dele; no menu Escalas, quem é
+      // escalado entra na equipe junto (26/12/2026).
       const naEquipe = dados?.pessoas.find((x) => x.id === pincel)?.contratos.includes(alvo.contrato);
-      if (naEquipe) void mudar(alvo, pincel);
+      if (naEquipe || !contrato) void mudar(alvo, pincel);
       else {
         const paciente = dados?.pacientes.find((x) => x.contrato === alvo.contrato)?.paciente ?? 'este paciente';
         avisar(`${nome(pincel)} não está na equipe de ${primeiroNome(paciente)}. Ponha na equipe do paciente antes de escalar.`, 'erro');
@@ -313,7 +316,7 @@ export function PainelDeEscalas({ org, contrato, aoMudar }: { org: string; contr
         <View style={[{ width: estreito ? undefined : 330 }, lateralPresa ? ({ position: 'sticky', top: esp[3], maxHeight: alturaDaLateral } as object) : null]}>
           {dados && contas && sel ? (
             <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} scrollEnabled={lateralPresa}>
-              <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
+              <PainelDaVaga dados={dados} contas={contas} sel={sel} soEquipe={!!contrato} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
             </ScrollView>
           ) : dados && contas ? (
             <ListaDeCuidadores org={org} dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} presa={lateralPresa} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
@@ -561,6 +564,8 @@ function PainelDaVaga(props: {
   dados: DadosDaEscala;
   contas: ContasDaSemana;
   sel: Selecao;
+  /** Aba Escala de um paciente: só quem já está na equipe dele. */
+  soEquipe: boolean;
   alcance: Alcance;
   ocupado: boolean;
   nome: (id: string) => string;
@@ -581,16 +586,25 @@ function PainelDaVaga(props: {
   const nomeDoDia = NOMES_DIAS[diaDaSemana(sel.dia)];
   const temTroca = !!vagas?.some((x) => x.temTroca);
 
-  // Só quem já está na equipe do paciente (pedido do Everson em 26/12/2026).
+  // Aba Escala do paciente: só quem já está na equipe dele. Menu Escalas: também os de fora,
+  // que entram na equipe ao ser escalados (pedido do Everson em 26/12/2026).
   const daEquipe = dados.pessoas.filter((x) => x.contratos.includes(sel.contrato));
-  const candidatos = daEquipe
+  const candidatos = (props.soEquipe ? daEquipe : dados.pessoas)
     .filter((x) => x.id !== v.usuarioId)
     .map((x) => {
+      const naEquipe = x.contratos.includes(sel.contrato);
       const outro = ocupadoEm(props.contas, x.id, janela.inicio, janela.fim, sel);
       const h = props.contas.horas.get(x.id) ?? 0;
-      const sub = outro ? `Ocupado: ${primeiroNome(outro.paciente)}, ${horarioDoTurno(outro.turno)}` : `Livre · ${formatarHoras(h)} na semana`;
-      const cor = outro ? c.perigo : c.sucesso;
-      return { ...x, sub, cor, bloqueado: false, ordem: (outro ? 1 : 0) * 1000 + h };
+      const bloqueado = !naEquipe && !dados.podePorNaEquipe;
+      const sub = outro
+        ? `Ocupado: ${primeiroNome(outro.paciente)}, ${horarioDoTurno(outro.turno)}`
+        : !naEquipe
+          ? bloqueado
+            ? 'Fora da equipe deste paciente: só o responsável técnico escala'
+            : 'Fora da equipe deste paciente: entra ao escalar'
+          : `Livre · ${formatarHoras(h)} na semana`;
+      const cor = outro ? c.perigo : !naEquipe ? c.atencao : c.sucesso;
+      return { ...x, sub, cor, bloqueado, ordem: (outro ? 2 : naEquipe ? 0 : 1) * 1000 + h };
     })
     .sort((a, b) => a.ordem - b.ordem);
 
@@ -626,9 +640,11 @@ function PainelDaVaga(props: {
       </Texto>
       {candidatos.length === 0 ? (
         <Texto suave>
-          {daEquipe.length === 0
-            ? 'Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe do paciente para escalar.'
-            : 'Ninguém mais da equipe deste paciente para esta vaga. Para escalar outra pessoa, ponha na aba Equipe do paciente.'}
+          {!props.soEquipe
+            ? 'Nenhum outro cuidador ativo na clínica. Cadastre em Equipe.'
+            : daEquipe.length === 0
+              ? 'Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe do paciente para escalar.'
+              : 'Ninguém mais da equipe deste paciente para esta vaga. Para escalar outra pessoa, ponha na aba Equipe do paciente.'}
         </Texto>
       ) : (
         <View style={{ gap: 2 }}>
