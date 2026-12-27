@@ -35,7 +35,7 @@ import { Texto, Titulo } from '@/componentes/ui/texto';
 import { CamposEndereco } from '@/componentes/paciente/aba-contatos';
 import { linkWhatsApp, mascararTelefone, type Endereco, type Telefone } from '@/regras/campos/mascaras';
 import { basePainel, cadastrarNaEquipe, pessoaNaClinica, type FuncaoNaClinica, type PessoaPeloCpf } from '@/servidor/contas';
-import { definirEspecialidades } from '@/servidor/especialidades';
+import { avisoDeRetirada, definirEspecialidades } from '@/servidor/especialidades';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -319,7 +319,8 @@ export function CadastroDeMembro({
     if (especialidades.escolhidas.join('|') === especialidadesDe(pessoa).join('|')) return;
     try {
       if (!usuarioId) throw new Error('sem o id da pessoa');
-      await definirEspecialidades(clinica, usuarioId, especialidades.escolhidas);
+      const retirada = avisoDeRetirada(await definirEspecialidades(clinica, usuarioId, especialidades.escolhidas));
+      if (retirada) avisar(retirada.trim());
     } catch {
       avisar('Cadastro feito, mas as especialidades não foram salvas. Clique na pessoa, na tela Equipe, e tente de novo.', 'erro');
     }

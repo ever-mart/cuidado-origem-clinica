@@ -38,11 +38,14 @@ export const faltaEscolher = (v: EscolhaDeEspecialidades) =>
 export function CampoEspecialidades({
   valor,
   sugestoes,
+  aguardando = [],
   aoMudar,
 }: {
   valor: EscolhaDeEspecialidades;
   /** As especialidades já cadastradas. */
   sugestoes: string[];
+  /** As que a clínica pediu para tirar e o Cuidador ainda não respondeu no app. */
+  aguardando?: string[];
   aoMudar: (v: EscolhaDeEspecialidades) => void;
 }) {
   const c = useCores();
@@ -51,7 +54,9 @@ export function CampoEspecialidades({
   const { escolhidas, digitando } = valor;
   const chave = chaveDaEspecialidade(digitando);
   const jaTem = new Set(escolhidas.map(chaveDaEspecialidade));
-  const cheio = escolhidas.length >= MAX_ESPECIALIDADES;
+  const esperando = aguardando.filter((n) => !jaTem.has(chaveDaEspecialidade(n)));
+  // As que esperam continuam no cadastro: contam no limite.
+  const cheio = escolhidas.length + esperando.length >= MAX_ESPECIALIDADES;
 
   const achadas = sugestoes.filter((s) => !jaTem.has(chaveDaEspecialidade(s)) && chaveDaEspecialidade(s).includes(chave));
   // Primeiro as que começam com o que foi digitado.
@@ -105,6 +110,18 @@ export function CampoEspecialidades({
           ))}
         </View>
       ) : null}
+      {esperando.map((nome) => (
+        <View key={nome} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[2] }}>
+          <Text style={{ flexShrink: 1, fontFamily: fonte.texto, fontSize: 13, color: c.textoSuave }}>{`${nome}: esperando o Cuidador aprovar a retirada no app`}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Manter ${nome}`}
+            hitSlop={6}
+            onPress={() => aoMudar({ escolhidas: [...escolhidas, nome], digitando })}>
+            <Text style={{ fontFamily: fonte.textoForte, fontSize: 13, color: c.destaque }}>Desistir de tirar</Text>
+          </Pressable>
+        </View>
+      ))}
       <Campo
         accessibilityLabel="Especialidades (opcional)"
         placeholder={cheio ? undefined : 'Ex.: Fisioterapia, Fonoaudiologia, Enfermagem'}
