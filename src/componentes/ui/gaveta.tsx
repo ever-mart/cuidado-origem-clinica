@@ -40,7 +40,7 @@ export function Gaveta(props: { aberta: boolean; titulo: string; subtitulo?: str
               </Texto>
             ) : null}
           </View>
-          <BotaoIcone icone="fechar" rotulo="Fechar" onPress={aoFechar} />
+          <BotaoIcone icone="fechar" rotulo="Fechar" dica="esquerda" onPress={aoFechar} />
         </View>
         <ScrollView style={{ flex: 1, overflowX: 'hidden' } as object} contentContainerStyle={{ padding: esp[5], gap: esp[4] }} keyboardShouldPersistTaps="handled">
           {props.children}
