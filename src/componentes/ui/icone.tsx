@@ -25,6 +25,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Phone,
   Pill,
   Plus,
@@ -83,6 +84,7 @@ const ICONES = {
   lixeira: Trash2,
   dinheiro: Wallet,
   assistente: WandSparkles,
+  lapis: Pencil,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;
