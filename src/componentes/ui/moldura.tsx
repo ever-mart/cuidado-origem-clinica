@@ -49,12 +49,19 @@ function SubitemMenu({ rotulo, ativo, contador, c, aoIr }: { rotulo: string; ati
 type Estado = PressableStateCallbackType & { hovered?: boolean };
 
 function ItemMenu({ item, ativo, recolhido, c, aoIr }: { item: ItemDoMenu; ativo: boolean; recolhido: boolean; c: Cores; aoIr: () => void }) {
+  // Menu recolhido: o nome aparece numa dica à direita do ícone (26/12/2026).
+  const [dica, setDica] = useState(false);
   return (
-    <Pressable
+    <View style={{ position: 'relative', zIndex: dica ? 20 : undefined }}>
+      <Pressable
       accessibilityRole="link"
       accessibilityLabel={item.rotulo}
       aria-current={ativo ? 'page' : undefined}
       onPress={aoIr}
+      onHoverIn={() => setDica(true)}
+      onHoverOut={() => setDica(false)}
+      onFocus={() => setDica(true)}
+      onBlur={() => setDica(false)}
       style={(s: Estado) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -74,7 +81,17 @@ function ItemMenu({ item, ativo, recolhido, c, aoIr }: { item: ItemDoMenu; ativo
           <Text style={{ color: '#FFFFFF', fontFamily: fonte.textoNegrito, fontSize: 11 }}>{item.contador}</Text>
         </View>
       ) : null}
-    </Pressable>
+      </Pressable>
+      {recolhido && dica ? (
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 56, top: 8, paddingHorizontal: esp[2], paddingVertical: 4, borderRadius: raio.p, backgroundColor: c.texto }}>
+          <Text style={{ color: c.superficie, fontFamily: fonte.textoMedio, fontSize: 12, whiteSpace: 'nowrap' } as object} numberOfLines={1}>
+            {item.contador ? `${item.rotulo} (${item.contador})` : item.rotulo}
+          </Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -88,7 +105,7 @@ function MenuLateral(props: {
   const { cores: c } = useTema();
   const caminho = usePathname();
   return (
-    <View role="navigation" aria-label="Menu principal" style={{ backgroundColor: c.lateral, width: props.recolhido ? 72 : 248, height: '100%', paddingVertical: esp[4], paddingHorizontal: esp[3], gap: esp[2] }}>
+    <View role="navigation" aria-label="Menu principal" style={{ backgroundColor: c.lateral, width: props.recolhido ? 72 : 248, height: '100%', paddingVertical: esp[4], paddingHorizontal: esp[3], gap: esp[2], zIndex: 20 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingHorizontal: esp[2], paddingBottom: esp[4], justifyContent: props.recolhido ? 'center' : 'flex-start' }}>
         {props.recolhido ? <IconeDaMarca tamanho={32} /> : <LogoHorizontal negativo largura={200} />}
       </View>
@@ -163,7 +180,7 @@ export function Moldura(props: {
         </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: celular ? esp[3] : esp[5], backgroundColor: c.superficie, borderBottomWidth: 1, borderBottomColor: c.borda }}>
+        <View style={{ height: 60, flexDirection: 'row', alignItems: 'center', gap: esp[2], paddingHorizontal: celular ? esp[3] : esp[5], backgroundColor: c.superficie, borderBottomWidth: 1, borderBottomColor: c.borda, zIndex: 10 }}>
           {celular ? <BotaoIcone icone="menu" rotulo="Abrir menu" onPress={() => setGavetaAberta(true)} /> : null}
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             {props.clinica ? (
@@ -207,7 +224,7 @@ export function Moldura(props: {
               </View>
             ) : null}
           </Pressable>
-          <BotaoIcone icone="sair" rotulo="Sair" onPress={props.aoSair} />
+          <BotaoIcone icone="sair" rotulo="Sair" dica="esquerda" onPress={props.aoSair} />
         </View>
         <View style={{ flex: 1 }}>{props.children}</View>
       </View>

@@ -2,6 +2,7 @@
  * botao.tsx — Botao (primario, secundario, discreto, perigo) e BotaoIcone.
  * Um só botão primário por área.
  */
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View, type PressableStateCallbackType } from 'react-native';
 
 import { Icone, type NomeDoIcone } from '@/componentes/ui/icone';
@@ -58,18 +59,50 @@ export function Botao(props: {
   );
 }
 
-export function BotaoIcone(props: { icone: NomeDoIcone; rotulo: string; onPress: () => void; cor?: string; marcado?: boolean }) {
+/**
+ * Botão só com ícone. Ao passar o mouse (ou focar pelo teclado), mostra uma dica com o
+ * rótulo logo abaixo (pedido do Everson em 26/12/2026). `dica` escolhe para que lado a
+ * dica cresce: no centro (padrão) ou para a esquerda, no canto direito da tela.
+ */
+export function BotaoIcone(props: {
+  icone: NomeDoIcone;
+  rotulo: string;
+  onPress: () => void;
+  cor?: string;
+  marcado?: boolean;
+  dica?: 'centro' | 'esquerda';
+}) {
   const c = useCores();
+  const [mostrar, setMostrar] = useState(false);
+  const esquerda = props.dica === 'esquerda';
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.rotulo}
-      onPress={props.onPress}
-      style={(s: Estado) => ({ width: 36, height: 36, borderRadius: raio.m, alignItems: 'center', justifyContent: 'center', backgroundColor: s.hovered ? c.superficie2 : 'transparent' })}>
-      <Icone nome={props.icone} cor={props.cor ?? c.textoSuave} />
-      {props.marcado ? (
-        <View style={{ position: 'absolute', top: 7, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: c.perigo, borderWidth: 2, borderColor: c.superficie }} />
+    <View style={{ position: 'relative', zIndex: mostrar ? 20 : undefined }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.rotulo}
+        onPress={props.onPress}
+        onHoverIn={() => setMostrar(true)}
+        onHoverOut={() => setMostrar(false)}
+        onFocus={() => setMostrar(true)}
+        onBlur={() => setMostrar(false)}
+        style={(s: Estado) => ({ width: 36, height: 36, borderRadius: raio.m, alignItems: 'center', justifyContent: 'center', backgroundColor: s.hovered ? c.superficie2 : 'transparent' })}>
+        <Icone nome={props.icone} cor={props.cor ?? c.textoSuave} />
+        {props.marcado ? (
+          <View style={{ position: 'absolute', top: 7, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: c.perigo, borderWidth: 2, borderColor: c.superficie }} />
+        ) : null}
+      </Pressable>
+      {mostrar ? (
+        <View
+          pointerEvents="none"
+          style={[
+            { position: 'absolute', top: 40, paddingHorizontal: esp[2], paddingVertical: 4, borderRadius: raio.p, backgroundColor: c.texto },
+            esquerda ? { right: 0 } : { left: 18, transform: [{ translateX: '-50%' as unknown as number }] },
+          ]}>
+          <Text style={{ color: c.superficie, fontFamily: fonte.textoMedio, fontSize: 12, whiteSpace: 'nowrap' } as object} numberOfLines={1}>
+            {props.rotulo}
+          </Text>
+        </View>
       ) : null}
-    </Pressable>
+    </View>
   );
 }

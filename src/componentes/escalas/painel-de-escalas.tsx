@@ -605,7 +605,7 @@ function PainelDaVaga(props: {
           <Texto suave pequeno>{`${horarioDoTurno(t)}${t.qtdCuidadores > 1 ? ` · vaga ${sel.vaga} de ${t.qtdCuidadores}` : ''}`}</Texto>
           <Texto suave pequeno>{`${nomeDoDia}, ${ddmm(sel.dia)}`}</Texto>
         </View>
-        <BotaoIcone icone="fechar" rotulo="Fechar" onPress={props.aoFechar} />
+        <BotaoIcone icone="fechar" rotulo="Fechar" dica="esquerda" onPress={props.aoFechar} />
       </View>
       <View style={{ backgroundColor: corAtual.fundo, borderRadius: raio.m, paddingVertical: esp[2], paddingHorizontal: esp[3] }}>
         <Text style={{ fontFamily: fonte.textoForte, fontSize: 13, color: corAtual.texto }}>{atual}</Text>
