@@ -7,10 +7,15 @@
  * (componentes/esqueci-a-senha.tsx), como no app. Sem o botão "Criar conta"
  * (16/12/2026): a conta chega pronta, com senha inicial, criada pela Nexxiva
  * (técnico e administrativo, no Console) ou pela clínica (equipe).
+ * Abre sempre em branco (pedido do Everson, 27/12/2026): o painel não guarda CPF
+ * nem senha, mas o navegador preenchia sozinho com a senha salva nele. Os campos
+ * pedem para não preencher, nascem só de leitura (o navegador pula) e o que ele
+ * puser antes de a pessoa tocar num campo é descartado. Escolher a senha salva
+ * depois de clicar continua possível: isso é do navegador.
  */
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, type TextInputProps } from 'react-native';
 
 import { EsqueciASenha } from '@/componentes/esqueci-a-senha';
 import { TelaDeAcesso } from '@/componentes/tela-de-acesso';
@@ -29,6 +34,8 @@ export default function TelaDeEntrada() {
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
   const [codigo, setCodigo] = useState('');
+  /** A pessoa já clicou (ou entrou com Tab) num dos campos? Antes disso, só o navegador escreveria. */
+  const [tocado, setTocado] = useState(false);
   const [pedeCodigo, setPedeCodigo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -39,6 +46,15 @@ export default function TelaDeEntrada() {
   if (sessao) return <Redirect href="/" />;
 
   const pronto = cpf.replace(/\D/g, '').length === 11 && senha.length > 0 && (pedeCodigo === null || (codigo.length >= 6 && codigo.length <= 10));
+
+  const soDepoisDeTocar = (mudar: (v: string) => void): Pick<TextInputProps, 'autoComplete' | 'readOnly' | 'onFocus' | 'onChangeText'> => ({
+    autoComplete: 'off',
+    readOnly: !tocado,
+    onFocus: () => setTocado(true),
+    onChangeText: (v) => {
+      if (tocado) mudar(v);
+    },
+  });
 
   async function enviar() {
     if (!pronto) return;
@@ -85,9 +101,10 @@ export default function TelaDeEntrada() {
       </View>
       {aviso && aviso !== erro ? <Faixa tom="atencao" texto={aviso} /> : null}
       {senhaTrocada ? <Faixa tom="sucesso" texto={senhaTrocada} /> : null}
-      <View style={{ gap: esp[4] }}>
-        <Campo rotulo="CPF" mascara="cpf" placeholder="000.000.000-00" value={cpf} onChangeText={setCpf} autoComplete="username" editable={pedeCodigo === null} />
-        <Campo rotulo="Senha" value={senha} onChangeText={setSenha} secureTextEntry autoComplete="current-password" editable={pedeCodigo === null} onSubmitEditing={() => void enviar()} />
+      {/* No celular, o toque libera o campo antes do foco: o teclado já abre. */}
+      <View style={{ gap: esp[4] }} onTouchStart={() => setTocado(true)}>
+        <Campo rotulo="CPF" mascara="cpf" placeholder="000.000.000-00" value={cpf} {...soDepoisDeTocar(setCpf)} editable={pedeCodigo === null} />
+        <Campo rotulo="Senha" value={senha} {...soDepoisDeTocar(setSenha)} secureTextEntry editable={pedeCodigo === null} onSubmitEditing={() => void enviar()} />
         {pedeCodigo !== null ? (
           <>
             <Faixa tom="info" texto={pedeCodigo} />

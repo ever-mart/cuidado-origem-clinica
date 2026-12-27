@@ -12,7 +12,11 @@
  *   dia. A escolha "Toda semana / Só neste dia" vale para tudo que se faz na
  *   tela. "Voltar à escala fixa" desfaz as trocas do dia.
  * - Clique numa vaga: à direita, a lista de cuidadores (da equipe e livres
- *   primeiro, com as horas da semana; ocupados e fora da equipe avisados).
+ *   primeiro, com as horas da semana; ocupados avisados). Na aba Escala de um
+ *   paciente, só quem já está na equipe dele (pedido do Everson em 26/12/2026).
+ *   No menu Escalas, com todos os pacientes, aparecem também os de fora da
+ *   equipe, e quem é escalado entra na equipe do paciente junto (só o
+ *   responsável técnico; o banco confere).
  * - Mudança na escala fixa vale do dia clicado em diante; dias que já passaram
  *   ficam como estavam e não se mexem mais (pedido do Everson em 20/12/2026;
  *   migração 20270206120000).
@@ -27,8 +31,7 @@
  *   semana viram uma faixa fina; na coluna da direita, título, pesquisa e borracha ficam numa
  *   linha só e as linhas da equipe são mais baixas. No computador a coluna fica presa na tela
  *   ao rolar a grade (position sticky, só na web) e a lista rola por dentro.
- * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
- * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
+ * Técnico e administrativo. As regras ficam no banco
  * (migração 20270205120000 do Cuidado em Dia).
  * - Aviso da escala (migração 20270209120000): quem entra ou sai da escala de
  *   um paciente recebe um aviso no celular, uns 10 a 15 minutos depois da
@@ -84,7 +87,7 @@ function rotuloDaSemana(dias: string[]): string {
 }
 
 /** `contrato`: só este paciente (aba Escala da página do paciente). */
-export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: string }) {
+export function PainelDeEscalas({ org, contrato, aoMudar }: { org: string; contrato?: string; aoMudar?: () => void }) {
   const c = useCores();
   const avisar = useAvisos();
   const { width, height } = useWindowDimensions();
@@ -144,6 +147,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
       await escalar(alvo.contrato, alvo.turnoId, alvo.vaga, usuario, alcance === 'fixa' ? { diaSemana: diaDaSemana(alvo.dia), desde: alvo.dia } : { dia: alvo.dia });
       setSel(null);
       carregar();
+      aoMudar?.();
     } catch (e) {
       avisar(mensagemDoErro(e), 'erro');
     } finally {
@@ -158,6 +162,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
       avisar(`Voltou à escala fixa em ${ddmm(alvo.dia)}.`);
       setSel(null);
       carregar();
+      aoMudar?.();
     } catch (e) {
       avisar(mensagemDoErro(e), 'erro');
     } finally {
@@ -172,8 +177,16 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
       // Borracha: só apaga vaga preenchida; vaga vazia fica como está.
       const v = contas?.celulas.get(chaveDaCelula(alvo.contrato, alvo.turnoId, alvo.dia))?.find((x) => x.vaga === alvo.vaga);
       if (v?.usuarioId) void mudar(alvo, null);
-    } else if (pincel) void mudar(alvo, pincel);
-    else setSel(alvo);
+    } else if (pincel) {
+      // Na aba Escala do paciente, só quem já está na equipe dele; no menu Escalas, quem é
+      // escalado entra na equipe junto (26/12/2026).
+      const naEquipe = dados?.pessoas.find((x) => x.id === pincel)?.contratos.includes(alvo.contrato);
+      if (naEquipe || !contrato) void mudar(alvo, pincel);
+      else {
+        const paciente = dados?.pacientes.find((x) => x.contrato === alvo.contrato)?.paciente ?? 'este paciente';
+        avisar(`${nome(pincel)} não está na equipe de ${primeiroNome(paciente)}. Ponha na equipe do paciente antes de escalar.`, 'erro');
+      }
+    } else setSel(alvo);
   };
 
   const pacientes = (dados?.pacientes ?? []).filter((p) => filtro === 'todos' || p.contrato === filtro);
@@ -217,7 +230,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
           <LinhaDoCabecalho dias={dias} titulo={visao === 'paciente' ? 'Turno' : 'Cuidador'} />
           {visao === 'paciente'
             ? pacientes.map((p) => <BlocoDoPaciente key={p.contrato} p={p} dias={dias} hoje={dados.hoje} contas={contas} sel={sel} pincel={pincel} nome={nome} aoClicar={clicarVaga} />)
-            : <PorCuidador dados={dados} contas={contas} dias={dias} filtro={filtro} sel={sel} aoClicar={clicarVaga} />}
+            : <PorCuidador dados={dados} contas={contas} dias={dias} filtro={filtro} contrato={contrato} sel={sel} aoClicar={clicarVaga} />}
         </View>
       </ScrollView>
       <Legenda />
@@ -303,7 +316,7 @@ export function PainelDeEscalas({ org, contrato }: { org: string; contrato?: str
         <View style={[{ width: estreito ? undefined : 330 }, lateralPresa ? ({ position: 'sticky', top: esp[3], maxHeight: alturaDaLateral } as object) : null]}>
           {dados && contas && sel ? (
             <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} scrollEnabled={lateralPresa}>
-              <PainelDaVaga dados={dados} contas={contas} sel={sel} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
+              <PainelDaVaga dados={dados} contas={contas} sel={sel} soEquipe={!!contrato} alcance={alcance} ocupado={ocupado} nome={nome} semApp={semApp} aoFechar={() => setSel(null)} aoEscolher={(u) => void mudar(sel, u)} aoVoltar={() => void voltar(sel)} />
             </ScrollView>
           ) : dados && contas ? (
             <ListaDeCuidadores org={org} dados={dados} contas={contas} contrato={contrato} pincel={pincel} semApp={semApp} presa={lateralPresa} aoEscolher={(id) => (setPincel((p) => (p === id ? null : id)), setSel(null))} />
@@ -461,9 +474,28 @@ function BotaoDaVaga({ v, marcada, passado, rotulo, descricao, aoClicar, segunda
   );
 }
 
-function PorCuidador(props: { dados: DadosDaEscala; contas: ContasDaSemana; dias: string[]; filtro: string; sel: Selecao | null; aoClicar: (s: Selecao) => void }) {
+function PorCuidador(props: {
+  dados: DadosDaEscala;
+  contas: ContasDaSemana;
+  dias: string[];
+  filtro: string;
+  /** Aba Escala de um paciente: só os cuidadores da equipe dele (26/12/2026). */
+  contrato?: string;
+  sel: Selecao | null;
+  aoClicar: (s: Selecao) => void;
+}) {
   const c = useCores();
-  const ids = [...new Set([...props.dados.pessoas.map((p) => p.id), ...props.contas.ocupacoes.map((o) => o.usuarioId)])];
+  const { contrato } = props;
+  const ids = contrato
+    ? [...new Set([...props.dados.pessoas.filter((p) => p.contratos.includes(contrato)).map((p) => p.id), ...props.contas.ocupacoes.filter((o) => o.contrato === contrato).map((o) => o.usuarioId)])]
+    : [...new Set([...props.dados.pessoas.map((p) => p.id), ...props.contas.ocupacoes.map((o) => o.usuarioId)])];
+  if (contrato && ids.length === 0) {
+    return (
+      <View style={{ padding: esp[4], borderTopWidth: 1, borderTopColor: c.borda }}>
+        <Texto suave>Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe.</Texto>
+      </View>
+    );
+  }
   return (
     <>
       {ids.map((id) => {
@@ -551,6 +583,8 @@ function PainelDaVaga(props: {
   dados: DadosDaEscala;
   contas: ContasDaSemana;
   sel: Selecao;
+  /** Aba Escala de um paciente: só quem já está na equipe dele. */
+  soEquipe: boolean;
   alcance: Alcance;
   ocupado: boolean;
   nome: (id: string) => string;
@@ -571,7 +605,10 @@ function PainelDaVaga(props: {
   const nomeDoDia = NOMES_DIAS[diaDaSemana(sel.dia)];
   const temTroca = !!vagas?.some((x) => x.temTroca);
 
-  const candidatos = dados.pessoas
+  // Aba Escala do paciente: só quem já está na equipe dele. Menu Escalas: também os de fora,
+  // que entram na equipe ao ser escalados (pedido do Everson em 26/12/2026).
+  const daEquipe = dados.pessoas.filter((x) => x.contratos.includes(sel.contrato));
+  const candidatos = (props.soEquipe ? daEquipe : dados.pessoas)
     .filter((x) => x.id !== v.usuarioId)
     .map((x) => {
       const naEquipe = x.contratos.includes(sel.contrato);
@@ -603,7 +640,7 @@ function PainelDaVaga(props: {
           <Texto suave pequeno>{`${horarioDoTurno(t)}${t.qtdCuidadores > 1 ? ` · vaga ${sel.vaga} de ${t.qtdCuidadores}` : ''}`}</Texto>
           <Texto suave pequeno>{`${nomeDoDia}, ${ddmm(sel.dia)}`}</Texto>
         </View>
-        <BotaoIcone icone="fechar" rotulo="Fechar" onPress={props.aoFechar} />
+        <BotaoIcone icone="fechar" rotulo="Fechar" dica="esquerda" onPress={props.aoFechar} />
       </View>
       <View style={{ backgroundColor: corAtual.fundo, borderRadius: raio.m, paddingVertical: esp[2], paddingHorizontal: esp[3] }}>
         <Text style={{ fontFamily: fonte.textoForte, fontSize: 13, color: corAtual.texto }}>{atual}</Text>
@@ -621,7 +658,13 @@ function PainelDaVaga(props: {
         {`${v.usuarioId ? 'Trocar por' : 'Escalar'} (${props.alcance === 'fixa' ? `toda ${nomeDoDia.toLowerCase()} a partir de ${ddmm(sel.dia)}` : `só em ${ddmm(sel.dia)}`})`}
       </Texto>
       {candidatos.length === 0 ? (
-        <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+        <Texto suave>
+          {!props.soEquipe
+            ? 'Nenhum outro cuidador ativo na clínica. Cadastre em Equipe.'
+            : daEquipe.length === 0
+              ? 'Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe do paciente para escalar.'
+              : 'Ninguém mais da equipe deste paciente para esta vaga. Para escalar outra pessoa, ponha na aba Equipe do paciente.'}
+        </Texto>
       ) : (
         <View style={{ gap: 2 }}>
           {candidatos.map((k) => (
@@ -687,7 +730,9 @@ function ListaDeCuidadores({
   const peloCpf = useBuscaPorCpf(org, busca);
   const nomes = new Map(dados.pacientes.map((p) => [p.contrato, primeiroNome(p.paciente)]));
   const termo = normalizar(busca);
-  const ordenadas = contrato ? [...dados.pessoas].sort((a, b) => Number(b.contratos.includes(contrato)) - Number(a.contratos.includes(contrato))) : dados.pessoas;
+  // Na aba Escala de um paciente, só a equipe dele (26/12/2026); no menu Escalas, todos os cuidadores.
+  const pessoas = contrato ? dados.pessoas.filter((k) => k.contratos.includes(contrato)) : dados.pessoas;
+  const ordenadas = pessoas;
   const lista = !termo
     ? ordenadas
     : peloCpf.ehCpf
@@ -695,7 +740,7 @@ function ListaDeCuidadores({
       : ordenadas.filter((k) => normalizar(k.nome).includes(termo));
   const semResultado = !!termo && lista.length === 0 && (!peloCpf.ehCpf || !!peloCpf.achados);
   const borracha = pincel === BORRACHA;
-  const total = dados.pessoas.length;
+  const total = pessoas.length;
 
   const linhas = (
     <>
@@ -750,11 +795,11 @@ function ListaDeCuidadores({
     <View style={{ flexShrink: 1, minHeight: 0, backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, overflow: 'hidden' }}>
       <View style={{ padding: esp[3], paddingBottom: esp[2], gap: esp[2], borderBottomWidth: total ? 1 : 0, borderBottomColor: c.superficie2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: esp[2] }}>
-          <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 15, color: c.texto }}>Cuidadores da clínica</Text>
+          <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 15, color: c.texto }}>{contrato ? 'Cuidadores da equipe' : 'Cuidadores da clínica'}</Text>
           {total ? <Texto suave pequeno>{total === 1 ? '1 cuidador' : `${total} cuidadores`}</Texto> : null}
         </View>
         {total === 0 ? (
-          <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+          <Texto suave>{contrato ? 'Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe.' : 'Nenhum cuidador ativo na clínica. Cadastre em Equipe.'}</Texto>
         ) : (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: esp[2] }}>

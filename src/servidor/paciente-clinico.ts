@@ -114,11 +114,11 @@ export async function tirarDaEquipe(contrato: string, usuario: string): Promise<
   await chamar('clinica_tirar_da_equipe', { p_contrato: contrato, p_usuario: usuario });
 }
 
-export const NOME_DO_PAPEL = { responsavel: 'Profissional', cuidador: 'Cuidador' } as const;
+export const NOME_DO_PAPEL = { responsavel: 'Coordenador de Cuidados', cuidador: 'Cuidador' } as const;
 
 /**
- * Especialidade de cada membro da clínica ("Fisioterapeuta", "Enfermeira"...),
- * por id da conta (migração 20270109120000). Banco sem a migração: vazio.
+ * Especialidades de cada membro da clínica num texto só ("Fisioterapia, Acupuntura"),
+ * por id da conta (migrações 20270109120000 e 20270311120000). Banco sem a migração: vazio.
  */
 export async function especialidadesDaClinica(org: string): Promise<Record<string, string>> {
   try {
@@ -129,11 +129,6 @@ export async function especialidadesDaClinica(org: string): Promise<Record<strin
   } catch {
     return {};
   }
-}
-
-/** O administrativo define a especialidade de um membro (vazio apaga). */
-export async function definirEspecialidade(org: string, usuario: string, especialidade: string): Promise<void> {
-  await chamar('clinica_definir_especialidade', { p_org: org, p_usuario: usuario, p_especialidade: especialidade.trim() || null });
 }
 
 export function descricaoDaPessoa(p: PessoaDaEquipe): string {
@@ -440,6 +435,6 @@ export async function gravarNoPlano(pessoa: string, tipo: 'cuidado_salvo' | 'tur
   const resultado = r?.resultados?.find((x) => x.id === id);
   if (resultado?.status !== 'aceito') {
     const motivo = resultado?.motivo ?? '';
-    throw new Error(/row-level security|policy/i.test(motivo) ? 'Só os profissionais da equipe deste paciente mudam o plano de cuidados.' : mensagemDoErro(motivo || 'Não foi possível salvar.'));
+    throw new Error(/row-level security|policy/i.test(motivo) ? 'Só os coordenadores de cuidados da equipe deste paciente mudam o plano de cuidados.' : mensagemDoErro(motivo || 'Não foi possível salvar.'));
   }
 }

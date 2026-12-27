@@ -38,7 +38,7 @@ tiver, crie no app com CPFs de teste válidos). Paciente: "Dona Teste Clínica" 
 9. Aba Equipe do paciente: o celular de cada pessoa; com WhatsApp abre o WhatsApp, sem WhatsApp abre a ligação.
 10. Aba Registros: filtros Medicamentos, Medições, Controles diários, Atividades, Procedimentos, Consultas, Ocorrências, Plantões e Agenda.
 
-### Início do Profissional Responsável (aprovado em 09/12)
+### Início do Coordenador de Cuidados (aprovado em 09/12)
 
 Entrar com um profissional que está na equipe de pacientes ativos. No Início: Hoje / 7 dias / 30 dias e os 12 indicadores
 (1 doses no horário — até 30 min do previsto, com a comparação com o período anterior; 2 doses não dadas; 3 medições fora da referência;
@@ -49,7 +49,7 @@ Quem é técnico ou administrativo e também profissional vê os indicadores aba
 
 ### 0. Cadastro de membros (administrativo) — ajustes de 09/12
 1. Camila → **Equipe** → **Adicionar membro** → CPF de quem **não** tem conta → preencher nome, e-mail, celular, função
-   **Profissional (Responsável)**, vínculo, senha inicial → **Cadastrar e convidar** → tela com os dados de acesso →
+   **Coordenador de Cuidados**, vínculo, senha inicial → **Cadastrar e convidar** → tela com os dados de acesso →
    **Enviar por e-mail** (abre o seu e-mail com a mensagem pronta) ou **Copiar**.
 2. Num navegador anônimo: entrar no painel com esse CPF e a senha inicial → aparece **"Crie a sua senha"** (obrigatório) →
    depois, o convite da clínica no Início → **Aceitar**. A mesma senha nova vale no app.
