@@ -11,8 +11,10 @@
  * - Escala fixa (azul) se repete toda semana; troca (amarela) vale só para o
  *   dia. A escolha "Toda semana / Só neste dia" vale para tudo que se faz na
  *   tela. "Voltar à escala fixa" desfaz as trocas do dia.
- * - Clique numa vaga: à direita, a lista de cuidadores (da equipe e livres
- *   primeiro, com as horas da semana; ocupados e fora da equipe avisados).
+ * - Clique numa vaga: à direita, os cuidadores da equipe do paciente (livres
+ *   primeiro, com as horas da semana; ocupados avisados). Só quem já está na
+ *   equipe do paciente aparece (pedido do Everson em 26/12/2026): para escalar
+ *   alguém novo, ponha a pessoa na equipe antes (aba Equipe do paciente).
  * - Mudança na escala fixa vale do dia clicado em diante; dias que já passaram
  *   ficam como estavam e não se mexem mais (pedido do Everson em 20/12/2026;
  *   migração 20270206120000).
@@ -27,8 +29,7 @@
  *   semana viram uma faixa fina; na coluna da direita, título, pesquisa e borracha ficam numa
  *   linha só e as linhas da equipe são mais baixas. No computador a coluna fica presa na tela
  *   ao rolar a grade (position sticky, só na web) e a lista rola por dentro.
- * Técnico e administrativo. Só o técnico escala quem ainda não está na equipe
- * do paciente (a pessoa entra na equipe junto). As regras ficam no banco
+ * Técnico e administrativo. As regras ficam no banco
  * (migração 20270205120000 do Cuidado em Dia).
  * - Aviso da escala (migração 20270209120000): quem entra ou sai da escala de
  *   um paciente recebe um aviso no celular, uns 10 a 15 minutos depois da
@@ -174,8 +175,15 @@ export function PainelDeEscalas({ org, contrato, aoMudar }: { org: string; contr
       // Borracha: só apaga vaga preenchida; vaga vazia fica como está.
       const v = contas?.celulas.get(chaveDaCelula(alvo.contrato, alvo.turnoId, alvo.dia))?.find((x) => x.vaga === alvo.vaga);
       if (v?.usuarioId) void mudar(alvo, null);
-    } else if (pincel) void mudar(alvo, pincel);
-    else setSel(alvo);
+    } else if (pincel) {
+      // Só quem já está na equipe do paciente entra na escala dele (26/12/2026).
+      const naEquipe = dados?.pessoas.find((x) => x.id === pincel)?.contratos.includes(alvo.contrato);
+      if (naEquipe) void mudar(alvo, pincel);
+      else {
+        const paciente = dados?.pacientes.find((x) => x.contrato === alvo.contrato)?.paciente ?? 'este paciente';
+        avisar(`${nome(pincel)} não está na equipe de ${primeiroNome(paciente)}. Ponha na equipe do paciente antes de escalar.`, 'erro');
+      }
+    } else setSel(alvo);
   };
 
   const pacientes = (dados?.pacientes ?? []).filter((p) => filtro === 'todos' || p.contrato === filtro);
@@ -573,22 +581,16 @@ function PainelDaVaga(props: {
   const nomeDoDia = NOMES_DIAS[diaDaSemana(sel.dia)];
   const temTroca = !!vagas?.some((x) => x.temTroca);
 
-  const candidatos = dados.pessoas
+  // Só quem já está na equipe do paciente (pedido do Everson em 26/12/2026).
+  const daEquipe = dados.pessoas.filter((x) => x.contratos.includes(sel.contrato));
+  const candidatos = daEquipe
     .filter((x) => x.id !== v.usuarioId)
     .map((x) => {
-      const naEquipe = x.contratos.includes(sel.contrato);
       const outro = ocupadoEm(props.contas, x.id, janela.inicio, janela.fim, sel);
       const h = props.contas.horas.get(x.id) ?? 0;
-      const bloqueado = !naEquipe && !dados.podePorNaEquipe;
-      const sub = outro
-        ? `Ocupado: ${primeiroNome(outro.paciente)}, ${horarioDoTurno(outro.turno)}`
-        : !naEquipe
-          ? bloqueado
-            ? 'Fora da equipe deste paciente: só o responsável técnico escala'
-            : 'Fora da equipe deste paciente: entra ao escalar'
-          : `Livre · ${formatarHoras(h)} na semana`;
-      const cor = outro ? c.perigo : !naEquipe ? c.atencao : c.sucesso;
-      return { ...x, sub, cor, bloqueado, ordem: (outro ? 2 : naEquipe ? 0 : 1) * 1000 + h };
+      const sub = outro ? `Ocupado: ${primeiroNome(outro.paciente)}, ${horarioDoTurno(outro.turno)}` : `Livre · ${formatarHoras(h)} na semana`;
+      const cor = outro ? c.perigo : c.sucesso;
+      return { ...x, sub, cor, bloqueado: false, ordem: (outro ? 1 : 0) * 1000 + h };
     })
     .sort((a, b) => a.ordem - b.ordem);
 
@@ -623,7 +625,11 @@ function PainelDaVaga(props: {
         {`${v.usuarioId ? 'Trocar por' : 'Escalar'} (${props.alcance === 'fixa' ? `toda ${nomeDoDia.toLowerCase()} a partir de ${ddmm(sel.dia)}` : `só em ${ddmm(sel.dia)}`})`}
       </Texto>
       {candidatos.length === 0 ? (
-        <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+        <Texto suave>
+          {daEquipe.length === 0
+            ? 'Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe do paciente para escalar.'
+            : 'Ninguém mais da equipe deste paciente para esta vaga. Para escalar outra pessoa, ponha na aba Equipe do paciente.'}
+        </Texto>
       ) : (
         <View style={{ gap: 2 }}>
           {candidatos.map((k) => (
@@ -689,7 +695,9 @@ function ListaDeCuidadores({
   const peloCpf = useBuscaPorCpf(org, busca);
   const nomes = new Map(dados.pacientes.map((p) => [p.contrato, primeiroNome(p.paciente)]));
   const termo = normalizar(busca);
-  const ordenadas = contrato ? [...dados.pessoas].sort((a, b) => Number(b.contratos.includes(contrato)) - Number(a.contratos.includes(contrato))) : dados.pessoas;
+  // Na aba Escala de um paciente, só a equipe dele (26/12/2026); no menu Escalas, todos os cuidadores.
+  const pessoas = contrato ? dados.pessoas.filter((k) => k.contratos.includes(contrato)) : dados.pessoas;
+  const ordenadas = pessoas;
   const lista = !termo
     ? ordenadas
     : peloCpf.ehCpf
@@ -697,7 +705,7 @@ function ListaDeCuidadores({
       : ordenadas.filter((k) => normalizar(k.nome).includes(termo));
   const semResultado = !!termo && lista.length === 0 && (!peloCpf.ehCpf || !!peloCpf.achados);
   const borracha = pincel === BORRACHA;
-  const total = dados.pessoas.length;
+  const total = pessoas.length;
 
   const linhas = (
     <>
@@ -752,11 +760,11 @@ function ListaDeCuidadores({
     <View style={{ flexShrink: 1, minHeight: 0, backgroundColor: c.superficie, borderWidth: 1, borderColor: c.borda, borderRadius: raio.g, overflow: 'hidden' }}>
       <View style={{ padding: esp[3], paddingBottom: esp[2], gap: esp[2], borderBottomWidth: total ? 1 : 0, borderBottomColor: c.superficie2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: esp[2] }}>
-          <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 15, color: c.texto }}>Cuidadores da clínica</Text>
+          <Text style={{ fontFamily: fonte.tituloMedio, fontSize: 15, color: c.texto }}>{contrato ? 'Cuidadores da equipe' : 'Cuidadores da clínica'}</Text>
           {total ? <Texto suave pequeno>{total === 1 ? '1 cuidador' : `${total} cuidadores`}</Texto> : null}
         </View>
         {total === 0 ? (
-          <Texto suave>Nenhum cuidador ativo na clínica. Cadastre em Equipe.</Texto>
+          <Texto suave>{contrato ? 'Nenhum cuidador na equipe deste paciente. Ponha os cuidadores na aba Equipe.' : 'Nenhum cuidador ativo na clínica. Cadastre em Equipe.'}</Texto>
         ) : (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: esp[2] }}>
