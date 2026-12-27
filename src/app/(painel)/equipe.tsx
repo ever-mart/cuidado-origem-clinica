@@ -14,6 +14,9 @@
  * pessoa mostra a situação do acesso ao app (link enviado, link vencido, já
  * entrou, sem o app no celular). O filtro "Sem acesso ao app" junta quem
  * ainda não entrou; o link é reenviado pela ficha da pessoa.
+ * Busca por nome, CPF ou especialidade (27/12/2026, migração 20270311120000):
+ * nome e especialidade são filtrados na tela, sem diferença de acento; o CPF é
+ * procurado no servidor.
  */
 import { useBuscaPorCpf } from '@/componentes/busca-por-cpf';
 import { Campo } from '@/componentes/ui/campo';
@@ -33,6 +36,7 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
+import { normalizar } from '@/componentes/ui/selecao-digitavel';
 import { Texto } from '@/componentes/ui/texto';
 import {
   acessosDaEquipe,
@@ -45,6 +49,7 @@ import {
   type Membro,
   type MinhaClinica,
 } from '@/servidor/clinica';
+import { especialidadesDaEquipe, SEM_ESPECIALIDADES, type EspecialidadesDaEquipe } from '@/servidor/especialidades';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
@@ -76,7 +81,7 @@ function etiquetaDoAcesso(a: AcessoDaPessoa): { texto: string; tom: 'sucesso' | 
   return a.temApp ? { texto: 'Já entrou no app', tom: 'sucesso' } : { texto: 'Sem o app no celular', tom: 'neutra' };
 }
 
-function LinhaDoMembro({ m, acesso, aoAbrir }: { m: Membro; acesso?: AcessoDaPessoa; aoAbrir: () => void }) {
+function LinhaDoMembro({ m, acesso, especialidades, aoAbrir }: { m: Membro; acesso?: AcessoDaPessoa; especialidades: string[]; aoAbrir: () => void }) {
   const c = useCores();
   const funcoes = ORDEM.filter((f) => m[f]);
   return (
@@ -102,6 +107,7 @@ function LinhaDoMembro({ m, acesso, aoAbrir }: { m: Membro; acesso?: AcessoDaPes
           {m.desligadoEm ? `Desligado em ${data(m.desligadoEm)}` : `Desde ${data(m.entrouEm)}`}
           {m.conselho?.numero ? ` · ${m.conselho.sigla}-${m.conselho.uf} ${m.conselho.numero}` : ''}
         </Texto>
+        {especialidades.length > 0 ? <Texto pequeno>{especialidades.join(' · ')}</Texto> : null}
       </View>
       <View style={{ flexDirection: 'row', gap: esp[2], flexWrap: 'wrap' }}>
         {funcoes.map((f) => (
@@ -193,27 +199,31 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
   const [convites, setConvites] = useState<ConviteDaClinica[]>([]);
   const [cadastros, setCadastros] = useState<CadastroNaEquipe[]>([]);
   const [acessos, setAcessos] = useState<Map<string, AcessoDaPessoa>>(new Map());
+  const [especialidades, setEspecialidades] = useState<EspecialidadesDaEquipe>(SEM_ESPECIALIDADES);
   const [importando, setImportando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
   const [visao, setVisao] = useState<Visao>('ativos');
   const [funcao, setFuncao] = useState<'todas' | Funcao>('todas');
-  // Busca por nome (na tela) ou por CPF (o servidor diz quem tem o CPF).
+  // Busca por nome ou especialidade (na tela) ou por CPF (o servidor diz quem tem o CPF).
   const [busca, setBusca] = useState('');
   const peloCpf = useBuscaPorCpf(clinica.id, busca);
 
   const carregar = useCallback(async () => {
     try {
-      const [r, a] = await Promise.all([
+      const [r, a, e] = await Promise.all([
         equipeDaClinica(clinica.id),
         // Servidor sem a migração 20270209120000: a lista aparece sem a situação do acesso.
         acessosDaEquipe(clinica.id).catch(() => new Map<string, AcessoDaPessoa>()),
+        // Servidor sem a migração 20270311120000: a lista aparece sem as especialidades.
+        especialidadesDaEquipe(clinica.id).catch(() => SEM_ESPECIALIDADES),
       ]);
       setMembros(r.membros);
       setConvites(r.convites);
       setCadastros(r.cadastros);
       setAcessos(a);
+      setEspecialidades(e);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -234,12 +244,12 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
     );
   }
 
-  const termo = busca.trim().toLowerCase();
+  const termo = normalizar(busca);
   const passaBusca = (nome: string, ids: { usuario?: string; convite?: string }) =>
     !termo ||
     (peloCpf.ehCpf
       ? !!peloCpf.achados && ((!!ids.usuario && peloCpf.achados.usuarios.includes(ids.usuario)) || (!!ids.convite && peloCpf.achados.convites.includes(ids.convite)))
-      : nome.toLowerCase().includes(termo));
+      : [nome, ...(ids.usuario ? (especialidades.membros[ids.usuario] ?? []) : [])].some((t) => normalizar(t).includes(termo)));
   const achados = (membros ?? []).filter((m) => passaBusca(m.nome, { usuario: m.usuarioId }));
   const ativos = achados.filter((m) => !m.desligadoEm);
   const desligados = achados.filter((m) => m.desligadoEm);
@@ -319,7 +329,7 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
           <View style={{ maxWidth: 360 }}>
             <Campo
               icone="busca"
-              placeholder="Buscar por nome ou CPF"
+              placeholder="Buscar por nome, CPF ou especialidade"
               value={busca}
               onChangeText={setBusca}
               ajuda={peloCpf.carregando ? 'Buscando o CPF...' : (peloCpf.aviso ?? undefined)}
@@ -349,13 +359,13 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
         ) : grupos.length === 0 ? (
           <EstadoVazio
             icone="pessoas"
-            titulo={visao === 'ativos' ? 'Ninguém com esta função' : visao === 'sem_acesso' ? 'Todos já entraram no app' : 'Ninguém desligado'}
+            titulo={termo ? 'Ninguém encontrado nesta busca' : visao === 'ativos' ? 'Ninguém com esta função' : visao === 'sem_acesso' ? 'Todos já entraram no app' : 'Ninguém desligado'}
           />
         ) : (
           grupos.map((g) => (
             <Grupo key={g.f} titulo={ROTULO[g.f]} quantos={g.lista.length}>
               {g.lista.map((m) => (
-                <LinhaDoMembro key={`${g.f}-${m.usuarioId}`} m={m} acesso={acessos.get(m.usuarioId)} aoAbrir={() => setAberto(m.usuarioId)} />
+                <LinhaDoMembro key={`${g.f}-${m.usuarioId}`} m={m} acesso={acessos.get(m.usuarioId)} especialidades={especialidades.membros[m.usuarioId] ?? []} aoAbrir={() => setAberto(m.usuarioId)} />
               ))}
             </Grupo>
           ))
@@ -365,6 +375,7 @@ function Equipe({ clinica }: { clinica: MinhaClinica }) {
       <CadastroDeMembro
         clinica={clinica.id}
         nomeDaClinica={clinica.nome}
+        especialidadesDaClinica={especialidades.lista}
         aberta={adicionando}
         aoFechar={() => setAdicionando(false)}
         aoMudar={carregar}

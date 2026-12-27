@@ -16,11 +16,13 @@
  *    mascarados (os dados pessoais e a senha são da pessoa) → função → cadastra;
  *  - não tem conta → o administrativo preenche os dados → a conta é criada,
  *    a pessoa entra na clínica e recebe o link de primeiro acesso.
+ * Nos dois últimos, dá para pôr as especialidades da pessoa (27/12/2026).
  */
 import { useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 
 import { cpfValido } from '@/componentes/cpf-do-familiar';
+import { CampoEspecialidades, faltaEscolher, NENHUMA_ESPECIALIDADE, type EscolhaDeEspecialidades } from '@/componentes/equipe/campo-especialidades';
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
 import { Botao } from '@/componentes/ui/botao';
 import { Campo } from '@/componentes/ui/campo';
@@ -32,6 +34,7 @@ import { Texto, Titulo } from '@/componentes/ui/texto';
 import { CamposEndereco } from '@/componentes/paciente/aba-contatos';
 import { linkWhatsApp, mascararTelefone, type Endereco, type Telefone } from '@/regras/campos/mascaras';
 import { basePainel, cadastrarNaEquipe, pessoaNaClinica, type FuncaoNaClinica, type PessoaPeloCpf } from '@/servidor/contas';
+import { definirEspecialidades } from '@/servidor/especialidades';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -218,6 +221,7 @@ type Passo = 'cpf' | 'conta' | 'novo' | 'pronto';
 export function CadastroDeMembro({
   clinica,
   nomeDaClinica,
+  especialidadesDaClinica: sugestoes,
   aberta,
   aoFechar,
   aoMudar,
@@ -229,10 +233,13 @@ export function CadastroDeMembro({
   aoFechar: () => void;
   aoMudar: () => Promise<void>;
   aoAbrirMembro: (usuarioId: string) => void;
+  /** As especialidades já cadastradas (sugestões). */
+  especialidadesDaClinica: string[];
 }) {
   const c = useCores();
   const avisar = useAvisos();
   const [passo, setPasso] = useState<Passo>('cpf');
+  const [especialidades, setEspecialidades] = useState<EscolhaDeEspecialidades>(NENHUMA_ESPECIALIDADE);
   const [cpf, setCpf] = useState('');
   const [pessoa, setPessoa] = useState<PessoaPeloCpf | null>(null);
   /** Pessoa cadastrada: o link de primeiro acesso (conta nova) ou null (conta de antes). */
@@ -262,6 +269,7 @@ export function CadastroDeMembro({
     setCelular('');
     setEndereco(ENDERECO_VAZIO);
     setEscolha('cuidador');
+    setEspecialidades(NENHUMA_ESPECIALIDADE);
     setAcesso(null);
     setErro(null);
     aoFechar();
@@ -291,9 +299,30 @@ export function CadastroDeMembro({
 
   const comProfissional = escolha !== 'cuidador';
 
+  const mudarEspecialidades = (v: EscolhaDeEspecialidades) => {
+    setEspecialidades(v);
+    setErro(null);
+  };
+  const conferirEspecialidades = () => {
+    const falta = faltaEscolher(especialidades);
+    if (falta) throw new Error(falta);
+  };
+  /** A pessoa já está cadastrada: se as especialidades falharem, avisa e segue. */
+  const salvarEspecialidades = async (usuarioId: string | null) => {
+    if (especialidades.escolhidas.length === 0) return;
+    try {
+      if (!usuarioId) throw new Error('sem o id da pessoa');
+      await definirEspecialidades(clinica, usuarioId, especialidades.escolhidas);
+    } catch {
+      avisar('Cadastro feito, mas as especialidades não foram salvas. Clique na pessoa, na tela Equipe, e tente de novo.', 'erro');
+    }
+  };
+
   const comConta = () =>
     executar(async () => {
+      conferirEspecialidades();
       const r = await cadastrarNaEquipe(clinica, { cpf, nome: '', email: '', celular: '', endereco: null, funcoes: FUNCOES[escolha], vinculo, conselho: conselhoFinal });
+      await salvarEspecialidades(r.usuarioId);
       await aoMudar();
       // Já é da clínica e já tem a senha dela: a mensagem diz para entrar com a senha de sempre.
       if (r.avisoPorEmail) avisar('Avisamos a pessoa por e-mail que ela entrou na equipe.');
@@ -303,6 +332,7 @@ export function CadastroDeMembro({
 
   const cadastrar = () =>
     executar(async () => {
+      conferirEspecialidades();
       const r = await cadastrarNaEquipe(clinica, {
         cpf,
         nome: nome.trim(),
@@ -313,6 +343,7 @@ export function CadastroDeMembro({
         vinculo,
         conselho: conselhoFinal,
       });
+      await salvarEspecialidades(r.usuarioId);
       await aoMudar();
       const telefone: Telefone = { ddi: '55', numero: celular.replace(/\D/g, ''), whatsapp: true };
       setAcesso({
@@ -398,6 +429,7 @@ export function CadastroDeMembro({
             </Texto>
           </Cartao>
           <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+          <CampoEspecialidades valor={especialidades} sugestoes={sugestoes} aoMudar={mudarEspecialidades} />
           <Texto suave pequeno>
             Sem convite: a pessoa entra na clínica agora e entra no app com a senha que já usa. Quem cuida de quem é a tela Escalas; quando ela entrar na escala de um paciente, o app avisa.
           </Texto>
@@ -416,6 +448,7 @@ export function CadastroDeMembro({
           <Campo rotulo="Celular com DDD" value={celular} onChangeText={(v) => setCelular(v.replace(/[^\d() -]/g, '').slice(0, 16))} keyboardType="phone-pad" placeholder="(11) 91234-5678" />
           <CamposEndereco titulo="Endereço (opcional)" valor={endereco} aoMudar={setEndereco} />
           <CamposDaFuncao escolha={escolha} aoEscolher={setEscolha} vinculo={vinculo} aoVinculo={setVinculo} sigla={conselho.sigla} uf={conselho.uf} numero={conselho.numero} aoConselho={setConselho} />
+          <CampoEspecialidades valor={especialidades} sugestoes={sugestoes} aoMudar={mudarEspecialidades} />
         </>
       ) : null}
 
