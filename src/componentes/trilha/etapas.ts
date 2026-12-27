@@ -11,10 +11,11 @@
  *  3. Aceite da família (familiar responsável ou titular, no app; se o convite
  *     venceu ou foi recusado, volta para o administrativo)
  *  4. Equipe do paciente (responsável técnico)
- *  5. Plano de cuidados e turnos (responsável técnico ou coordenador de cuidados: o profissional da
- *     clínica na equipe do paciente; na gestão pela família, a família monta os
- *     cuidados e o coordenador os turnos)
- *  6. Escala (responsável técnico; o coordenador de cuidados entra na fase 2)
+ *  5. Plano de cuidados (responsável técnico ou coordenador de cuidados da
+ *     equipe do paciente; na gestão pela família, a família monta no app)
+ *  6. Turnos (responsável técnico ou coordenador de cuidados; separados do
+ *     plano a pedido do Everson em 26/12/2026, com aba própria)
+ *  7. Escala (responsável técnico; o coordenador de cuidados entra na fase 2)
  *
  * "Coordenador de cuidados" é o nome escolhido pelo Everson em 26/12/2026 para
  * o profissional da equipe do paciente (no banco continua "profissional").
@@ -28,10 +29,10 @@
 import type { Paciente } from '@/servidor/pacientes';
 import type { NumerosDoContrato } from '@/servidor/trilha';
 
-export type ChaveDaEtapa = 'equipe_clinica' | 'contrato' | 'aceite' | 'equipe_paciente' | 'plano' | 'escala';
+export type ChaveDaEtapa = 'equipe_clinica' | 'contrato' | 'aceite' | 'equipe_paciente' | 'plano' | 'turnos' | 'escala';
 export type Dono = 'administrativo' | 'familia' | 'tecnico' | 'profissional';
 export type EstadoDaEtapa = 'feito' | 'agora' | 'depois';
-export type AbaDaTrilha = 'contrato' | 'equipe' | 'plano' | 'escala';
+export type AbaDaTrilha = 'contrato' | 'equipe' | 'plano' | 'turnos' | 'escala';
 export type Destino = { tipo: 'aba'; aba: AbaDaTrilha } | { tipo: 'menu_equipe' };
 
 export type Etapa = {
@@ -122,32 +123,51 @@ export function montarEtapas(
     destino: { tipo: 'aba', aba: 'equipe' },
   });
 
-  // 5. Plano de cuidados e turnos: abre com o contrato ativo (o RT monta mesmo sem
-  // ninguém na equipe; o coordenador de cuidados, quando está na equipe).
+  // 5. Plano de cuidados: abre com o contrato ativo (o RT monta mesmo sem ninguém na
+  // equipe; o coordenador de cuidados, quando está na equipe). Na gestão pela família,
+  // quem monta é a família, no app. Sem a migração 20270309120000 não há contagem de
+  // cuidados: aí vale como feito quando já há turno, como antes da separação.
   const temTurno = n.turnosAtivos > 0;
-  const planoAbre = comecou;
+  const familia = p.gestao === 'familia';
+  const temCuidado = n.cuidadosAtivos === null ? temTurno : n.cuidadosAtivos > 0;
   etapas.push({
     chave: 'plano',
-    titulo: 'Plano de cuidados e turnos',
-    detalhe: !planoAbre
+    titulo: 'Plano de cuidados',
+    detalhe: !comecou
       ? 'Abre quando o contrato começar.'
-      : temTurno
-        ? `${plural(n.turnosAtivos, 'turno ativo', 'turnos ativos')} no plano.`
-        : p.gestao === 'familia'
-          ? 'A família monta os cuidados no app. O responsável técnico ou o coordenador de cuidados cadastra os turnos.'
-          : 'O responsável técnico ou o coordenador de cuidados monta os cuidados e cadastra os turnos. A escala precisa de ao menos um turno.',
-    estado: !planoAbre ? 'depois' : temTurno ? 'feito' : 'agora',
-    dono: 'profissional',
+      : temCuidado
+        ? n.cuidadosAtivos === null
+          ? 'Cuidados no plano.'
+          : `${plural(n.cuidadosAtivos, 'cuidado ativo', 'cuidados ativos')} no plano.`
+        : familia
+          ? 'A família monta os cuidados no app.'
+          : 'O responsável técnico ou o coordenador de cuidados cadastra os medicamentos, medições e demais cuidados.',
+    estado: !comecou ? 'depois' : temCuidado ? 'feito' : 'agora',
+    dono: familia ? 'familia' : 'profissional',
     destino: { tipo: 'aba', aba: 'plano' },
   });
 
-  // 6. Escala: vagas dos próximos 7 dias.
-  const escalaAbre = planoAbre && temTurno;
+  // 6. Turnos: também abrem com o contrato ativo; a escala precisa de ao menos um.
+  etapas.push({
+    chave: 'turnos',
+    titulo: 'Turnos',
+    detalhe: !comecou
+      ? 'Abre quando o contrato começar.'
+      : temTurno
+        ? `${plural(n.turnosAtivos, 'turno ativo', 'turnos ativos')}.`
+        : 'O responsável técnico ou o coordenador de cuidados cadastra os turnos. A escala precisa de ao menos um turno.',
+    estado: !comecou ? 'depois' : temTurno ? 'feito' : 'agora',
+    dono: 'profissional',
+    destino: { tipo: 'aba', aba: 'turnos' },
+  });
+
+  // 7. Escala: vagas dos próximos 7 dias.
+  const escalaAbre = comecou && temTurno;
   etapas.push({
     chave: 'escala',
     titulo: 'Montar a escala',
     detalhe: !escalaAbre
-      ? 'Depois dos turnos no plano.'
+      ? 'Depois dos turnos.'
       : vagasSemCuidador === null
         ? 'O responsável técnico escala os cuidadores nos turnos.'
         : vagasSemCuidador === 0
