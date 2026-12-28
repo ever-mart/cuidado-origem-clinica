@@ -1,12 +1,14 @@
 /**
  * financeiro.ts — faturas, pagamento, notas fiscais e preços combinados da clínica
  * (migração 20270217120000_clinica_ve_faturas_e_notas.sql do Cuidado em Dia) e
- * o valor previsto do mês atual (20270218120000_clinica_mes_atual_previsto.sql).
+ * o valor previsto do mês atual (20270218120000_clinica_mes_atual_previsto.sql,
+ * com quem foi contado desde 20270320120000_financeiro_previsao_por_paciente.sql).
  *
  * Só consulta, e só para o responsável administrativo: quem confere é o banco.
  * O pagamento é feito na página do Asaas; nenhum dado de cartão passa por aqui.
  */
 import { chamar } from '@/servidor/cliente';
+import type { PacienteDoMes } from '@/servidor/previsto-por-contrato';
 
 type Linha = Record<string, unknown>;
 const txt = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -39,8 +41,20 @@ export type Fatura = {
   forma: string | null;
   nota: Nota | null;
 };
-/** Mês em andamento: estimativa, sem descontos nem acréscimos. */
-export type MesAtual = { competencia: string; ateOntem: number; previsto: number; diasNoMes: number; passados: Trecho[]; restantes: Trecho[]; soPiloto: boolean };
+/**
+ * Mês em andamento: estimativa, sem descontos nem acréscimos. `pacientes` diz
+ * quem foi contado e quando (migração 20270320120000); null = banco sem ela.
+ */
+export type MesAtual = {
+  competencia: string;
+  ateOntem: number;
+  previsto: number;
+  diasNoMes: number;
+  passados: Trecho[];
+  restantes: Trecho[];
+  soPiloto: boolean;
+  pacientes: PacienteDoMes[] | null;
+};
 export type Financeiro = { faturas: Fatura[]; condicoes: Condicoes | null; emailDaCobranca: string | null };
 
 export const NOMES_FATURA: Record<SituacaoDaFatura, string> = {
@@ -127,6 +141,13 @@ export async function mesAtualDaClinica(org: string): Promise<MesAtual | null> {
     passados: trechosDe(dias.filter((d) => d.previsto !== true)),
     restantes: trechosDe(dias.filter((d) => d.previsto === true)),
     soPiloto: dias.length > 0 && dias.every((d) => d.piloto === true),
+    pacientes: Array.isArray(r.pacientes)
+      ? (r.pacientes as Linha[]).map((p) => ({
+          nome: txt(p.nome) || null,
+          contratos: (Array.isArray(p.contratos) ? p.contratos : []).map(num).filter((n) => n > 0),
+          periodos: (Array.isArray(p.periodos) ? (p.periodos as Linha[]) : []).map((x) => ({ de: txt(x.de), ate: txt(x.ate) })).filter((x) => x.de && x.ate),
+        }))
+      : null,
   };
 }
 

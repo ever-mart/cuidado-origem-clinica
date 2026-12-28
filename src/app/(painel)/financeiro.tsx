@@ -21,6 +21,7 @@ import { DuasColunas, Pagina } from '@/componentes/ui/pagina';
 import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { dataCurta, type MinhaClinica } from '@/servidor/clinica';
+import { numeroDoContrato } from '@/servidor/contratos';
 import {
   financeiroDaClinica,
   mesAtualDaClinica,
@@ -39,6 +40,7 @@ import {
   type SituacaoDaFatura,
   type Trecho,
 } from '@/servidor/financeiro';
+import { quadroPorContrato, type FaixaDoQuadro, type ParcialDoQuadro, type Periodo } from '@/servidor/previsto-por-contrato';
 import { ComClinica } from '@/sessao/guarda';
 import { useCores } from '@/tema/tema';
 import { esp, type Tom } from '@/tema/tokens';
@@ -80,7 +82,90 @@ function LinhasDosTrechos({ trechos, diasNoMes }: { trechos: Trecho[]; diasNoMes
   ));
 }
 
-/** O previsto do mês aberto por faixa: preço × pacientes na faixa = valor. */
+const diaMes = (dia: string) => dataCurta(dia).slice(0, 5);
+
+/** "01/12 a 27/12", "05/12 a 10/12 e 20/12 a 31/12", "27/12". */
+function textoDosPeriodos(periodos: Periodo[]): string {
+  const partes = periodos.map((p) => (p.de === p.ate ? diaMes(p.de) : `${diaMes(p.de)} a ${diaMes(p.ate)}`));
+  return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes[partes.length - 1]}` : (partes[0] ?? '');
+}
+
+/** "Contrato Nº 0013 · Maria Souza" (ou "Contratos Nº 0003 e Nº 0013 · ..."). */
+function rotuloDoParcial(p: ParcialDoQuadro): string {
+  const contratos = p.contratos.map(numeroDoContrato);
+  const contrato =
+    contratos.length === 0 ? '' : contratos.length === 1 ? `Contrato ${contratos[0]}` : `Contratos ${contratos.slice(0, -1).join(', ')} e ${contratos[contratos.length - 1]}`;
+  return [contrato, p.nome ?? 'Paciente sem cadastro'].filter(Boolean).join(' · ');
+}
+
+const LARGURAS = [0, 84, 64, 92];
+
+/** Uma linha do quadro: rótulo (uma ou duas linhas) e as três colunas de números. */
+function LinhaDoQuadro({ rotulo, detalhe, celulas, cabecalho, recuo }: { rotulo: string; detalhe?: string; celulas: [string, string, string]; cabecalho?: boolean; recuo?: boolean }) {
+  const c = useCores();
+  return (
+    <View role="row" style={{ flexDirection: 'row', alignItems: cabecalho ? 'flex-end' : 'center', gap: esp[2] }}>
+      <View
+        role={cabecalho ? 'columnheader' : 'cell'}
+        style={[{ flex: 1, gap: 2 }, recuo ? { paddingLeft: esp[3], borderLeftWidth: 2, borderLeftColor: c.borda } : null]}>
+        <Texto pequeno peso={cabecalho ? 'forte' : undefined}>
+          {rotulo}
+        </Texto>
+        {detalhe ? (
+          <Texto pequeno suave>
+            {detalhe}
+          </Texto>
+        ) : null}
+      </View>
+      {celulas.map((t, i) => (
+        <View key={i} role={cabecalho ? 'columnheader' : 'cell'} style={{ width: LARGURAS[i + 1] }}>
+          <Texto pequeno peso={cabecalho ? 'forte' : i === 0 ? 'medio' : undefined} estilo={{ textAlign: 'right' }}>
+            {t}
+          </Texto>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * O previsto do mês aberto por faixa, sem fração de paciente: quem contou o mês
+ * todo em número inteiro e cada contrato parcial numa linha própria, com os dias.
+ */
+function QuadroPorContrato({ m, quadro }: { m: MesAtual; quadro: FaixaDoQuadro[] }) {
+  const c = useCores();
+  return (
+    <View style={{ gap: esp[2] }}>
+      <View role="table" aria-label="Cálculo por faixa de preço" style={{ gap: esp[3] }}>
+        <LinhaDoQuadro rotulo="Preços combinados" celulas={['Vl. por paciente', 'Qt. pacientes', 'Vl. total']} cabecalho />
+        {quadro.map((f) => (
+          <View key={f.de} style={{ gap: esp[2] }}>
+            <LinhaDoQuadro
+              rotulo={nomeDaFaixa(f.de, f.ate)}
+              celulas={[reais(f.preco), f.inteiros > 0 ? String(f.inteiros) : '', f.inteiros > 0 ? reais(f.centavosInteiros) : '']}
+            />
+            {f.parciais.map((p, i) => (
+              <LinhaDoQuadro
+                key={i}
+                recuo
+                rotulo={rotuloDoParcial(p)}
+                detalhe={`${textoDosPeriodos(p.periodos)} · ${p.dias} de ${m.diasNoMes} dias`}
+                celulas={[reais(f.preco), '1', reais(p.centavos)]}
+              />
+            ))}
+          </View>
+        ))}
+      </View>
+      <View style={{ alignSelf: 'flex-end', borderTopWidth: 2, borderTopColor: c.destaque, paddingTop: esp[2] }}>
+        <Texto pequeno peso="forte" estilo={{ textAlign: 'right' }}>
+          {reais(m.previsto)}
+        </Texto>
+      </View>
+    </View>
+  );
+}
+
+/** Quadro antigo, com a média de pacientes: só quando o quadro por contrato não dá (banco sem a migração 20270320120000). */
 function QuadroPorFaixa({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) {
   const c = useCores();
   const linhas = previstoPorFaixa(m, faixas);
@@ -124,6 +209,7 @@ function QuadroPorFaixa({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) 
 }
 
 function DetalheDoMes({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) {
+  const quadro = m.soPiloto ? null : quadroPorContrato(m, faixas);
   return (
     <View style={{ gap: esp[5] }}>
       <Texto suave>É uma estimativa. O valor muda se entrar ou sair paciente. Descontos e acréscimos só entram na fatura, que fecha no começo do mês que vem.</Texto>
@@ -139,10 +225,16 @@ function DetalheDoMes({ m, faixas }: { m: MesAtual; faixas: FaixaDePreco[] }) {
         <LinhasDosTrechos trechos={m.restantes} diasNoMes={m.diasNoMes} />
       </View>
       <Linha rotulo="Previsto no mês" valor={reais(m.previsto)} forte />
-      <Texto suave pequeno>
-        Cada dia vale a mensalidade daquela quantidade de pacientes dividida por {m.diasNoMes}.
-      </Texto>
-      <QuadroPorFaixa m={m} faixas={faixas} />
+      {quadro ? (
+        <QuadroPorContrato m={m} quadro={quadro} />
+      ) : (
+        <>
+          <Texto suave pequeno>
+            Cada dia vale a mensalidade daquela quantidade de pacientes dividida por {m.diasNoMes}.
+          </Texto>
+          <QuadroPorFaixa m={m} faixas={faixas} />
+        </>
+      )}
     </View>
   );
 }
@@ -336,7 +428,7 @@ function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
           />
         </>
       )}
-      <Gaveta aberta={verMes && !!mes} titulo={mes ? `Previsão de ${mesCurto(mes.competencia)}` : ''} subtitulo={mes ? (mes.soPiloto ? 'piloto, sem cobrança' : reais(mes.previsto)) : undefined} aoFechar={() => setVerMes(false)}>
+      <Gaveta largura={620} aberta={verMes && !!mes} titulo={mes ? `Previsão de ${mesCurto(mes.competencia)}` : ''} subtitulo={mes ? (mes.soPiloto ? 'piloto, sem cobrança' : reais(mes.previsto)) : undefined} aoFechar={() => setVerMes(false)}>
         {mes ? <DetalheDoMes m={mes} faixas={dados?.condicoes?.faixas ?? []} /> : null}
       </Gaveta>
       <Gaveta aberta={!!detalhe} titulo={detalhe ? `Fatura de ${mesCurto(detalhe.competencia)}` : ''} subtitulo={detalhe ? reais(detalhe.total) : undefined} aoFechar={() => setAberta(null)}>
