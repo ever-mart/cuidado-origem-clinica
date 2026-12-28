@@ -2,7 +2,8 @@
  * contratos.ts — menu Contratos (migração 20270127120000_clinicas_menu_contratos.sql
  * do Cuidado em Dia). Só o administrativo vê e cria contratos (o banco confere).
  *
- * - listarContratos: os vigentes (ou só os encerrados), com número, paciente,
+ * - paginaDeContratos: os vigentes (ou só os encerrados), de 10 em 10, em ordem
+ *   do nome do paciente (migração 20270321120000), com número, paciente,
  *   responsável (o familiar responsável), telefone do responsável e situação.
  * - verContrato: um contrato com as pessoas dele (a família do paciente e os
  *   convites em aberto). Quem é convidado pela página do paciente aparece aqui.
@@ -17,6 +18,7 @@ import { lerEndereco } from '@/regras/cadastros/pessoas';
 import { chamar } from '@/servidor/cliente';
 import { chamarContas, comEmailDoConvite, lerEnvioDoConvite, type EnvioDoConvite } from '@/servidor/contas';
 import { TOM_DO_ESTADO, type EstadoDoContrato, type Gestao, type SituacaoDoFamiliar } from '@/servidor/pacientes';
+import { POR_PAGINA, type PedidoDePagina } from '@/servidor/paginas';
 import type { Tom } from '@/tema/tokens';
 import type { Endereco, Telefone } from '@/regras/campos/mascaras';
 
@@ -124,9 +126,37 @@ export function situacaoDoContrato(c: ContratoNaLista): string {
 /** Cor da etiqueta da situação (o pedido recusado em vermelho). */
 export const tomDoContrato = (c: ContratoNaLista): Tom => (c.estado === 'encerrado' && c.motivoFim === 'recusado' ? 'perigo' : TOM_DO_ESTADO[c.estado]);
 
-export async function listarContratos(clinica: string, encerrados = false): Promise<ContratoNaLista[]> {
-  const lista = await chamar<unknown>('clinica_contratos', { p_org: clinica, p_encerrados: encerrados });
-  return objetos(lista).map(contratoDe);
+export type FiltroDeContratos = 'vigentes' | 'encerrados';
+
+export type PaginaDeContratos = {
+  contratos: ContratoNaLista[];
+  /** Quantos há com a letra e a busca, em todas as páginas. */
+  total: number;
+  /** A página que veio (se a pedida não existe mais, o banco manda a última). */
+  pagina: number;
+  /** Quantos há ao todo nos vigentes (ou nos encerrados), sem letra nem busca. */
+  totalDoFiltro: number;
+  /** Quantos pacientes começam com cada letra. */
+  letras: Record<string, number>;
+};
+
+export async function paginaDeContratos(clinica: string, pedido: PedidoDePagina<FiltroDeContratos>): Promise<PaginaDeContratos> {
+  const o = await chamar<Record<string, unknown>>('clinica_contratos_pagina', {
+    p_org: clinica,
+    p_encerrados: pedido.filtro === 'encerrados',
+    p_letra: pedido.letra,
+    p_busca: pedido.busca,
+    p_contratos: pedido.contratos,
+    p_pagina: pedido.pagina,
+    p_limite: POR_PAGINA,
+  });
+  return {
+    contratos: objetos(o.contratos).map(contratoDe),
+    total: Number(o.total) || 0,
+    pagina: Number(o.pagina) || 1,
+    totalDoFiltro: Number(o.total_do_filtro) || 0,
+    letras: (o.letras ?? {}) as Record<string, number>,
+  };
 }
 
 export async function verContrato(contrato: string): Promise<ContratoDetalhado> {

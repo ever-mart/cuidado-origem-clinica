@@ -6,6 +6,7 @@
  * Tipo do contrato (migração 20270109120000): quem faz a gestão dos cuidados.
  */
 import { chamar } from '@/servidor/cliente';
+import { POR_PAGINA, type PedidoDePagina } from '@/servidor/paginas';
 import type { Tom } from '@/tema/tokens';
 
 export type EstadoDoContrato = 'aguardando_titular' | 'aguardando_familiar' | 'ativo' | 'em_aviso' | 'encerrado';
@@ -177,6 +178,44 @@ export async function listarPacientes(org: string): Promise<Paciente[]> {
   return objetos(await chamar('clinica_pacientes', { p_org: org })).map(pacienteDe);
 }
 
+export type FiltroDePacientes = 'todos' | 'ativos' | 'aguardando' | 'nao_aceitos' | 'aviso' | 'encerrados';
+
+export type PaginaDePacientes = {
+  pacientes: Paciente[];
+  /** Quantos há no filtro completo (situação, letra e busca), em todas as páginas. */
+  total: number;
+  /** A página que veio (se a pedida não existe mais, o banco manda a última). */
+  pagina: number;
+  contagem: Record<FiltroDePacientes, number>;
+  /** Quantos começam com cada letra, na situação escolhida. */
+  letras: Record<string, number>;
+};
+
+/**
+ * Uma página da lista, em ordem alfabética (migração 20270321120000): o banco
+ * filtra, conta e manda só os 10 da página. `contratos`: os achados pelo CPF.
+ */
+export async function paginaDePacientes(org: string, pedido: PedidoDePagina<FiltroDePacientes>): Promise<PaginaDePacientes> {
+  const o = await chamar<Record<string, unknown>>('clinica_pacientes_pagina', {
+    p_org: org,
+    p_filtro: pedido.filtro,
+    p_letra: pedido.letra,
+    p_busca: pedido.busca,
+    p_contratos: pedido.contratos,
+    p_pagina: pedido.pagina,
+    p_limite: POR_PAGINA,
+  });
+  const n = (o.contagem ?? {}) as Record<string, unknown>;
+  const conta = (f: FiltroDePacientes) => Number(n[f]) || 0;
+  return {
+    pacientes: objetos(o.pacientes).map(pacienteDe),
+    total: Number(o.total) || 0,
+    pagina: Number(o.pagina) || 1,
+    contagem: { todos: conta('todos'), ativos: conta('ativos'), aguardando: conta('aguardando'), nao_aceitos: conta('nao_aceitos'), aviso: conta('aviso'), encerrados: conta('encerrados') },
+    letras: (o.letras ?? {}) as Record<string, number>,
+  };
+}
+
 /**
  * Contratos com cuidador na equipe e nenhum turno ativo: o cuidador não consegue
  * abrir o plantão nem registrar (migração 20270302120000 do Cuidado em Dia).
@@ -249,10 +288,6 @@ export function nomeDoPaciente(p: Paciente): string {
 
 /** O pedido ao titular foi recusado (o contrato nem começou). */
 export const pedidoRecusado = (p: Paciente) => p.estado === 'encerrado' && p.motivoFim === 'recusado';
-
-/** O convite não foi aceito: pedido recusado pelo titular, ou familiar responsável que recusou / deixou vencer. */
-export const conviteNaoAceito = (p: Paciente) =>
-  pedidoRecusado(p) || (p.estado === 'aguardando_familiar' && !!p.familiar && ['recusado', 'vencido', 'cancelado'].includes(p.familiar.situacao));
 
 /** Etiqueta da situação do contrato. */
 export function rotuloDoEstado(p: Paciente): string {
