@@ -117,8 +117,21 @@ export async function salvarRoteiroDaClinica(org: string, itens: ItemDoRoteiro[]
 
 export type PessoaQueVisita = { id: string; nome: string; funcao: string };
 
+/** Como as visitas periódicas são contadas (migração 20270327120000). */
+export type ModoDaVisita = 'apos_visita' | 'datas_fixas';
+/** 'dias': a cada frequenciaDias; 'mensal': todo mês, no mesmo dia (só em datas fixas). */
+export type RegraDaVisita = 'dias' | 'mensal';
+
 export type VisitaDoPaciente = {
   frequenciaDias: number | null;
+  modo: ModoDaVisita;
+  regra: RegraDaVisita;
+  /** Primeira data da série (datas fixas). */
+  inicio: string | null;
+  /** Até quando (datas fixas; null = sem fim). */
+  fim: string | null;
+  /** A regra em palavras ("Toda semana, desde 01/01/2027"). */
+  descricao: string | null;
   visitanteId: string | null;
   itensPaciente: ItemDoRoteiro[];
   roteiroClinica: { versao: number; itens: ItemDoRoteiro[] };
@@ -139,6 +152,11 @@ function lerVisitaDoPaciente(o: Record<string, unknown>): VisitaDoPaciente {
   const ul = o.ultima as Record<string, unknown> | null;
   return {
     frequenciaDias: num(o.frequencia_dias),
+    modo: o.modo === 'datas_fixas' ? 'datas_fixas' : 'apos_visita',
+    regra: o.regra === 'mensal' ? 'mensal' : 'dias',
+    inicio: txt(o.inicio) || null,
+    fim: txt(o.fim) || null,
+    descricao: txt(o.descricao) || null,
     visitanteId: txt(o.visitante_id) || null,
     itensPaciente: lerItens(o.itens_paciente),
     roteiroClinica: { versao: num(rc.versao) ?? 0, itens: lerItens(rc.itens) },
@@ -161,6 +179,27 @@ export async function salvarFrequenciaDaVisita(contrato: string, frequenciaDias:
     p_frequencia_dias: frequenciaDias,
     p_visitante: visitante,
     p_proxima: proxima,
+  });
+  return lerVisitaDoPaciente(o ?? {});
+}
+
+/**
+ * A regra da visita periódica (migração 20270327120000): contando da última
+ * visita (inicio = a próxima visita) ou em datas fixas (inicio = a primeira data
+ * da série; fim opcional). Gravar pela agenda substitui a regra que havia.
+ */
+export async function salvarRegraDaVisita(
+  contrato: string,
+  r: { modo: ModoDaVisita; regra: RegraDaVisita; frequenciaDias: number | null; visitante: string | null; inicio: string | null; fim: string | null }
+): Promise<VisitaDoPaciente> {
+  const o = await chamar<Record<string, unknown>>('clinica_salvar_regra_visita', {
+    p_contrato: contrato,
+    p_modo: r.modo,
+    p_regra: r.regra,
+    p_frequencia_dias: r.frequenciaDias,
+    p_visitante: r.visitante,
+    p_inicio: r.inicio,
+    p_fim: r.fim,
   });
   return lerVisitaDoPaciente(o ?? {});
 }
@@ -190,6 +229,9 @@ export type VisitaDaAgenda = {
   funcao: string;
   feitaPor: string;
   frequenciaDias: number | null;
+  modo: ModoDaVisita;
+  /** A regra do paciente em palavras. */
+  regraTexto: string;
   ultima: string | null;
   orientacoes: number;
   orientacoesAbertas: number;
@@ -197,13 +239,17 @@ export type VisitaDaAgenda = {
   podeVer: boolean;
 };
 
+/** Próximas datas da série, ainda não agendadas (para o calendário). */
+export type VisitaPrevista = { contrato: string; paciente: string; data: string; visitanteId: string | null; visitante: string; funcao: string; modo: ModoDaVisita; regra: string };
+
 export type Agenda = {
   hoje: string;
   todas: boolean;
   visitas: VisitaDaAgenda[];
+  previstas: VisitaPrevista[];
   semFrequencia: { contrato: string; numero: number | null; paciente: string; podeMudar: boolean }[];
   visitantes: PessoaQueVisita[];
-  pacientes: { contrato: string; paciente: string; numero: number | null }[];
+  pacientes: { contrato: string; paciente: string; numero: number | null; podeMudar: boolean; regra: string | null }[];
 };
 
 export async function agendaDeVisitas(org: string, de: string, ate: string): Promise<Agenda> {
@@ -228,15 +274,27 @@ export async function agendaDeVisitas(org: string, de: string, ate: string): Pro
       funcao: txt(x.funcao),
       feitaPor: txt(x.feita_por),
       frequenciaDias: num(x.frequencia_dias),
+      modo: x.modo === 'datas_fixas' ? 'datas_fixas' : 'apos_visita',
+      regraTexto: txt(x.regra),
       ultima: txt(x.ultima) || null,
       orientacoes: num(x.orientacoes) ?? 0,
       orientacoesAbertas: num(x.orientacoes_abertas) ?? 0,
       podeAgendar: x.pode_agendar === true,
       podeVer: x.pode_ver === true,
     })),
+    previstas: lista(o.previstas).map((x) => ({
+      contrato: txt(x.contrato),
+      paciente: txt(x.paciente),
+      data: txt(x.data),
+      visitanteId: txt(x.visitante_id) || null,
+      visitante: txt(x.visitante),
+      funcao: txt(x.funcao),
+      modo: x.modo === 'datas_fixas' ? 'datas_fixas' : 'apos_visita',
+      regra: txt(x.regra),
+    })),
     semFrequencia: lista(o.sem_frequencia).map((x) => ({ contrato: txt(x.contrato), numero: num(x.numero), paciente: txt(x.paciente), podeMudar: x.pode_mudar === true })),
     visitantes: lerPessoas(o.visitantes),
-    pacientes: lista(o.pacientes).map((x) => ({ contrato: txt(x.contrato), paciente: txt(x.paciente), numero: num(x.numero) })),
+    pacientes: lista(o.pacientes).map((x) => ({ contrato: txt(x.contrato), paciente: txt(x.paciente), numero: num(x.numero), podeMudar: x.pode_mudar === true, regra: txt(x.regra) || null })),
   };
 }
 

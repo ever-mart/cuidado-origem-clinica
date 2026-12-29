@@ -2,8 +2,10 @@
  * visita-do-paciente.tsx — Plano de cuidados do paciente › Visita de
  * supervisão (protótipo aprovado em 29/12/2026, tela "PlanoB").
  *
- * - Frequência (semanal, quinzenal, mensal ou a cada N dias), quem visita (RT
- *   ou coordenador de cuidados) e a data da próxima visita. O painel agenda as
+ * - Frequência (semanal, quinzenal, mensal ou a cada N dias), contando da
+ *   última visita ou em datas fixas no calendário (visita recorrente, com data
+ *   para acabar ou sem fim; 29/12/2026), quem visita (RT ou coordenador de
+ *   cuidados) e a data da próxima (ou da primeira) visita. O painel agenda as
  *   visitas e avisa quando uma atrasa (menu Visitas de supervisão).
  * - Roteiro deste paciente: o roteiro da clínica + os itens só dele. "Sugerir
  *   roteiro" propõe itens tirados do plano de cuidados dele que o roteiro da
@@ -24,6 +26,7 @@ import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
 import { SelecaoDigitavel } from '@/componentes/ui/selecao-digitavel';
 import { Texto, Titulo } from '@/componentes/ui/texto';
+import { CamposDaRepeticao, escolhaDaVisita, regraDaEscolha, type EscolhaDeRepeticao } from '@/componentes/visitas/repeticao';
 import { Marcar } from '@/componentes/visitas/roteiro-da-clinica';
 import { dataHora } from '@/regras/chat/pdf';
 import { sugerirRoteiro, type CuidadoParaSugerir, type Sugestao } from '@/servidor/sugerir-roteiro';
@@ -34,53 +37,47 @@ import {
   nomeDaFrequencia,
   salvarFrequenciaDaVisita,
   salvarItensDoPaciente,
+  salvarRegraDaVisita,
   SECOES,
-  somarDias,
   visitaDoPaciente,
   type ItemDoRoteiro,
+  type ModoDaVisita,
   type VisitaDoPaciente,
 } from '@/servidor/visitas';
 import { useCores } from '@/tema/tema';
 import { esp, raio } from '@/tema/tokens';
 
-type Escolha = '7' | '14' | '30' | 'outra';
-const FREQUENCIAS: { rotulo: string; valor: Escolha }[] = [
-  { rotulo: 'Semanal', valor: '7' },
-  { rotulo: 'Quinzenal', valor: '14' },
-  { rotulo: 'Mensal', valor: '30' },
-  { rotulo: 'A cada N dias', valor: 'outra' },
-];
-
 const hojeEmBrasilia = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 
-function escolhaDe(dias: number | null): Escolha {
-  return dias === 7 || dias === 14 || dias === 30 ? (String(dias) as Escolha) : dias ? 'outra' : '14';
-}
+const MODOS: { rotulo: string; valor: ModoDaVisita }[] = [
+  { rotulo: 'Contando da última visita', valor: 'apos_visita' },
+  { rotulo: 'Datas fixas no calendário', valor: 'datas_fixas' },
+];
 
-/** Frequência, quem visita e a próxima visita. */
+/** Como as visitas se repetem, quem visita e a próxima (ou a primeira) visita. */
 function Frequencia({ contrato, v, aoSalvar }: { contrato: string; v: VisitaDoPaciente; aoSalvar: (n: VisitaDoPaciente) => void }) {
   const avisar = useAvisos();
-  const [escolha, setEscolha] = useState<Escolha>(escolhaDe(v.frequenciaDias));
-  const [dias, setDias] = useState(v.frequenciaDias && escolhaDe(v.frequenciaDias) === 'outra' ? String(v.frequenciaDias) : '10');
+  const [modo, setModo] = useState<ModoDaVisita>(v.modo);
+  const [escolha, setEscolha] = useState<EscolhaDeRepeticao>(escolhaDaVisita(v));
   const [quem, setQuem] = useState<string>(v.visitanteId ?? v.visitantes[0]?.id ?? '');
-  const [proxima, setProxima] = useState(dataBr(v.proxima?.data ?? hojeEmBrasilia()));
+  const [data, setData] = useState(dataBr((v.modo === 'datas_fixas' && v.inicio) || v.proxima?.data || hojeEmBrasilia()));
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  const frequencia = escolha === 'outra' ? Number(dias) : Number(escolha);
-  const iso = isoDeDataBr(proxima);
-  const seguintes = iso && frequencia > 0 ? [1, 2, 3].map((k) => dataBr(somarDias(iso, k * frequencia)).slice(0, 5)).join(', ') : '';
-
   async function salvar(parar: boolean) {
     setErro(null);
+    const iso = isoDeDataBr(data);
+    const r = regraDaEscolha(escolha, modo);
     if (!parar) {
-      if (!Number.isInteger(frequencia) || frequencia < 1 || frequencia > 180) return setErro('A frequência vai de 1 a 180 dias.');
+      if (!r) return setErro('Escolha como repetir.');
+      if ('erro' in r) return setErro(r.erro);
       if (!quem) return setErro('Escolha quem visita.');
-      if (!iso) return setErro('Data da próxima visita inválida (DD/MM/AAAA).');
+      if (!iso) return setErro('Data inválida (DD/MM/AAAA).');
     }
     setSalvando(true);
     try {
-      aoSalvar(await salvarFrequenciaDaVisita(contrato, parar ? null : frequencia, parar ? null : quem, parar ? null : iso));
+      if (parar || !r || 'erro' in r) aoSalvar(await salvarFrequenciaDaVisita(contrato, null, null, null));
+      else aoSalvar(await salvarRegraDaVisita(contrato, { modo, regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: quem, inicio: iso, fim: r.fim }));
       avisar(parar ? 'Visitas periódicas paradas.' : 'Visita de supervisão salva.');
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -92,17 +89,12 @@ function Frequencia({ contrato, v, aoSalvar }: { contrato: string; v: VisitaDoPa
   return (
     <View style={{ gap: esp[3] }}>
       <View style={{ gap: esp[2] }}>
-        <Texto peso="forte">Frequência</Texto>
-        <Filtros opcoes={FREQUENCIAS} valor={escolha} aoEscolher={setEscolha} />
-        {escolha === 'outra' ? (
-          <View style={{ width: 160 }}>
-            <Campo rotulo="Número de dias" mascara="numero" value={dias} onChangeText={setDias} maxLength={3} />
-          </View>
-        ) : null}
-        <Texto suave pequeno>
-          {frequencia > 0 ? `Uma visita a cada ${frequencia} ${frequencia === 1 ? 'dia' : 'dias'}.` : 'Escolha o número de dias.'}
+        <Texto peso="forte" pequeno>
+          Como contar
         </Texto>
+        <Filtros opcoes={MODOS} valor={modo} aoEscolher={setModo} />
       </View>
+      <CamposDaRepeticao valor={escolha} aoMudar={setEscolha} modo={modo} rotulo="Frequência" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3], alignItems: 'flex-start', zIndex: 5 }}>
         <View style={{ gap: esp[1] + 2 }}>
           <Texto peso="forte" pequeno>
@@ -117,14 +109,9 @@ function Frequencia({ contrato, v, aoSalvar }: { contrato: string; v: VisitaDoPa
           />
         </View>
         <View style={{ width: 170 }}>
-          <Campo rotulo="Próxima visita" mascara="data" placeholder="DD/MM/AAAA" value={proxima} onChangeText={setProxima} />
+          <Campo rotulo={modo === 'datas_fixas' ? 'Primeira visita' : 'Próxima visita'} mascara="data" placeholder="DD/MM/AAAA" value={data} onChangeText={setData} />
         </View>
       </View>
-      {seguintes ? (
-        <Texto suave pequeno>
-          Depois desta: {seguintes}… (contando da data de cada visita feita).
-        </Texto>
-      ) : null}
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
         <Botao titulo={v.frequenciaDias ? 'Salvar mudanças' : 'Começar as visitas'} pequeno ocupado={salvando} onPress={() => void salvar(false)} />
@@ -207,14 +194,14 @@ export function VisitaDoPacienteCartao({ contrato, nome, cuidados, emAndamento }
         quando uma atrasa.
       </Texto>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
-        <Etiqueta texto={nomeDaFrequencia(v.frequenciaDias)} tom={v.frequenciaDias ? 'info' : 'neutra'} icone={null} />
+        <Etiqueta texto={v.descricao ?? nomeDaFrequencia(v.frequenciaDias)} tom={v.frequenciaDias ? 'info' : 'neutra'} icone={null} />
         {v.proxima ? (
           <Etiqueta texto={`Próxima: ${dataBr(v.proxima.data)}${v.proxima.visitante ? ` · ${v.proxima.visitante}` : ''}`} tom="neutra" icone="calendario" />
         ) : null}
         {v.ultima ? <Etiqueta texto={`Última: ${dataHora(v.ultima.feitaEm)}${v.ultima.por ? ` · ${v.ultima.por}` : ''}`} tom="sucesso" icone="ok" /> : null}
       </View>
       {pode ? (
-        <Frequencia key={`${v.frequenciaDias}-${v.proxima?.id ?? ''}`} contrato={contrato} v={v} aoSalvar={setV} />
+        <Frequencia key={`${v.descricao ?? ''}-${v.proxima?.id ?? ''}-${v.proxima?.data ?? ''}`} contrato={contrato} v={v} aoSalvar={setV} />
       ) : !emAndamento ? (
         <Faixa tom="info" texto="O contrato não está em andamento: as visitas não são agendadas." />
       ) : (
