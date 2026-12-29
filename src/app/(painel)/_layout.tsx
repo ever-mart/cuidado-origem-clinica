@@ -50,6 +50,8 @@ export default function LayoutDoPainel() {
   if (clinica) itens.push({ rotulo: 'Pacientes', icone: 'paciente', href: '/pacientes' });
   // Escalas de cuidadores por turno: técnico e administrativo (20/12/2026).
   if (responsavel) itens.push({ rotulo: 'Escalas', icone: 'calendario', href: '/escalas' as Href });
+  // Visitas de supervisão (29/12/2026): a agenda completa de visitas da clínica (RT, administrativo e coordenadores).
+  if (clinica && (clinica.tecnico || clinica.administrativo || clinica.profissional)) itens.push({ rotulo: 'Visitas de supervisão', icone: 'visita', href: '/visitas' as Href });
   // Contratos: só o administrativo (cria o contrato e cadastra o paciente e a família).
   if (clinica?.administrativo) itens.push({ rotulo: 'Contratos', icone: 'arquivo', href: '/contratos' as Href });
   // Financeiro: só o administrativo (faturas, pagamento e notas da clínica com a Nexxiva, 23/12/2026).
