@@ -3,12 +3,15 @@
  * clínica (pedido do Everson em 29/12/2026; migração 20270326120000 do
  * Cuidado em Dia).
  *
+ * - Cada visita tem a hora marcada, sem duração (29/12/2026, migração
+ *   20270328120000). Na visita recorrente, a hora vale para toda a série.
  * - Números do topo: atrasadas, nesta semana (até sábado; a semana começa no domingo), as próximas em
  *   dia e as feitas neste mês. Filtros com as mesmas contas.
  * - A lista: as visitas agendadas (de contratos em andamento) e as feitas nos
  *   últimos 90 dias. Clicar abre a visita: agendada → mudar data e quem visita
  *   (e cancelar, se for extra); feita → tudo o que foi registrado.
- * - Calendário (padrão) ou lista (29/12/2026). No calendário: as agendadas, as
+ * - Semana em horas (padrão, abre na semana atual), mês ou lista (29/12/2026).
+ *   No calendário: as agendadas, as
  *   feitas e as próximas previstas pela regra de cada paciente (tracejadas).
  * - "Agendar visita" marca uma visita só (extra) ou visitas recorrentes (datas
  *   fixas, toda semana, a cada 2 semanas, todo mês ou a cada N dias, com fim
@@ -37,6 +40,7 @@ import { Tabela } from '@/componentes/ui/tabela';
 import { Texto } from '@/componentes/ui/texto';
 import { CalendarioDoMes, gradeDoMes, type ItemDoCalendario } from '@/componentes/visitas/calendario';
 import { DetalheDaVisita } from '@/componentes/visitas/detalhe-da-visita';
+import { domingoDe, SemanaEmHoras } from '@/componentes/visitas/semana';
 import { CamposDaRepeticao, regraDaEscolha, type EscolhaDeRepeticao } from '@/componentes/visitas/repeticao';
 import { dataHora } from '@/regras/chat/pdf';
 import type { MinhaClinica } from '@/servidor/clinica';
@@ -45,8 +49,11 @@ import {
   agendarVisita,
   cancelarVisita,
   dataBr,
+  dataEHora,
   diaEmBrasilia,
   diasEntre,
+  horaEmBrasilia,
+  horaValida,
   isoDeDataBr,
   nomeDaFrequencia,
   reagendarVisita,
@@ -93,18 +100,21 @@ function GavetaDeAgendar({
   agenda,
   visita,
   dataInicial,
+  horaInicial,
   aoFechar,
   aoMudar,
 }: {
   agenda: Agenda;
   visita: VisitaDaAgenda | null;
   dataInicial?: string;
+  horaInicial?: string;
   aoFechar: () => void;
   aoMudar: () => Promise<void>;
 }) {
   const avisar = useAvisos();
   const [contrato, setContrato] = useState(visita?.contrato ?? agenda.pacientes[0]?.contrato ?? '');
   const [data, setData] = useState(dataBr(visita?.dataPrevista ?? dataInicial ?? agenda.hoje));
+  const [hora, setHora] = useState(visita?.hora ?? horaInicial ?? '');
   const [repeticao, setRepeticao] = useState<EscolhaDeRepeticao>({ repetir: 'nao', dias: '10', fim: '' });
   const paciente = agenda.pacientes.find((p) => p.contrato === contrato) ?? null;
   // Visita recorrente: grava a regra no plano do paciente (só quem muda o plano).
@@ -132,19 +142,21 @@ function GavetaDeAgendar({
   const salvar = () => {
     const iso = isoDeDataBr(data);
     if (!iso) return setErro('Data inválida (DD/MM/AAAA).');
+    const hh = horaValida(hora);
+    if (!hh) return setErro(hora.trim() ? 'Hora inválida (HH:MM).' : 'Informe a hora da visita.');
     if (!quem) return setErro('Escolha quem visita.');
-    if (visita) return void fazer(() => reagendarVisita(visita.id, iso, quem), 'Visita atualizada.');
+    if (visita) return void fazer(() => reagendarVisita(visita.id, iso, hh, quem), 'Visita atualizada.');
     if (!contrato) return setErro('Escolha o paciente.');
     if (recorrente) {
       const r = regraDaEscolha(repeticao, 'datas_fixas');
       if (r && 'erro' in r) return setErro(r.erro);
       if (r)
         return void fazer(
-          () => salvarRegraDaVisita(contrato, { modo: 'datas_fixas', regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: quem, inicio: iso, fim: r.fim }).then(() => undefined),
+          () => salvarRegraDaVisita(contrato, { modo: 'datas_fixas', regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: quem, inicio: iso, fim: r.fim, hora: hh }).then(() => undefined),
           'Visitas recorrentes agendadas.'
         );
     }
-    void fazer(() => agendarVisita(contrato, iso, quem), 'Visita agendada.');
+    void fazer(() => agendarVisita(contrato, iso, hh, quem), 'Visita agendada.');
   };
 
   const opcoesDeQuem = (l: PessoaQueVisita[]) => l.map((p) => ({ rotulo: `${p.nome} · ${p.funcao}`, valor: p.id }));
@@ -179,9 +191,19 @@ function GavetaDeAgendar({
           />
         </View>
       ) : null}
-      <View style={{ width: 180 }}>
-        <Campo rotulo={recorrente ? 'Primeira visita' : 'Data da visita'} mascara="data" placeholder="DD/MM/AAAA" value={data} onChangeText={setData} editable={pode} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
+        <View style={{ width: 180 }}>
+          <Campo rotulo={recorrente ? 'Primeira visita' : 'Data da visita'} mascara="data" placeholder="DD/MM/AAAA" value={data} onChangeText={setData} editable={pode} />
+        </View>
+        <View style={{ width: 110 }}>
+          <Campo rotulo="Hora" mascara="hora" value={hora} onChangeText={setHora} editable={pode} />
+        </View>
       </View>
+      {recorrente ? (
+        <Texto suave pequeno>
+          A hora vale para todas as visitas da série.
+        </Texto>
+      ) : null}
       {!visita && paciente ? (
         paciente.podeMudar ? (
           <>
@@ -202,6 +224,11 @@ function GavetaDeAgendar({
         </Texto>
         <SelecaoDigitavel rotulo="Quem visita" opcoes={opcoesDeQuem(agenda.visitantes)} valor={quem} aoEscolher={setQuem} largura={400} />
       </View>
+      {visita?.tipo === 'periodica' ? (
+        <Texto suave pequeno>
+          Mudar a data ou a hora aqui muda só esta visita. A hora das próximas fica na regra, no plano de cuidados do paciente.
+        </Texto>
+      ) : null}
       {visita?.rascunho ? (
         <Faixa tom="atencao" texto="A visita já foi começada no app. Se trocar quem visita, o que foi preenchido até agora se perde." />
       ) : null}
@@ -230,26 +257,29 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
   const [erro, setErro] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [aberta, setAberta] = useState<VisitaDaAgenda | null>(null);
-  const [vista, setVista] = useState<'calendario' | 'lista'>('calendario');
+  const [vista, setVista] = useState<'semana' | 'calendario' | 'lista'>('semana');
+  const [semanaVista, setSemanaVista] = useState(() => domingoDe(diaEmBrasilia(new Date().toISOString())));
   const [mesVisto, setMesVisto] = useState(() => diaEmBrasilia(new Date().toISOString()).slice(0, 7));
   const [prevista, setPrevista] = useState<VisitaPrevista | null>(null);
   const [diaAberto, setDiaAberto] = useState<{ data: string; itens: ItemDoCalendario[] } | null>(null);
   const [dataParaAgendar, setDataParaAgendar] = useState<string | undefined>(undefined);
+  const [horaParaAgendar, setHoraParaAgendar] = useState<string | undefined>(undefined);
 
-  // Período lido: as feitas dos últimos 90 dias (lista e números) e o mês do calendário.
+  // Período lido: as feitas dos últimos 90 dias (lista e números), o mês do calendário e a semana em horas.
   const carregar = useCallback(async () => {
     const hoje = diaEmBrasilia(new Date().toISOString());
     const grade = gradeDoMes(mesVisto);
-    let de = grade.de < somarDias(hoje, -90) ? grade.de : somarDias(hoje, -90);
-    let ate = grade.ate > hoje ? grade.ate : hoje;
-    if (diasEntre(de, ate) > 400) [de, ate] = [grade.de, grade.ate];
+    const sabadoVisto = somarDias(semanaVista, 6);
+    let de = [grade.de, semanaVista, somarDias(hoje, -90)].sort()[0];
+    let ate = [grade.ate, sabadoVisto, hoje].sort()[2];
+    if (diasEntre(de, ate) > 400) [de, ate] = vista === 'semana' ? [semanaVista, sabadoVisto] : [grade.de, grade.ate];
     try {
       setAgenda(await agendaDeVisitas(clinica.id, de, ate));
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     }
-  }, [clinica.id, mesVisto]);
+  }, [clinica.id, mesVisto, semanaVista, vista]);
 
   useFocusEffect(
     useCallback(() => {
@@ -280,7 +310,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
     // Agendadas pela data; as feitas, da mais recente para a mais antiga, depois das agendadas.
     .sort((a, b) =>
       a.situacao === 'agendada' && b.situacao === 'agendada'
-        ? a.dataPrevista.localeCompare(b.dataPrevista)
+        ? a.dataPrevista.localeCompare(b.dataPrevista) || (a.hora ?? '99:99').localeCompare(b.hora ?? '99:99')
         : a.situacao === 'agendada'
           ? -1
           : b.situacao === 'agendada'
@@ -302,6 +332,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
         return {
           chave: v.id,
           data: v.situacao === 'feita' && v.feitaEm ? diaEmBrasilia(v.feitaEm) : v.dataPrevista,
+          hora: v.situacao === 'feita' && v.feitaEm ? horaEmBrasilia(v.feitaEm) : v.hora,
           texto: v.paciente,
           detalhe: `${s.texto}${v.visitante ? ` · ${v.situacao === 'feita' ? v.feitaPor || v.visitante : v.visitante}` : ''}`,
           tom: s.tom,
@@ -311,6 +342,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
     ...agenda.previstas.map((x) => ({
       chave: `${x.contrato}-${x.data}`,
       data: x.data,
+      hora: x.hora,
       texto: x.paciente,
       detalhe: `Prevista · ${x.regra}`,
       tom: 'neutra' as Tom,
@@ -344,14 +376,39 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
         />
       </View>
       {erro ? <Faixa tom="perigo" texto={erro} /> : null}
-      <Filtros<'calendario' | 'lista'>
+      <Filtros<'semana' | 'calendario' | 'lista'>
         opcoes={[
-          { rotulo: 'Calendário', valor: 'calendario' },
+          { rotulo: 'Semana', valor: 'semana' },
+          { rotulo: 'Mês', valor: 'calendario' },
           { rotulo: 'Lista', valor: 'lista' },
         ]}
         valor={vista}
         aoEscolher={setVista}
       />
+      {vista === 'semana' ? (
+        <>
+          <SemanaEmHoras
+            domingo={semanaVista}
+            hoje={hoje}
+            agora={horaEmBrasilia(new Date().toISOString())}
+            itens={itensDoCalendario}
+            aoMudarSemana={setSemanaVista}
+            aoEscolherHora={
+              agenda.pacientes.length
+                ? (d, h) => {
+                    setDataParaAgendar(d);
+                    setHoraParaAgendar(h);
+                    setAgendando(true);
+                  }
+                : undefined
+            }
+          />
+          <Texto suave pequeno>
+            Cada visita fica na linha da hora marcada (as visitas não têm duração). Borda tracejada: visita prevista pela regra do paciente. Clique num horário livre para
+            agendar.
+          </Texto>
+        </>
+      ) : null}
       {vista === 'calendario' ? (
         <>
           <CalendarioDoMes
@@ -397,7 +454,15 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
               { titulo: 'Última visita', prioridade: 2, celula: (v) => <Texto suave>{v.ultima ? curta(diaEmBrasilia(v.ultima)) : '—'}</Texto> },
               {
                 titulo: 'Data',
-                celula: (v) => <Texto>{v.situacao === 'feita' && v.feitaEm ? dataHora(v.feitaEm) : v.dataPrevista === hoje ? `Hoje, ${curta(v.dataPrevista)}` : dataBr(v.dataPrevista)}</Texto>,
+                celula: (v) => (
+                  <Texto>
+                    {v.situacao === 'feita' && v.feitaEm
+                      ? dataHora(v.feitaEm)
+                      : v.dataPrevista === hoje
+                        ? `Hoje${v.hora ? ` às ${v.hora}` : `, ${curta(v.dataPrevista)}`}`
+                        : dataEHora(v.dataPrevista, v.hora)}
+                  </Texto>
+                ),
               },
               {
                 titulo: 'Quem visita',
@@ -465,7 +530,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
       {aberta && aberta.situacao !== 'agendada' ? (
         <Gaveta aberta largura={640} titulo={`Visita de ${aberta.paciente}`} subtitulo={aberta.tipo === 'extra' ? 'Visita extra' : 'Visita periódica'} aoFechar={() => setAberta(null)}>
           {aberta.situacao === 'cancelada' ? (
-            <Texto>Visita extra marcada para {dataBr(aberta.dataPrevista)} e cancelada{aberta.canceladaEm ? ` em ${dataHora(aberta.canceladaEm)}` : ''}.</Texto>
+            <Texto>Visita extra marcada para {dataEHora(aberta.dataPrevista, aberta.hora)} e cancelada{aberta.canceladaEm ? ` em ${dataHora(aberta.canceladaEm)}` : ''}.</Texto>
           ) : aberta.podeVer ? (
             <DetalheDaVisita id={aberta.id} hoje={hoje} />
           ) : (
@@ -478,15 +543,17 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
           agenda={agenda}
           visita={null}
           dataInicial={dataParaAgendar}
+          horaInicial={horaParaAgendar}
           aoFechar={() => {
             setAgendando(false);
             setDataParaAgendar(undefined);
+            setHoraParaAgendar(undefined);
           }}
           aoMudar={carregar}
         />
       ) : null}
       {prevista ? (
-        <Gaveta aberta titulo={`Visita prevista de ${prevista.paciente}`} subtitulo={dataBr(prevista.data)} aoFechar={() => setPrevista(null)}>
+        <Gaveta aberta titulo={`Visita prevista de ${prevista.paciente}`} subtitulo={dataEHora(prevista.data, prevista.hora)} aoFechar={() => setPrevista(null)}>
           <Texto>Regra: {prevista.regra}.</Texto>
           <Texto>
             Quem visita: {prevista.visitante || '—'}
@@ -514,7 +581,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
           {diaAberto.itens.map((it) => (
             <View key={it.chave} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[2] }}>
               <Texto peso="medio" estilo={{ flex: 1, minWidth: 160 }}>
-                {it.texto}
+                {it.hora ? `${it.hora} · ${it.texto}` : it.texto}
               </Texto>
               <Etiqueta texto={it.detalhe ?? ''} tom={it.tom} icone={null} pequena />
               <Botao
