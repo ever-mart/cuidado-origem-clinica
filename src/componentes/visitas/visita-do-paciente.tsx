@@ -12,7 +12,7 @@
  * paciente (o banco confere). Os outros veem.
  */
 import { router, type Href } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
@@ -161,17 +161,20 @@ export function VisitaDoPacienteCartao({ contrato, nome, cuidados, emAndamento }
   const [sugestaoAberta, setSugestaoAberta] = useState(false);
   const [gravando, setGravando] = useState(false);
 
-  const carregar = useCallback(async () => {
-    try {
-      setV(await visitaDoPaciente(contrato));
-      setErro(null);
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
-    }
-  }, [contrato]);
   useEffect(() => {
-    void carregar();
-  }, [carregar]);
+    let vivo = true;
+    visitaDoPaciente(contrato).then(
+      (x) => {
+        if (!vivo) return;
+        setV(x);
+        setErro(null);
+      },
+      (e: unknown) => vivo && setErro(e instanceof Error ? e.message : String(e))
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [contrato]);
 
   const sugestoes: Sugestao[] = useMemo(
     () => (v ? sugerirRoteiro(cuidados, [...v.roteiroClinica.itens.map((x) => x.texto), ...v.itensPaciente.map((x) => x.texto)]).filter((s) => !v.itensPaciente.some((x) => x.id === s.id)) : []),

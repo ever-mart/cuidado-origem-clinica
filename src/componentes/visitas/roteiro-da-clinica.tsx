@@ -10,7 +10,7 @@
  * roteiro da época. Itens de um paciente só ficam no plano de cuidados dele.
  * Os outros perfis veem o roteiro sem mudar.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Faixa, useAvisos } from '@/componentes/ui/avisos';
@@ -248,9 +248,6 @@ export function RoteiroDaVisitaNasConfiguracoes({ org }: { org: string }) {
     }
   }, [org]);
 
-  useEffect(() => {
-    if (aberto && !roteiro) void carregar();
-  }, [aberto, roteiro, carregar]);
 
   const resumo = useMemo(() => (roteiro ? `${roteiro.itens.length} itens · ${roteiro.versao === 0 ? 'modelo Nexxiva' : `versão ${roteiro.versao}`}` : null), [roteiro]);
 
@@ -260,7 +257,10 @@ export function RoteiroDaVisitaNasConfiguracoes({ org }: { org: string }) {
         accessibilityRole="button"
         accessibilityState={{ expanded: aberto }}
         accessibilityLabel={`Roteiro da visita de supervisão, ${aberto ? 'aberto' : 'fechado'}`}
-        onPress={() => setAberto((v) => !v)}
+        onPress={() => {
+          if (!aberto && !roteiro) void carregar();
+          setAberto(!aberto);
+        }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: esp[3], paddingHorizontal: esp[5], paddingVertical: esp[4] }}>
         <Icone nome={aberto ? 'acima' : 'abaixo'} cor={c.textoSuave} tamanho={20} />
         <View style={{ flex: 1, gap: 2 }}>
