@@ -15,7 +15,15 @@
       "favicon": "./assets/marca/icone-48.png"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": {
+            "web": false,
+            "default": false
+          }
+        }
+      ],
       "expo-font"
     ],
     "experiments": {
