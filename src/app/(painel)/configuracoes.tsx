@@ -1,6 +1,7 @@
 /**
  * configuracoes.tsx — preferências deste navegador (paleta de cores e
- * aparência, como no app Cuidado em Dia) e informações do painel. A troca de
+ * aparência, como no app Cuidado em Dia), o roteiro da visita de supervisão
+ * (recolhido por padrão) e informações do painel. A troca de
  * clínica aparece para quem faz parte de mais de uma.
  */
 import Constants from 'expo-constants';
@@ -15,6 +16,7 @@ import { Filtros } from '@/componentes/ui/filtros';
 import { Icone } from '@/componentes/ui/icone';
 import { Pagina } from '@/componentes/ui/pagina';
 import { Texto } from '@/componentes/ui/texto';
+import { RoteiroDaVisitaNasConfiguracoes } from '@/componentes/visitas/roteiro-da-clinica';
 import { EM_DESENVOLVIMENTO } from '@/servidor/cliente';
 import { enviarLogo, logoDaClinica, tirarLogo, type LogoDaClinica } from '@/servidor/marca-clinica';
 import { useSessao } from '@/sessao/sessao';
@@ -203,6 +205,9 @@ export default function TelaDeConfiguracoes() {
       </Cartao>
 
       {clinica && (clinica.tecnico || clinica.administrativo) ? <LogoNosRelatorios key={clinica.id} org={clinica.id} /> : null}
+
+      {/* Visita de supervisão (29/12/2026): recolhido por padrão; só o responsável técnico muda. */}
+      {clinica && (clinica.tecnico || clinica.administrativo || clinica.profissional) ? <RoteiroDaVisitaNasConfiguracoes key={`roteiro-${clinica.id}`} org={clinica.id} /> : null}
 
       {clinicas && clinicas.length > 1 ? (
         <Cartao titulo="Clínica">

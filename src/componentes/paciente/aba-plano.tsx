@@ -13,6 +13,8 @@
  * (Corresponsáveis), aqui ou no app, e o responsável técnico, em todos os
  * pacientes, sem estar na equipe (migração 20270308120000; o banco confere).
  * Os cuidadores só veem.
+ * No fim, o cartão Visita de supervisão (frequência, quem visita e os itens
+ * do roteiro só deste paciente, com "Sugerir roteiro"; 29/12/2026).
  */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -37,6 +39,7 @@ import { t } from '@/textos';
 import { useAoVivo } from '@/servidor/ao-vivo';
 import { planoDoPaciente, type CuidadoDoPlano, type PlanoCompleto, type TurnoDoPlano } from '@/servidor/paciente-clinico';
 import type { PacienteDetalhado } from '@/servidor/pacientes';
+import { VisitaDoPacienteCartao } from '@/componentes/visitas/visita-do-paciente';
 import { useCores } from '@/tema/tema';
 import { esp } from '@/tema/tokens';
 
@@ -258,6 +261,8 @@ export function AbaPlano({ p, aoMudar }: { p: PacienteDetalhado; tecnico: boolea
               </Cartao>
             ) : null}
             {CATEGORIAS.map((x) => cartaoDa(x.categoria, x.icone))}
+            {/* Visita de supervisão (29/12/2026): frequência, quem visita e o roteiro deste paciente. */}
+            <VisitaDoPacienteCartao contrato={p.contrato} nome={p.nome ?? ''} cuidados={plano.cuidados} emAndamento={emAndamento} />
           </>
         }
         lateral={
