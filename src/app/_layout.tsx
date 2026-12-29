@@ -19,6 +19,9 @@ import { SessaoProvider } from '@/sessao/sessao';
 import { TemaProvider, useTema } from '@/tema/tema';
 import { fonte } from '@/tema/tokens';
 
+// Erro inesperado em qualquer tela: aviso com o botão "Atualizar", em vez de tela em branco.
+export { TelaDeErro as ErrorBoundary } from '@/componentes/tela-de-erro';
+
 function Conteudo() {
   const { cores: c, escuro } = useTema();
   return (
