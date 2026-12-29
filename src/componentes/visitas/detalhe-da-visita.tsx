@@ -12,7 +12,7 @@ import { Esqueleto } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { dataHora } from '@/regras/chat/pdf';
-import { dataBr, lerVisita, linkDaFotoDaVisita, respostaEmTexto, SECOES, type VisitaCompleta } from '@/servidor/visitas';
+import { dataBr, dataEHora, lerVisita, linkDaFotoDaVisita, respostaEmTexto, SECOES, type VisitaCompleta } from '@/servidor/visitas';
 import { useCores } from '@/tema/tema';
 import { esp, raio, type Tom } from '@/tema/tokens';
 
@@ -82,7 +82,7 @@ export function DetalheDaVisita({ id, hoje }: { id: string; hoje: string }) {
     <View style={{ gap: esp[4] }}>
       <View style={{ gap: 2 }}>
         <Texto>
-          {v.situacao === 'feita' && v.feitaEm ? `Feita em ${dataHora(v.feitaEm)}` : `Marcada para ${dataBr(v.dataPrevista)}`}
+          {v.situacao === 'feita' && v.feitaEm ? `Feita em ${dataHora(v.feitaEm)}` : `Marcada para ${dataEHora(v.dataPrevista, v.hora)}`}
           {v.feitaPor || v.visitante ? ` por ${v.feitaPor || v.visitante}` : ''}
           {v.funcao ? `, ${v.funcao.toLowerCase()}` : ''}.
         </Texto>

@@ -132,13 +132,15 @@ export type VisitaDoPaciente = {
   fim: string | null;
   /** A regra em palavras ("Toda semana, desde 01/01/2027"). */
   descricao: string | null;
+  /** Hora das visitas da série (HH:MM; migração 20270328120000). */
+  hora: string | null;
   visitanteId: string | null;
   itensPaciente: ItemDoRoteiro[];
   roteiroClinica: { versao: number; itens: ItemDoRoteiro[] };
   podeMudar: boolean;
   podeAgendar: boolean;
   visitantes: PessoaQueVisita[];
-  proxima: { id: string; data: string; visitanteId: string | null; visitante: string } | null;
+  proxima: { id: string; data: string; hora: string | null; visitanteId: string | null; visitante: string } | null;
   ultima: { id: string; feitaEm: string; por: string } | null;
 };
 
@@ -157,13 +159,14 @@ function lerVisitaDoPaciente(o: Record<string, unknown>): VisitaDoPaciente {
     inicio: txt(o.inicio) || null,
     fim: txt(o.fim) || null,
     descricao: txt(o.descricao) || null,
+    hora: txt(o.hora) || null,
     visitanteId: txt(o.visitante_id) || null,
     itensPaciente: lerItens(o.itens_paciente),
     roteiroClinica: { versao: num(rc.versao) ?? 0, itens: lerItens(rc.itens) },
     podeMudar: o.pode_mudar === true,
     podeAgendar: o.pode_agendar === true,
     visitantes: lerPessoas(o.visitantes),
-    proxima: px ? { id: txt(px.id), data: txt(px.data), visitanteId: txt(px.visitante_id) || null, visitante: txt(px.visitante) } : null,
+    proxima: px ? { id: txt(px.id), data: txt(px.data), hora: txt(px.hora) || null, visitanteId: txt(px.visitante_id) || null, visitante: txt(px.visitante) } : null,
     ultima: ul ? { id: txt(ul.id), feitaEm: txt(ul.feita_em), por: txt(ul.por) } : null,
   };
 }
@@ -190,7 +193,7 @@ export async function salvarFrequenciaDaVisita(contrato: string, frequenciaDias:
  */
 export async function salvarRegraDaVisita(
   contrato: string,
-  r: { modo: ModoDaVisita; regra: RegraDaVisita; frequenciaDias: number | null; visitante: string | null; inicio: string | null; fim: string | null }
+  r: { modo: ModoDaVisita; regra: RegraDaVisita; frequenciaDias: number | null; visitante: string | null; inicio: string | null; fim: string | null; hora: string | null }
 ): Promise<VisitaDoPaciente> {
   const o = await chamar<Record<string, unknown>>('clinica_salvar_regra_visita', {
     p_contrato: contrato,
@@ -200,6 +203,7 @@ export async function salvarRegraDaVisita(
     p_visitante: r.visitante,
     p_inicio: r.inicio,
     p_fim: r.fim,
+    p_hora: r.hora,
   });
   return lerVisitaDoPaciente(o ?? {});
 }
@@ -220,6 +224,8 @@ export type VisitaDaAgenda = {
   paciente: string;
   tipo: 'periodica' | 'extra';
   dataPrevista: string;
+  /** HH:MM (null nas visitas marcadas antes da hora existir). */
+  hora: string | null;
   situacao: SituacaoDaVisita;
   feitaEm: string | null;
   canceladaEm: string | null;
@@ -240,7 +246,7 @@ export type VisitaDaAgenda = {
 };
 
 /** Próximas datas da série, ainda não agendadas (para o calendário). */
-export type VisitaPrevista = { contrato: string; paciente: string; data: string; visitanteId: string | null; visitante: string; funcao: string; modo: ModoDaVisita; regra: string };
+export type VisitaPrevista = { contrato: string; paciente: string; data: string; hora: string | null; visitanteId: string | null; visitante: string; funcao: string; modo: ModoDaVisita; regra: string };
 
 export type Agenda = {
   hoje: string;
@@ -265,6 +271,7 @@ export async function agendaDeVisitas(org: string, de: string, ate: string): Pro
       paciente: txt(x.paciente),
       tipo: x.tipo === 'extra' ? 'extra' : 'periodica',
       dataPrevista: txt(x.data_prevista),
+      hora: txt(x.hora) || null,
       situacao: (['agendada', 'feita', 'cancelada'].includes(txt(x.situacao)) ? txt(x.situacao) : 'agendada') as SituacaoDaVisita,
       feitaEm: txt(x.feita_em) || null,
       canceladaEm: txt(x.cancelada_em) || null,
@@ -286,6 +293,7 @@ export async function agendaDeVisitas(org: string, de: string, ate: string): Pro
       contrato: txt(x.contrato),
       paciente: txt(x.paciente),
       data: txt(x.data),
+      hora: txt(x.hora) || null,
       visitanteId: txt(x.visitante_id) || null,
       visitante: txt(x.visitante),
       funcao: txt(x.funcao),
@@ -298,12 +306,13 @@ export async function agendaDeVisitas(org: string, de: string, ate: string): Pro
   };
 }
 
-export async function agendarVisita(contrato: string, data: string, visitante: string): Promise<void> {
-  await chamar('clinica_agendar_visita', { p_contrato: contrato, p_data: data, p_visitante: visitante });
+/** hora: HH:MM. */
+export async function agendarVisita(contrato: string, data: string, hora: string, visitante: string): Promise<void> {
+  await chamar('clinica_agendar_visita', { p_contrato: contrato, p_data: data, p_hora: hora, p_visitante: visitante });
 }
 
-export async function reagendarVisita(visita: string, data: string, visitante: string): Promise<void> {
-  await chamar('clinica_reagendar_visita', { p_visita: visita, p_data: data, p_visitante: visitante });
+export async function reagendarVisita(visita: string, data: string, hora: string, visitante: string): Promise<void> {
+  await chamar('clinica_reagendar_visita', { p_visita: visita, p_data: data, p_hora: hora, p_visitante: visitante });
 }
 
 export async function cancelarVisita(visita: string): Promise<void> {
@@ -321,6 +330,7 @@ export type VisitaCompleta = {
   contrato: string;
   tipo: 'periodica' | 'extra';
   dataPrevista: string;
+  hora: string | null;
   situacao: SituacaoDaVisita;
   paciente: string;
   visitante: string;
@@ -349,6 +359,7 @@ export async function lerVisita(visita: string): Promise<VisitaCompleta> {
     contrato: txt(o.contrato),
     tipo: o.tipo === 'extra' ? 'extra' : 'periodica',
     dataPrevista: txt(o.data_prevista),
+    hora: txt(o.hora) || null,
     situacao: (txt(o.situacao) || 'agendada') as SituacaoDaVisita,
     paciente: txt(o.paciente),
     visitante: txt(o.visitante),
@@ -418,6 +429,21 @@ export function isoDeDataBr(br: string): string | null {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso ? null : iso;
 }
 
+/** Confere e arruma uma hora digitada: "9", "930", "9:30", "09h30" → "09:30"; inválida → null. */
+export function horaValida(texto: string): string | null {
+  const limpo = texto.trim().toLowerCase().replace('h', ':');
+  let m = /^(\d{1,2})(?::(\d{2}))?$/.exec(limpo);
+  if (!m && /^\d{3,4}$/.test(limpo)) m = /^(\d{1,2})(\d{2})$/.exec(limpo);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2] ?? '0');
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+/** Data e hora para mostrar: "05/01/2027 às 09:30" (sem hora: só a data). */
+export const dataEHora = (iso: string | null | undefined, hora: string | null | undefined) => (hora ? `${dataBr(iso)} às ${hora}` : dataBr(iso));
+
 /** Soma dias a uma data AAAA-MM-DD. */
 export function somarDias(iso: string, dias: number): string {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -433,6 +459,11 @@ export function diasEntre(a: string, b: string): number {
 /** Sábado da semana de uma data (a semana vai de domingo a sábado). */
 export function sabadoDaSemana(iso: string): string {
   return somarDias(iso, 6 - new Date(`${iso}T12:00:00Z`).getUTCDay());
+}
+
+/** Hora no fuso de Brasília (HH:MM) de um instante. */
+export function horaEmBrasilia(instante: string): string {
+  return new Date(new Date(instante).getTime() - 3 * 3_600_000).toISOString().slice(11, 16);
 }
 
 /** Data no fuso de Brasília (AAAA-MM-DD) de um instante. */

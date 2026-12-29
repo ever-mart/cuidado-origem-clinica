@@ -4,6 +4,8 @@
  * agendadas, feitas e as próximas previstas pela regra de cada paciente
  * (borda tracejada). Clicar numa visita abre a visita; clicar no espaço livre
  * de um dia de hoje em diante abre "Agendar visita" naquela data.
+ * Cada visita mostra a hora marcada (a feita, a hora em que foi feita); no
+ * dia, vão em ordem de hora (as sem hora por último).
  */
 import { Pressable, View, type PressableStateCallbackType } from 'react-native';
 
@@ -19,6 +21,8 @@ export type ItemDoCalendario = {
   chave: string;
   data: string;
   texto: string;
+  /** HH:MM. */
+  hora?: string | null;
   detalhe?: string;
   tom: Tom;
   prevista?: boolean;
@@ -52,7 +56,7 @@ function Item({ item }: { item: ItemDoCalendario }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[item.texto, item.detalhe].filter(Boolean).join('. ')}
+      accessibilityLabel={[item.hora, item.texto, item.detalhe].filter(Boolean).join('. ')}
       onPress={item.aoAbrir}
       style={(s: Estado) => ({
         flexDirection: 'row',
@@ -67,6 +71,11 @@ function Item({ item }: { item: ItemDoCalendario }) {
         paddingVertical: 2,
       })}>
       <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: cor }} />
+      {item.hora ? (
+        <Texto pequeno peso="medio" cor={item.prevista ? c.textoSuave : undefined} estilo={{ fontSize: 12, fontVariant: ['tabular-nums'] }}>
+          {item.hora}
+        </Texto>
+      ) : null}
       <Texto pequeno linhas={1} cor={item.prevista ? c.textoSuave : undefined} estilo={{ flex: 1, fontSize: 12 }}>
         {item.texto}
       </Texto>
@@ -99,6 +108,7 @@ export function CalendarioDoMes({
   for (let i = 0; i < dias.length; i += 7) semanas.push(dias.slice(i, i + 7));
   const porDia = new Map<string, ItemDoCalendario[]>();
   for (const it of itens) porDia.set(it.data, [...(porDia.get(it.data) ?? []), it]);
+  for (const lista of porDia.values()) lista.sort((x, y) => (x.hora ?? '99:99').localeCompare(y.hora ?? '99:99'));
   const [a, m] = mes.split('-').map(Number);
 
   return (
