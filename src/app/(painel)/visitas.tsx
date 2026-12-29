@@ -3,7 +3,7 @@
  * clínica (pedido do Everson em 29/12/2026; migração 20270326120000 do
  * Cuidado em Dia).
  *
- * - Números do topo: atrasadas, nesta semana (até domingo), as próximas em
+ * - Números do topo: atrasadas, nesta semana (até sábado; a semana começa no domingo), as próximas em
  *   dia e as feitas neste mês. Filtros com as mesmas contas.
  * - A lista: as visitas agendadas (de contratos em andamento) e as feitas nos
  *   últimos 90 dias. Clicar abre a visita: agendada → mudar data e quem visita
@@ -47,10 +47,10 @@ import {
   dataBr,
   diaEmBrasilia,
   diasEntre,
-  domingoDaSemana,
   isoDeDataBr,
   nomeDaFrequencia,
   reagendarVisita,
+  sabadoDaSemana,
   salvarRegraDaVisita,
   somarDias,
   type Agenda,
@@ -69,7 +69,7 @@ function grupoDa(v: VisitaDaAgenda, hoje: string): Grupo {
   if (v.situacao === 'cancelada') return 'cancelada';
   if (v.dataPrevista < hoje) return 'atrasada';
   if (v.dataPrevista === hoje) return 'hoje';
-  return v.dataPrevista <= domingoDaSemana(hoje) ? 'semana' : 'proxima';
+  return v.dataPrevista <= sabadoDaSemana(hoje) ? 'semana' : 'proxima';
 }
 
 function situacao(v: VisitaDaAgenda, hoje: string): { texto: string; tom: Tom } {
@@ -260,7 +260,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
   if (!agenda) return <Cartao>{erro ? <Faixa tom="perigo" texto={erro} /> : <Esqueleto linhas={6} />}</Cartao>;
 
   const hoje = agenda.hoje || diaEmBrasilia(new Date().toISOString());
-  const domingo = domingoDaSemana(hoje);
+  const sabado = sabadoDaSemana(hoje);
   const grupos = agenda.visitas.map((v) => grupoDa(v, hoje));
   const conta = (...g: Grupo[]) => grupos.filter((x) => g.includes(x)).length;
   const mes = hoje.slice(0, 7);
@@ -332,7 +332,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
     <View style={{ gap: esp[4] }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
         <Indicador icone="alerta" rotulo="Atrasadas" valor={conta('atrasada')} detalhe="passaram da data marcada" tom={conta('atrasada') ? 'perigo' : undefined} onPress={() => verNaLista('atrasada')} />
-        <Indicador icone="calendario" rotulo="Nesta semana" valor={conta('hoje', 'semana')} detalhe={`até domingo, ${curta(domingo)}`} tom={conta('hoje') ? 'atencao' : undefined} onPress={() => verNaLista('semana')} />
+        <Indicador icone="calendario" rotulo="Nesta semana" valor={conta('hoje', 'semana')} detalhe={`até sábado, ${curta(sabado)}`} tom={conta('hoje') ? 'atencao' : undefined} onPress={() => verNaLista('semana')} />
         <Indicador icone="relogio" rotulo="Em dia" valor={conta('proxima')} detalhe="próxima depois desta semana" onPress={() => verNaLista('proxima')} />
         <Indicador
           icone="ok"

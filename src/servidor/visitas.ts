@@ -430,10 +430,9 @@ export function diasEntre(a: string, b: string): number {
   return Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / 86_400_000);
 }
 
-/** Domingo da semana de uma data (a semana vai até domingo). */
-export function domingoDaSemana(iso: string): string {
-  const dow = new Date(`${iso}T12:00:00Z`).getUTCDay();
-  return somarDias(iso, dow === 0 ? 0 : 7 - dow);
+/** Sábado da semana de uma data (a semana vai de domingo a sábado). */
+export function sabadoDaSemana(iso: string): string {
+  return somarDias(iso, 6 - new Date(`${iso}T12:00:00Z`).getUTCDay());
 }
 
 /** Data no fuso de Brasília (AAAA-MM-DD) de um instante. */

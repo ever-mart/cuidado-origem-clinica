@@ -1,5 +1,5 @@
 /**
- * calendario.tsx — o mês em grade (segunda a domingo) da agenda de visitas de
+ * calendario.tsx — o mês em grade (domingo a sábado, pedido do Everson em 29/12/2026) da agenda de visitas de
  * supervisão (pedido do Everson em 29/12/2026). Cada dia mostra as visitas:
  * agendadas, feitas e as próximas previstas pela regra de cada paciente
  * (borda tracejada). Clicar numa visita abre a visita; clicar no espaço livre
@@ -26,17 +26,17 @@ export type ItemDoCalendario = {
 };
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const MAX_POR_DIA = 4;
 
-/** Primeiro e último dia da grade de um mês (AAAA-MM), de segunda a domingo. */
+/** Primeiro e último dia da grade de um mês (AAAA-MM), de domingo a sábado. */
 export function gradeDoMes(mes: string): { de: string; ate: string } {
   const primeiro = `${mes}-01`;
-  const dow = (new Date(`${primeiro}T12:00:00Z`).getUTCDay() + 6) % 7; // segunda = 0
+  const dow = new Date(`${primeiro}T12:00:00Z`).getUTCDay(); // domingo = 0
   const de = somarDias(primeiro, -dow);
   const [a, m] = mes.split('-').map(Number);
   const ultimo = new Date(Date.UTC(a, m, 0, 12)).toISOString().slice(0, 10);
-  const dowFim = (new Date(`${ultimo}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const dowFim = new Date(`${ultimo}T12:00:00Z`).getUTCDay();
   return { de, ate: somarDias(ultimo, 6 - dowFim) };
 }
 
