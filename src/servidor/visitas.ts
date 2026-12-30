@@ -230,6 +230,10 @@ export type VisitaDaAgenda = {
   feitaEm: string | null;
   canceladaEm: string | null;
   rascunho: boolean;
+  /** Quem visita disse no app que estava no paciente (migração 20270329120000). */
+  confirmadaEm: string | null;
+  /** Visita de emergência, criada no app por quem visitou. */
+  emergencia: boolean;
   visitanteId: string | null;
   visitante: string;
   funcao: string;
@@ -276,6 +280,8 @@ export async function agendaDeVisitas(org: string, de: string, ate: string): Pro
       feitaEm: txt(x.feita_em) || null,
       canceladaEm: txt(x.cancelada_em) || null,
       rascunho: x.rascunho === true,
+      confirmadaEm: txt(x.confirmada_em) || null,
+      emergencia: x.emergencia === true,
       visitanteId: txt(x.visitante_id) || null,
       visitante: txt(x.visitante),
       funcao: txt(x.funcao),

@@ -23,6 +23,10 @@ const CSS = `
   .med svg { width: 100%; height: auto; }
   ul.fatos { margin: 4px 0; padding-left: 18px; } ul.fatos li { margin: 3px 0; }
   .quando { color: #56657A; }
+  .visita { border: 1px solid #D3DCE6; border-radius: 6px; padding: 6px 10px; margin: 6px 0; page-break-inside: avoid; }
+  .visita .quem { color: #56657A; font-size: 11px; margin-bottom: 4px; }
+  .visita .item { margin: 3px 0; } .visita .val { font-weight: bold; }
+  .visita .tom-ok { color: #15803D; } .visita .tom-atencao { color: #B45309; } .visita .tom-problema { color: #B91C1C; }
 `;
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -44,6 +48,20 @@ export function htmlDoSemanal(c: Omit<ConteudoSemanal, 'html'>, geradoEm: Date, 
   const lista = (l: { quando: string; texto: string }[], vazio: string) =>
     l.length ? `<ul class="fatos">${l.map((x) => `<li><span class="quando">${e(diaHora(x.quando))}</span> · ${e(x.texto)}</li>`).join('')}</ul>` : `<p class="sus">${e(vazio)}</p>`;
 
+  const visitas = c.visitas?.length
+    ? `<h2>Visita de supervisão</h2>${c.visitas
+        .map(
+          (v) =>
+            `<div class="visita"><div class="quem">${e(diaHora(v.feita_em))}${v.visitante ? ` · ${e(v.visitante)}${v.funcao ? `, ${e(v.funcao.toLowerCase())}` : ''}` : ''}${v.emergencia ? ' · visita de emergência' : ''}</div>${
+              v.blocos.length
+                ? v.blocos
+                    .map((b) => `<div class="item"><b>${e(b.titulo)}</b>${b.valor ? `: <span class="val tom-${e(b.tom)}">${e(b.valor)}</span>` : ''}${b.texto ? ` — ${e(b.texto)}` : ''}</div>`)
+                    .join('')
+                : '<div class="item sus">Visita feita, sem itens para a família.</div>'
+            }${v.orientacoes.length ? `<div class="item"><b>Combinado com os cuidadores:</b> ${v.orientacoes.map((o) => e(o.texto)).join('; ')}</div>` : ''}</div>`
+        )
+        .join('')}`
+    : '';
   const corpo = `${cabecalhoDaClinica('Relatório da semana', c.clinica, logo)}
 <p class="paciente"><span class="sus">Paciente:</span> <b>${e(c.paciente)}</b></p>
 <p class="sub">Semana de ${e(ddmm(c.semana.de))} a ${e(ddmm(c.semana.ate))}/${e(c.semana.ate.slice(0, 4))}</p>
@@ -55,6 +73,7 @@ ${c.medicoes.length ? '<p class="legenda">Faixa verde: referência do plano de c
 ${medicoes}
 <h2>O que aconteceu</h2>
 ${lista(c.aconteceu, 'Nenhuma ocorrência nem mudança nos medicamentos na semana.')}
+${visitas}
 <h2>Próxima semana</h2>
 ${lista(c.proxima, 'Nenhuma consulta agendada no plano para a próxima semana.')}`;
 

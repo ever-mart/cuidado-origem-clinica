@@ -3,6 +3,8 @@
  * clínica (pedido do Everson em 29/12/2026; migração 20270326120000 do
  * Cuidado em Dia).
  *
+ * - Cores (30/12/2026): verde = feita; vermelho = passou da data sem ser feita,
+ *   ou é hoje, passou da hora e quem visita não confirmou no app ("Estou aqui").
  * - Cada visita tem a hora marcada, sem duração (29/12/2026, migração
  *   20270328120000). Na visita recorrente, a hora vale para toda a série.
  * - Números do topo: atrasadas, nesta semana (até sábado; a semana começa no domingo), as próximas em
@@ -68,14 +70,17 @@ import {
 import { ComClinica } from '@/sessao/guarda';
 import { esp, type Tom } from '@/tema/tokens';
 
-type Grupo = 'atrasada' | 'hoje' | 'semana' | 'proxima' | 'feita' | 'cancelada';
+type Grupo = 'atrasada' | 'nao_confirmada' | 'hoje' | 'semana' | 'proxima' | 'feita' | 'cancelada';
 type Filtro = 'todas' | 'atrasada' | 'semana' | 'proxima' | 'feita' | 'cancelada';
+
+/** Hora de agora em Brasília (HH:MM), para "passou da hora sem confirmar". */
+const agoraEmBrasilia = () => horaEmBrasilia(new Date().toISOString());
 
 function grupoDa(v: VisitaDaAgenda, hoje: string): Grupo {
   if (v.situacao === 'feita') return 'feita';
   if (v.situacao === 'cancelada') return 'cancelada';
   if (v.dataPrevista < hoje) return 'atrasada';
-  if (v.dataPrevista === hoje) return 'hoje';
+  if (v.dataPrevista === hoje) return !v.confirmadaEm && v.hora && v.hora < agoraEmBrasilia() ? 'nao_confirmada' : 'hoje';
   return v.dataPrevista <= sabadoDaSemana(hoje) ? 'semana' : 'proxima';
 }
 
@@ -86,9 +91,10 @@ function situacao(v: VisitaDaAgenda, hoje: string): { texto: string; tom: Tom } 
     const n = diasEntre(v.dataPrevista, hoje);
     return { texto: `Atrasada há ${n} ${n === 1 ? 'dia' : 'dias'}${rascunho}`, tom: 'perigo' };
   }
-  if (g === 'hoje') return { texto: `Hoje${rascunho}`, tom: 'atencao' };
+  if (g === 'nao_confirmada') return { texto: `Não confirmada${rascunho}`, tom: 'perigo' };
+  if (g === 'hoje') return v.confirmadaEm ? { texto: `Hoje · confirmada${rascunho}`, tom: 'info' } : { texto: `Hoje${rascunho}`, tom: 'atencao' };
   if (g === 'semana') return { texto: 'Nesta semana', tom: 'info' };
-  if (g === 'proxima') return { texto: 'Em dia', tom: 'sucesso' };
+  if (g === 'proxima') return { texto: 'Em dia', tom: 'neutra' };
   if (g === 'feita') return { texto: v.orientacoesAbertas ? `Feita · ${v.orientacoesAbertas} orientação${v.orientacoesAbertas > 1 ? 'ões' : ''} em aberto` : 'Feita · resumo enviado', tom: 'sucesso' };
   return { texto: 'Cancelada', tom: 'neutra' };
 }
@@ -229,6 +235,9 @@ function GavetaDeAgendar({
           Mudar a data ou a hora aqui muda só esta visita. A hora das próximas fica na regra, no plano de cuidados do paciente.
         </Texto>
       ) : null}
+      {visita?.confirmadaEm ? (
+        <Faixa tom="sucesso" texto={`${visita.visitante || 'Quem visita'} confirmou no app que estava no paciente em ${dataHora(visita.confirmadaEm)}.`} />
+      ) : null}
       {visita?.rascunho ? (
         <Faixa tom="atencao" texto="A visita já foi começada no app. Se trocar quem visita, o que foi preenchido até agora se perde." />
       ) : null}
@@ -300,7 +309,8 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
   const doFiltro = (v: VisitaDaAgenda, i: number) => {
     const g = grupos[i];
     if (filtro === 'todas') return g !== 'cancelada';
-    if (filtro === 'semana') return g === 'hoje' || g === 'semana';
+    if (filtro === 'semana') return g === 'hoje' || g === 'semana' || g === 'nao_confirmada';
+    if (filtro === 'atrasada') return g === 'atrasada' || g === 'nao_confirmada';
     return g === filtro;
   };
   const linhas = agenda.visitas
@@ -353,8 +363,8 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
 
   const opcoes: { rotulo: string; valor: Filtro; contagem?: number }[] = [
     { rotulo: 'Todas', valor: 'todas', contagem: grupos.filter((g) => g !== 'cancelada').length },
-    { rotulo: 'Atrasadas', valor: 'atrasada', contagem: conta('atrasada') },
-    { rotulo: 'Nesta semana', valor: 'semana', contagem: conta('hoje', 'semana') },
+    { rotulo: 'Atrasadas', valor: 'atrasada', contagem: conta('atrasada', 'nao_confirmada') },
+    { rotulo: 'Nesta semana', valor: 'semana', contagem: conta('hoje', 'semana', 'nao_confirmada') },
     { rotulo: 'Próximas', valor: 'proxima', contagem: conta('proxima') },
     { rotulo: 'Feitas', valor: 'feita', contagem: conta('feita') },
   ];
@@ -363,8 +373,15 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
   return (
     <View style={{ gap: esp[4] }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3] }}>
-        <Indicador icone="alerta" rotulo="Atrasadas" valor={conta('atrasada')} detalhe="passaram da data marcada" tom={conta('atrasada') ? 'perigo' : undefined} onPress={() => verNaLista('atrasada')} />
-        <Indicador icone="calendario" rotulo="Nesta semana" valor={conta('hoje', 'semana')} detalhe={`até sábado, ${curta(sabado)}`} tom={conta('hoje') ? 'atencao' : undefined} onPress={() => verNaLista('semana')} />
+        <Indicador
+          icone="alerta"
+          rotulo="Atrasadas"
+          valor={conta('atrasada', 'nao_confirmada')}
+          detalhe="passaram da data, ou da hora sem confirmação"
+          tom={conta('atrasada', 'nao_confirmada') ? 'perigo' : undefined}
+          onPress={() => verNaLista('atrasada')}
+        />
+        <Indicador icone="calendario" rotulo="Nesta semana" valor={conta('hoje', 'semana', 'nao_confirmada')} detalhe={`até sábado, ${curta(sabado)}`} tom={conta('hoje') ? 'atencao' : undefined} onPress={() => verNaLista('semana')} />
         <Indicador icone="relogio" rotulo="Em dia" valor={conta('proxima')} detalhe="próxima depois desta semana" onPress={() => verNaLista('proxima')} />
         <Indicador
           icone="ok"
@@ -404,8 +421,8 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
             }
           />
           <Texto suave pequeno>
-            Cada visita fica na linha da hora marcada (as visitas não têm duração). Borda tracejada: visita prevista pela regra do paciente. Clique num horário livre para
-            agendar.
+            Verde: visita feita. Vermelho: passou da data sem ser feita, ou passou da hora sem quem visita confirmar no app. Cada visita fica na linha da hora marcada (as
+            visitas não têm duração). Borda tracejada: prevista pela regra do paciente. Clique num horário livre para agendar.
           </Texto>
         </>
       ) : null}
@@ -427,7 +444,8 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
             aoVerDia={(data, itens) => setDiaAberto({ data, itens })}
           />
           <Texto suave pequeno>
-            Borda tracejada: visita prevista pela regra do paciente; ela é agendada quando a anterior for feita. Clique num dia livre para agendar.
+            Verde: visita feita. Vermelho: passou da data sem ser feita, ou passou da hora sem quem visita confirmar no app. Borda tracejada: visita prevista pela regra do
+            paciente; ela é agendada quando a anterior for feita. Clique num dia livre para agendar.
           </Texto>
         </>
       ) : null}
@@ -446,7 +464,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
                 celula: (v) => (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[2] }}>
                     <Texto peso="medio">{v.paciente}</Texto>
-                    {v.tipo === 'extra' ? <Etiqueta texto="Extra" tom="neutra" icone={null} pequena /> : null}
+                    {v.tipo === 'extra' ? <Etiqueta texto={v.emergencia ? 'Emergência' : 'Extra'} tom="neutra" icone={null} pequena /> : null}
                   </View>
                 ),
               },
