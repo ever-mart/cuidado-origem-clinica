@@ -9,6 +9,8 @@
  *    vai para a família é guardado como foi revisado (conteudo, com a página pronta).
  *  - Não entram: nomes dos cuidadores, eficiência, horas e observações internas
  *    dos plantões.
+ *  - Entram (30/12/2026) as visitas de supervisão feitas na semana: o mesmo resumo
+ *    que a família recebe depois de cada visita (migração 20270329120000).
  */
 import { chaveDoDia, gerarDosesDoDia, somarDias } from '@/regras/agenda/dia';
 import { medicaoFora, type SerieDeMedicoes } from '@/regras/relatorios/consulta';
@@ -97,16 +99,47 @@ export type ConteudoSemanal = {
   aconteceu: { quando: string; texto: string }[];
   /** Consultas agendadas na semana seguinte. */
   proxima: { quando: string; texto: string }[];
+  /** Visitas de supervisão feitas na semana (o resumo da família). Opcional: relatórios antigos não têm. */
+  visitas?: VisitaDaSemana[];
   /** A página pronta (a mesma da revisão), para o PDF no app. */
   html: string;
 };
 
-export type DadosDoSemanal = { dados: DadosDoRelatorio; relatorio: Relatorio };
+/** Uma visita de supervisão feita na semana, como vai para a família. */
+export type VisitaDaSemana = {
+  feita_em: string;
+  visitante: string;
+  funcao: string;
+  emergencia: boolean;
+  blocos: { secao: string; titulo: string; tom: string; valor: string | null; texto: string | null }[];
+  orientacoes: { texto: string; prazo: string | null }[];
+};
+
+export type DadosDoSemanal = { dados: DadosDoRelatorio; relatorio: Relatorio; visitas: VisitaDaSemana[] };
+
+/** As visitas feitas na semana. Sem a migração 20270329120000 no banco: nenhuma (o relatório sai sem elas). */
+async function visitasDaSemana(contrato: string, semana: Intervalo): Promise<VisitaDaSemana[]> {
+  try {
+    const l = await chamar<Record<string, unknown>[]>('clinica_visitas_da_semana', { p_contrato: contrato, p_de: semana.de, p_ate: semana.ate });
+    const txt = (v: unknown) => (typeof v === 'string' ? v : '');
+    const lista = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+    return (l ?? []).map((v) => ({
+      feita_em: txt(v.feita_em),
+      visitante: txt(v.visitante),
+      funcao: txt(v.funcao),
+      emergencia: v.emergencia === true,
+      blocos: lista(v.blocos).map((b) => ({ secao: txt(b.secao), titulo: txt(b.titulo), tom: txt(b.tom) || 'neutro', valor: txt(b.valor) || null, texto: txt(b.texto) || null })),
+      orientacoes: lista(v.orientacoes).map((o) => ({ texto: txt(o.texto), prazo: txt(o.prazo) || null })),
+    }));
+  } catch {
+    return [];
+  }
+}
 
 export async function carregarSemanal(contrato: string, segunda: string, agora: Date): Promise<DadosDoSemanal> {
   const semana = semanaDe(segunda);
-  const dados = await carregarRelatorio(contrato, semana, null);
-  return { dados, relatorio: montarRelatorio(dados, semana, null, agora) };
+  const [dados, visitas] = await Promise.all([carregarRelatorio(contrato, semana, null), visitasDaSemana(contrato, semana)]);
+  return { dados, relatorio: montarRelatorio(dados, semana, null, agora), visitas };
 }
 
 const curto = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -129,7 +162,7 @@ export function fraseDaSerie(s: SerieDeMedicoes): { total: number; dentro: numbe
  * `svgDaSerie` desenha o gráfico pequeno de cada medição.
  */
 export function montarSemanal(
-  { dados, relatorio: r }: DadosDoSemanal,
+  { dados, relatorio: r, visitas }: DadosDoSemanal,
   ctx: { paciente: string; clinica: string; recado: string; segunda: string },
   svgDaSerie: (s: SerieDeMedicoes) => string
 ): Omit<ConteudoSemanal, 'html'> {
@@ -182,5 +215,6 @@ export function montarSemanal(
     medicoes: r.medicoes.series.map((s) => ({ titulo: s.titulo, unidade: s.unidade, ...fraseDaSerie(s), svg: svgDaSerie(s) })),
     aconteceu,
     proxima,
+    ...(visitas.length ? { visitas } : {}),
   };
 }
