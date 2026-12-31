@@ -8,6 +8,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
+    "test:previsto": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/testar-previsto-por-contrato.mts",
+    "test:sugerir": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/testar-sugerir-roteiro.mts",
     "web:desenvolvimento": "node scripts/gerar-web.mjs desenvolvimento",
     "web:producao": "node scripts/gerar-web.mjs producao"
   },

@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  ClipboardCheck,
   Clock,
   Eraser,
   FileText,
@@ -85,6 +86,7 @@ const ICONES = {
   dinheiro: Wallet,
   assistente: WandSparkles,
   lapis: Pencil,
+  visita: ClipboardCheck,
 } satisfies Record<string, LucideIcon>;
 
 export type NomeDoIcone = keyof typeof ICONES;

@@ -15,14 +15,15 @@ import { Texto, Titulo } from '@/componentes/ui/texto';
 import { useCores } from '@/tema/tema';
 import { esp, quebra } from '@/tema/tokens';
 
-export function Gaveta(props: { aberta: boolean; titulo: string; subtitulo?: string; aoFechar: () => void; rodape?: ReactNode; children: ReactNode }) {
+/** `largura`: no computador, quanto a gaveta ocupa (460 se não disser). */
+export function Gaveta(props: { aberta: boolean; titulo: string; subtitulo?: string; aoFechar: () => void; rodape?: ReactNode; largura?: number; children: ReactNode }) {
   const c = useCores();
   const { width } = useWindowDimensions();
   const { aberta, aoFechar } = props;
 
 
   if (!aberta) return null;
-  const largura = width < quebra.celular ? width : Math.min(460, width);
+  const largura = width < quebra.celular ? width : Math.min(props.largura ?? 460, width);
   return (
     <Modal visible transparent animationType="none" onRequestClose={aoFechar}>
     <View style={{ flex: 1, height: '100%', flexDirection: 'row' } as object}>

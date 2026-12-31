@@ -14,7 +14,7 @@ export function Filtros<T extends string>(props: {
 }) {
   const c = useCores();
   return (
-    <View role="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2] }}>
+    <View role="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[2], maxWidth: '100%' }}>
       {props.opcoes.map((o) => {
         const ativo = o.valor === props.valor;
         return (

@@ -47,3 +47,11 @@ Antes: migração `20270228120000_clinicas_contratos_ao_vivo.sql` aplicada.
 16. Repetir com o **Início**, **Contratos**, a página do contrato e a página do paciente (aba **Família**) abertos. Na página
     do paciente aparecem as abas novas, mas a aba aberta continua a mesma.
 17. Recusar um convite no app também atualiza a tela.
+
+## Pedir rescisão pelo contrato (27/12/2026)
+
+18. **Contratos** → abrir um contrato **Ativo**: abaixo de **Responsável** aparece o cartão **Ações** com **Pedir rescisão**,
+    igual ao da aba **Contrato** do paciente. Confirmar: a situação muda para **Em aviso prévio**, com a data do fim.
+19. No mesmo contrato, em aviso, aparece **Desistir da rescisão** quando foi a clínica que pediu. Se foi a família, aparece a
+    explicação de que só ela desiste.
+20. Contrato que ainda não começou ou já encerrado: o cartão **Ações** não aparece.
