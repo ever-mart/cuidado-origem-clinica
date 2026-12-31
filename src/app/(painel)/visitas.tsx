@@ -23,6 +23,9 @@
  * RT e administrativo veem a clínica toda; o coordenador de cuidados vê as
  * visitas que faz e as dos pacientes da equipe dele. Quem visita só vê o
  * paciente no app a partir do dia marcado.
+ * Desde 31/12/2026 (migração 20270403120000) não se escolhe quem visita: a visita
+ * é da equipe (o RT ou um coordenador de cuidados da equipe do paciente), e
+ * quem disser "Estou aqui" no app primeiro fica com ela.
  */
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -63,7 +66,6 @@ import {
   salvarRegraDaVisita,
   somarDias,
   type Agenda,
-  type PessoaQueVisita,
   type VisitaDaAgenda,
   type VisitaPrevista,
 } from '@/servidor/visitas';
@@ -125,7 +127,6 @@ function GavetaDeAgendar({
   const paciente = agenda.pacientes.find((p) => p.contrato === contrato) ?? null;
   // Visita recorrente: grava a regra no plano do paciente (só quem muda o plano).
   const recorrente = !visita && repeticao.repetir !== 'nao' && !!paciente?.podeMudar;
-  const [quem, setQuem] = useState(visita?.visitanteId ?? agenda.visitantes[0]?.id ?? '');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const pode = !visita || visita.podeAgendar;
@@ -150,22 +151,20 @@ function GavetaDeAgendar({
     if (!iso) return setErro('Data inválida (DD/MM/AAAA).');
     const hh = horaValida(hora);
     if (!hh) return setErro(hora.trim() ? 'Hora inválida (HH:MM).' : 'Informe a hora da visita.');
-    if (!quem) return setErro('Escolha quem visita.');
-    if (visita) return void fazer(() => reagendarVisita(visita.id, iso, hh, quem), 'Visita atualizada.');
+    if (visita) return void fazer(() => reagendarVisita(visita.id, iso, hh, null), 'Visita atualizada.');
     if (!contrato) return setErro('Escolha o paciente.');
     if (recorrente) {
       const r = regraDaEscolha(repeticao, 'datas_fixas');
       if (r && 'erro' in r) return setErro(r.erro);
       if (r)
         return void fazer(
-          () => salvarRegraDaVisita(contrato, { modo: 'datas_fixas', regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: quem, inicio: iso, fim: r.fim, hora: hh }).then(() => undefined),
+          () => salvarRegraDaVisita(contrato, { modo: 'datas_fixas', regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: null, inicio: iso, fim: r.fim, hora: hh }).then(() => undefined),
           'Visitas recorrentes agendadas.'
         );
     }
-    void fazer(() => agendarVisita(contrato, iso, hh, quem), 'Visita agendada.');
+    void fazer(() => agendarVisita(contrato, iso, hh, null), 'Visita agendada.');
   };
 
-  const opcoesDeQuem = (l: PessoaQueVisita[]) => l.map((p) => ({ rotulo: `${p.nome} · ${p.funcao}`, valor: p.id }));
   return (
     <Gaveta
       aberta
@@ -224,12 +223,6 @@ function GavetaDeAgendar({
           </Texto>
         )
       ) : null}
-      <View style={{ gap: esp[1] + 2, zIndex: 2 }}>
-        <Texto peso="forte" pequeno>
-          Quem visita
-        </Texto>
-        <SelecaoDigitavel rotulo="Quem visita" opcoes={opcoesDeQuem(agenda.visitantes)} valor={quem} aoEscolher={setQuem} largura={400} />
-      </View>
       {visita?.tipo === 'periodica' ? (
         <Texto suave pequeno>
           Mudar a data ou a hora aqui muda só esta visita. A hora das próximas fica na regra, no plano de cuidados do paciente.
@@ -238,11 +231,10 @@ function GavetaDeAgendar({
       {visita?.confirmadaEm ? (
         <Faixa tom="sucesso" texto={`${visita.visitante || 'Quem visita'} confirmou no app que estava no paciente em ${dataHora(visita.confirmadaEm)}.`} />
       ) : null}
-      {visita?.rascunho ? (
-        <Faixa tom="atencao" texto="A visita já foi começada no app. Se trocar quem visita, o que foi preenchido até agora se perde." />
-      ) : null}
+      {visita?.rascunho && visita.visitante ? <Faixa tom="info" texto={`${visita.visitante} já começou esta visita no app.`} /> : null}
       <Texto suave pequeno>
-        Quem visita só vê o paciente no Cuidado em Dia a partir do dia marcado, como o cuidador na escala. A visita fica atrasada quando passa da data sem registro.
+        Quem visita: o responsável técnico ou um coordenador de cuidados da equipe do paciente. A visita aparece para eles no Cuidado em Dia no dia marcado, e quem disser
+        “Estou aqui” primeiro fica com ela. A visita fica atrasada quando passa da data sem registro.
       </Texto>
       {visita ? (
         <Botao
@@ -344,7 +336,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
           data: v.situacao === 'feita' && v.feitaEm ? diaEmBrasilia(v.feitaEm) : v.dataPrevista,
           hora: v.situacao === 'feita' && v.feitaEm ? horaEmBrasilia(v.feitaEm) : v.hora,
           texto: v.paciente,
-          detalhe: `${s.texto}${v.visitante ? ` · ${v.situacao === 'feita' ? v.feitaPor || v.visitante : v.visitante}` : ''}`,
+          detalhe: `${s.texto} · ${(v.situacao === 'feita' ? v.feitaPor || v.visitante : v.visitante) || 'Equipe'}`,
           tom: s.tom,
           aoAbrir: () => setAberta(v),
         };
@@ -488,7 +480,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
                 prioridade: 2,
                 celula: (v) => (
                   <View>
-                    <Texto linhas={1}>{(v.situacao === 'feita' ? v.feitaPor : v.visitante) || '—'}</Texto>
+                    <Texto linhas={1}>{(v.situacao === 'feita' ? v.feitaPor : v.visitante) || (v.situacao === 'agendada' ? 'Equipe (RT ou coordenador)' : '—')}</Texto>
                     {v.funcao ? (
                       <Texto suave pequeno linhas={1}>
                         {v.funcao}
@@ -574,7 +566,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
         <Gaveta aberta titulo={`Visita prevista de ${prevista.paciente}`} subtitulo={dataEHora(prevista.data, prevista.hora)} aoFechar={() => setPrevista(null)}>
           <Texto>Regra: {prevista.regra}.</Texto>
           <Texto>
-            Quem visita: {prevista.visitante || '—'}
+            Quem visita: {prevista.visitante || 'Equipe (RT ou coordenador)'}
             {prevista.funcao ? `, ${prevista.funcao.toLowerCase()}` : ''}.
           </Texto>
           <Texto suave>

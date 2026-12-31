@@ -313,11 +313,13 @@ export async function agendaDeVisitas(org: string, de: string, ate: string): Pro
 }
 
 /** hora: HH:MM. */
-export async function agendarVisita(contrato: string, data: string, hora: string, visitante: string): Promise<void> {
+/** `visitante` null: a visita é da equipe (migração 20270403120000). */
+export async function agendarVisita(contrato: string, data: string, hora: string, visitante: string | null): Promise<void> {
   await chamar('clinica_agendar_visita', { p_contrato: contrato, p_data: data, p_hora: hora, p_visitante: visitante });
 }
 
-export async function reagendarVisita(visita: string, data: string, hora: string, visitante: string): Promise<void> {
+/** `visitante` null: fica como está (da equipe, ou com quem já começou). */
+export async function reagendarVisita(visita: string, data: string, hora: string, visitante: string | null): Promise<void> {
   await chamar('clinica_reagendar_visita', { p_visita: visita, p_data: data, p_hora: hora, p_visitante: visitante });
 }
 
