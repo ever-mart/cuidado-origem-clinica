@@ -25,7 +25,6 @@ import { Cartao } from '@/componentes/ui/cartao';
 import { Esqueleto } from '@/componentes/ui/estados';
 import { Etiqueta } from '@/componentes/ui/etiqueta';
 import { Filtros } from '@/componentes/ui/filtros';
-import { SelecaoDigitavel } from '@/componentes/ui/selecao-digitavel';
 import { Texto, Titulo } from '@/componentes/ui/texto';
 import { CamposDaRepeticao, escolhaDaVisita, regraDaEscolha, type EscolhaDeRepeticao } from '@/componentes/visitas/repeticao';
 import { Marcar } from '@/componentes/visitas/roteiro-da-clinica';
@@ -57,12 +56,11 @@ const MODOS: { rotulo: string; valor: ModoDaVisita }[] = [
   { rotulo: 'Datas fixas no calendário', valor: 'datas_fixas' },
 ];
 
-/** Como as visitas se repetem, quem visita e a próxima (ou a primeira) visita. */
+/** Como as visitas se repetem e a próxima (ou a primeira) visita. Quem visita é a equipe (31/12/2026). */
 function Frequencia({ contrato, v, aoSalvar }: { contrato: string; v: VisitaDoPaciente; aoSalvar: (n: VisitaDoPaciente) => void }) {
   const avisar = useAvisos();
   const [modo, setModo] = useState<ModoDaVisita>(v.modo);
   const [escolha, setEscolha] = useState<EscolhaDeRepeticao>(escolhaDaVisita(v));
-  const [quem, setQuem] = useState<string>(v.visitanteId ?? v.visitantes[0]?.id ?? '');
   const [data, setData] = useState(dataBr((v.modo === 'datas_fixas' && v.inicio) || v.proxima?.data || hojeEmBrasilia()));
   const [hora, setHora] = useState(v.hora ?? v.proxima?.hora ?? '');
   const [salvando, setSalvando] = useState(false);
@@ -75,14 +73,13 @@ function Frequencia({ contrato, v, aoSalvar }: { contrato: string; v: VisitaDoPa
     if (!parar) {
       if (!r) return setErro('Escolha como repetir.');
       if ('erro' in r) return setErro(r.erro);
-      if (!quem) return setErro('Escolha quem visita.');
       if (!iso) return setErro('Data inválida (DD/MM/AAAA).');
       if (!horaValida(hora)) return setErro(hora.trim() ? 'Hora inválida (HH:MM).' : 'Informe a hora das visitas.');
     }
     setSalvando(true);
     try {
       if (parar || !r || 'erro' in r) aoSalvar(await salvarFrequenciaDaVisita(contrato, null, null, null));
-      else aoSalvar(await salvarRegraDaVisita(contrato, { modo, regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: quem, inicio: iso, fim: r.fim, hora: horaValida(hora) }));
+      else aoSalvar(await salvarRegraDaVisita(contrato, { modo, regra: r.regra, frequenciaDias: r.frequenciaDias, visitante: null, inicio: iso, fim: r.fim, hora: horaValida(hora) }));
       avisar(parar ? 'Visitas periódicas paradas.' : 'Visita de supervisão salva.');
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -101,18 +98,6 @@ function Frequencia({ contrato, v, aoSalvar }: { contrato: string; v: VisitaDoPa
       </View>
       <CamposDaRepeticao valor={escolha} aoMudar={setEscolha} modo={modo} rotulo="Frequência" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: esp[3], alignItems: 'flex-start', zIndex: 5 }}>
-        <View style={{ gap: esp[1] + 2 }}>
-          <Texto peso="forte" pequeno>
-            Quem visita
-          </Texto>
-          <SelecaoDigitavel
-            rotulo="Quem visita"
-            opcoes={v.visitantes.map((p) => ({ rotulo: `${p.nome} · ${p.funcao}`, valor: p.id }))}
-            valor={quem}
-            aoEscolher={setQuem}
-            largura={320}
-          />
-        </View>
         <View style={{ width: 170 }}>
           <Campo rotulo={modo === 'datas_fixas' ? 'Primeira visita' : 'Próxima visita'} mascara="data" placeholder="DD/MM/AAAA" value={data} onChangeText={setData} />
         </View>
