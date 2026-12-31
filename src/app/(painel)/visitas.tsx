@@ -456,7 +456,7 @@ function AgendaDeVisitas({ clinica, agendando, setAgendando }: { clinica: MinhaC
                 celula: (v) => (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: esp[2] }}>
                     <Texto peso="medio">{v.paciente}</Texto>
-                    {v.tipo === 'extra' ? <Etiqueta texto={v.emergencia ? 'Emergência' : 'Extra'} tom="neutra" icone={null} pequena /> : null}
+                    {v.emergencia ? <Etiqueta texto="Emergência" tom="neutra" icone={null} pequena /> : null}
                   </View>
                 ),
               },
