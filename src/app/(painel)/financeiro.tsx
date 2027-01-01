@@ -37,6 +37,7 @@ import {
   type Financeiro,
   type MesAtual,
   type Nota,
+  type Reajuste,
   type SituacaoDaFatura,
   type Trecho,
 } from '@/servidor/financeiro';
@@ -306,7 +307,13 @@ function DetalheDaFatura({ f }: { f: Fatura }) {
   );
 }
 
-function PrecosCombinados({ k, email }: { k: Condicoes; email: string | null }) {
+const FRASE_DO_REAJUSTE: Record<Reajuste['situacao'], string> = {
+  previsto: 'Próximo reajuste previsto',
+  marcado: 'Próximo reajuste marcado para',
+  atrasado: 'Reajuste previsto desde',
+};
+
+function PrecosCombinados({ k, email, reajuste }: { k: Condicoes; email: string | null; reajuste: Reajuste | null }) {
   return (
     <Cartao titulo="Preços combinados">
       {k.piloto ? <Faixa tom="info" texto="A clínica está em piloto: os dias são contados, mas não são cobrados." /> : null}
@@ -324,6 +331,12 @@ function PrecosCombinados({ k, email }: { k: Condicoes; email: string | null }) 
           Em atraso: multa de {porcento(k.multa)} e juros de {porcento(k.mora)} ao dia
         </Texto>
         <Texto>E-mail da cobrança: {email ?? 'não informado'}</Texto>
+        <Texto>Reajuste: pelo IPCA, a cada 12 meses</Texto>
+        {reajuste ? (
+          <Texto>
+            {FRASE_DO_REAJUSTE[reajuste.situacao]}: {dataCurta(reajuste.data)}
+          </Texto>
+        ) : null}
       </View>
       <Texto suave pequeno>Para mudar algum destes dados, fale com o Suporte Nexxiva.</Texto>
     </Cartao>
@@ -424,7 +437,7 @@ function TelaFinanceiro({ clinica }: { clinica: MinhaClinica }) {
                 )}
               </Cartao>
             }
-            lateral={dados.condicoes ? <PrecosCombinados k={dados.condicoes} email={dados.emailDaCobranca} /> : null}
+            lateral={dados.condicoes ? <PrecosCombinados k={dados.condicoes} email={dados.emailDaCobranca} reajuste={dados.reajuste} /> : null}
           />
         </>
       )}

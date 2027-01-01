@@ -1,6 +1,7 @@
 /**
  * financeiro.ts — faturas, pagamento, notas fiscais e preços combinados da clínica
- * (migração 20270217120000_clinica_ve_faturas_e_notas.sql do Cuidado em Dia) e
+ * (migração 20270217120000_clinica_ve_faturas_e_notas.sql do Cuidado em Dia, com o
+ * próximo reajuste desde 20270404120000_clinica_financeiro_proximo_reajuste.sql) e
  * o valor previsto do mês atual (20270218120000_clinica_mes_atual_previsto.sql,
  * com quem foi contado desde 20270320120000_financeiro_previsao_por_paciente.sql).
  *
@@ -55,7 +56,13 @@ export type MesAtual = {
   soPiloto: boolean;
   pacientes: PacienteDoMes[] | null;
 };
-export type Financeiro = { faturas: Fatura[]; condicoes: Condicoes | null; emailDaCobranca: string | null };
+/**
+ * Próximo reajuste pelo IPCA (migração 20270404120000). null = banco sem ela ou
+ * sem data de início do contrato: a tela mostra só o aviso do IPCA.
+ * marcado = a Nexxiva já marcou; atrasado = os 12 meses passaram e ainda não foi aplicado.
+ */
+export type Reajuste = { data: string; situacao: 'previsto' | 'marcado' | 'atrasado' };
+export type Financeiro = { faturas: Fatura[]; condicoes: Condicoes | null; emailDaCobranca: string | null; reajuste: Reajuste | null };
 
 export const NOMES_FATURA: Record<SituacaoDaFatura, string> = {
   preparando: 'Cobrança em preparação',
@@ -155,7 +162,13 @@ export async function financeiroDaClinica(org: string): Promise<Financeiro> {
   const r = (await chamar<Linha | null>('clinica_financeiro', { p_org: org })) ?? {};
   const hoje = txt(r.hoje);
   const k = r.condicoes as Linha | null;
+  const rj = r.reajuste as Linha | null | undefined;
+  const situacao = rj?.situacao;
   return {
+    reajuste:
+      rj && txt(rj.data) && (situacao === 'previsto' || situacao === 'marcado' || situacao === 'atrasado')
+        ? { data: txt(rj.data), situacao }
+        : null,
     emailDaCobranca: txt(r.email_da_cobranca) || null,
     condicoes: k
       ? {
