@@ -23,5 +23,11 @@ Antes: migração `20270217120000_clinica_ve_faturas_e_notas.sql` do Cuidado em 
    27 de 31 dias". Faixas sem ninguém somem. A soma continua igual ao previsto no mês.
    A gaveta fica mais larga (620). Sem a migração, aparece o quadro antigo, com a média.
    Conta automática da divisão: `npm run test:previsto`.
-9. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
+9. **Reajuste** (31/12/2026, migração `20270404120000_clinica_financeiro_proximo_reajuste.sql`): no quadro
+   **Preços combinados** aparece "Reajuste: pelo IPCA, a cada 12 meses" e, se a clínica tem início do
+   contrato no Console, "Próximo reajuste previsto: dd/mm/aaaa" (12 meses depois do início do contrato ou do
+   último reajuste). Reajuste já marcado no Console: "Próximo reajuste marcado para". Passou a data e o
+   reajuste não foi aplicado: "Reajuste previsto desde". Sem início do contrato, ou sem a migração, só a
+   linha do IPCA aparece.
+10. Entrar como **técnico** ou **profissional**: não há menu Financeiro e o endereço
    `/financeiro` mostra só um aviso.
